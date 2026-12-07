@@ -10,7 +10,7 @@ const Analysis = (() => {
   const BIT = Object.fromEntries(ALL.map(([c], i) => [c, 1 << i]));   // same order as the server's MARK_COLS
   const LEVELS = [['m', 'Mastery'], ['p', 'Proficient'], ['c', 'Competent'], ['n', 'Not Yet Competent']];
   const savedTicks = () => { try { const v = JSON.parse(localStorage.getItem('an:cols')); if (Array.isArray(v)) return new Set(v); } catch { /* none saved */ } return new Set(['cat1', 'cat2', 'cat3']); };
-  const an = { termId: '', cls: '', ticked: savedTicks(), thisTerm: false, res: null, open: '', seq: 0 };
+  const an = { termId: '', dept: '', cls: '', ticked: savedTicks(), thisTerm: false, res: null, open: '', seq: 0 };
   const box = () => $('#analysis');
   const cols = () => ALL.filter(([c]) => an.ticked.has(c));
 
@@ -19,10 +19,10 @@ const Analysis = (() => {
     if (!an.res) box().innerHTML = '<div class="card"><p class="muted">Counting marks…</p></div>';
     const seq = ++an.seq;
     try {
-      const res = await api('marksAnalysis', { termId: an.termId, classCode: an.cls, thisTermOnly: an.thisTerm });
+      const res = await api('marksAnalysis', { termId: an.termId, dept: an.dept, classCode: an.cls, thisTermOnly: an.thisTerm });
       if (!res.ok) throw new Error(res.error || 'Could not count the marks');
       if (seq !== an.seq) return;
-      an.res = res; an.cls = res.classCode; an.open = '';
+      an.res = res; an.dept = res.dept || ''; an.cls = res.classCode; an.open = '';
     } catch (e) { if (seq === an.seq) box().innerHTML = `<div class="card notice"><h2>Could not count the marks</h2><p>${esc(e.message)}</p></div>`; return; }
     draw();
   }
@@ -70,7 +70,8 @@ const Analysis = (() => {
         <div class="msec-head"><h2>Marks analysis</h2><button type="button" class="btn small ghost" data-act="reload-analysis">Refresh</button></div>
         <div class="poe-filters">
           ${past.length ? `<select id="anTerm" aria-label="Term"><option value="">${esc(state.meta.term?.duration || state.meta.term?.name || 'Current term')} (current)</option>${past.map((t) => `<option value="${esc(t.id)}"${t.id === an.termId ? ' selected' : ''}>${esc(t.duration || t.name)}</option>`).join('')}</select>` : ''}
-          <select id="anClass" aria-label="Class">${(res.classes || []).map((c) => `<option${c === an.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}${(res.classes || []).length > 1 ? `<option value="*"${all ? ' selected' : ''}>All classes</option>` : ''}</select>
+          ${(res.depts || []).length > 1 ? `<select id="anDept" aria-label="Department"><option value="">All departments</option>${res.depts.map((d) => `<option${d === an.dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>` : ''}
+          <select id="anClass" aria-label="Class">${(res.classes || []).map((c) => `<option${c === an.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}${(res.classes || []).length > 1 || an.dept ? `<option value="*"${all ? ' selected' : ''}>${an.dept ? `All ${esc(an.dept)} classes` : 'All classes'}</option>` : ''}</select>
         </div>
         <div class="an-ticks" role="group" aria-label="Assessments to analyse">
           ${ALL.map(([c, label]) => `<label class="check"><input type="checkbox" data-antick="${c}"${an.ticked.has(c) ? ' checked' : ''}> ${label}</label>`).join('')}
@@ -114,7 +115,7 @@ const Analysis = (() => {
       const m = e.target.closest('[data-anmiss]');
       if (m) { an.open = an.open === m.dataset.anmiss ? '' : m.dataset.anmiss; draw(); return; }
       const a = e.target.closest('[data-act]'); if (!a) return;
-      const t = an.res?.term, scope = an.cls === '*' ? 'All classes' : an.cls, names = cols().map(([, l]) => l).join(', ');
+      const t = an.res?.term, scope = an.cls === '*' ? (an.dept ? `${an.dept} classes` : 'All classes') : an.cls, names = cols().map(([, l]) => l).join(', ');
       const sub = `Department of Computing and Informatics - ${t ? (t.duration || t.name) + ' - ' : ''}${names}${an.thisTerm ? ' - marks entered this term' : ''} - printed ${new Date().toLocaleDateString()}`;
       if (a.dataset.act === 'reload-analysis') render();
       if (a.dataset.act === 'analysis-xlsx') { const s = sheet(); Tables.exportXlsx(`Marks analysis - ${scope}`, s.head, s.rows); }
@@ -127,7 +128,9 @@ const Analysis = (() => {
     });
     document.addEventListener('change', (e) => {
       if (!e.target.closest('#analysis')) return;
-      if (e.target.id === 'anTerm') { an.termId = e.target.value; an.cls = ''; render(); }
+      if (e.target.id === 'anTerm') { an.termId = e.target.value; an.cls = an.dept ? '*' : ''; render(); }
+      // A department opens with all its classes; All departments goes back to one class.
+      if (e.target.id === 'anDept') { an.dept = e.target.value; an.cls = an.dept ? '*' : ''; render(); }
       if (e.target.id === 'anClass') { an.cls = e.target.value; render(); }
       if (e.target.id === 'anThisTerm') { an.thisTerm = e.target.checked; render(); }
       const tick = e.target.dataset.antick;

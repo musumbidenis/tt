@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.36.0';
+export const VERSION = '7.37.0';
 const SCHEMA_VERSION = '31';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -1627,10 +1627,15 @@ async function marksAnalysis(env, b, me) {
       if (!pairs.has(k)) pairs.set(k, { classCode: c, unitCode: r.unit_code, unitName: r.unit_name || r.unit_code, trainerName: r.trainer_name || '' });
     }
   }
-  const classes = [...new Set([...pairs.values()].map((p) => p.classCode))].sort();
-  // No class chosen: the first one ('*' = every class, mainly for export).
+  // A class's department is the first word of its code (ICT, BCE, HT…), as when the loading is uploaded.
+  const deptOf = (code) => String(code || '').trim().split(/\s+/)[0].toUpperCase();
+  const allClasses = [...new Set([...pairs.values()].map((p) => p.classCode))].sort();
+  const depts = [...new Set(allClasses.map(deptOf))].sort();
+  const dept = depts.includes(String(b.dept || '').toUpperCase()) ? String(b.dept).toUpperCase() : '';
+  const classes = allClasses.filter((c) => !dept || deptOf(c) === dept);
+  // No class chosen: the first one ('*' = every class, of the department when one is chosen).
   const cls = b.classCode === '*' ? '*' : classes.find((c) => c === b.classCode) || classes[0] || '';
-  const want = [...pairs.values()].filter((p) => cls === '*' || p.classCode === cls);
+  const want = [...pairs.values()].filter((p) => (cls === '*' ? classes.includes(p.classCode) : p.classCode === cls));
   const inClasses = JSON.stringify([...new Set(want.map((p) => p.classCode))]);
   // The term's class: students still in it (for an ended term, those its end made inactive count too).
   const [roster, marks] = want.length ? await many(env,
@@ -1658,7 +1663,7 @@ async function marksAnalysis(env, b, me) {
     }
     return { ...p, students: inClass.size, cols, got };
   });
-  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, classes, classCode: cls, thisTermOnly: thisTerm, rows, students };
+  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, depts, dept, classes, classCode: cls, thisTermOnly: thisTerm, rows, students };
 }
 
 /* ---------- absences: students who have missed more lessons of a unit than the limit ---------- */
