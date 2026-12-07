@@ -888,6 +888,24 @@ body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-su
 .an-miss ol { margin: .4rem 0 0; padding-left: 1.6rem; columns: 2 16rem; }
 .an-miss li { break-inside: avoid; padding: .1rem 0; }
 .an-miss .tadm { color: var(--muted); margin-right: .25rem; }
+/* Report(s) uses the whole width beside the side menu: wide tables then fit without sideways scrolling. */
+body:not(.student) main:has(#tab-reports.active) { max-width: none; }
+/* Numbers stay narrow; the Unit column takes the rest and wraps. */
+.an-table th.num, .an-table td.num { width: 1%; }
+.an-table .an-unit { white-space: normal; min-width: 7rem; }
+.an-table th, .an-table td.an-ccol { white-space: normal; }
+.an-table tr.an-miss td { white-space: normal; }
+.an-short, .an-cls, .an-key { display: none; }
+@media (max-width: 600px) {
+  .an-full, .an-ccol { display: none; }
+  .an-short, .an-cls { display: inline; }
+  .an-key { display: block; margin: 0; padding: .6rem .75rem; border-top: 1px solid var(--line); }
+  .an-table { font-size: .875rem; }
+  .an-table th, .an-table td { padding: .5rem .3rem; }
+  .an-table th:first-child, .an-table td:first-child { padding-left: .6rem; }
+  .an-table .an-unit { min-width: 5rem; }
+  .an-none { min-width: 32px; padding: 0 .35rem; }
+}
 .marks-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
 .marks-head h2 { margin: 0; }
 .marks-head p { margin: .2rem 0 0; }
