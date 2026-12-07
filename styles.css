@@ -879,6 +879,15 @@ body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-su
 .an-table th.an-m, .an-table td.an-m b { color: var(--p); }
 .an-table th.an-n, .an-table td.an-n b { color: var(--a); }
 .an-table tr.an-total td { background: var(--p-soft); font-weight: 600; }
+.an-ticks { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .5rem 0; }
+.an-ticks label.check { min-height: 36px; }
+.an-none { min-width: 36px; min-height: 32px; padding: 0 .5rem; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--a); font: inherit; font-weight: 600; cursor: pointer; }
+.an-none.on { background: var(--a-soft); border-color: var(--a); }
+.an-table tr.an-miss td { background: var(--a-soft); text-align: left; }
+.an-miss-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.an-miss ol { margin: .4rem 0 0; padding-left: 1.6rem; columns: 2 16rem; }
+.an-miss li { break-inside: avoid; padding: .1rem 0; }
+.an-miss .tadm { color: var(--muted); margin-right: .25rem; }
 .marks-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
 .marks-head h2 { margin: 0; }
 .marks-head p { margin: .2rem 0 0; }

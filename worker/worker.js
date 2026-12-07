@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.35.0';
+export const VERSION = '7.36.0';
 const SCHEMA_VERSION = '31';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -1634,25 +1634,31 @@ async function marksAnalysis(env, b, me) {
   const inClasses = JSON.stringify([...new Set(want.map((p) => p.classCode))]);
   // The term's class: students still in it (for an ended term, those its end made inactive count too).
   const [roster, marks] = want.length ? await many(env,
-    [`SELECT adm_no, class_code FROM trainees WHERE class_code IN (SELECT value FROM json_each(?)) AND COALESCE(status,'') NOT IN ${isActive ? GONE : "('withdrawn','rejected')"}`, inClasses],
+    [`SELECT adm_no, name, class_code FROM trainees WHERE class_code IN (SELECT value FROM json_each(?)) AND COALESCE(status,'') NOT IN ${isActive ? GONE : "('withdrawn','rejected')"}`, inClasses],
     [`SELECT class_code, unit_code, adm_no, ${MARK_COLS.join(', ')}, meta FROM unit_marks WHERE class_code IN (SELECT value FROM json_each(?))`, inClasses]) : [[], []];
-  const members = new Map();
-  for (const t of roster) { const k = lower(t.class_code); if (!members.has(k)) members.set(k, new Set()); members.get(k).add(lower(t.adm_no)); }
+  // Each class's students (by admission number), so the phone can list who has no mark in an assessment.
+  const members = new Map(), students = {};
+  for (const t of roster.sort((x, y) => String(x.adm_no).localeCompare(String(y.adm_no)))) {
+    const k = lower(t.class_code); if (!members.has(k)) members.set(k, new Set()); members.get(k).add(lower(t.adm_no));
+    (students[t.class_code] = students[t.class_code] || []).push([t.adm_no, t.name || '']);
+  }
   const thisTerm = !!b.thisTermOnly;
   const rows = want.map((p) => {
     const inClass = members.get(lower(p.classCode)) || new Set();
     const cols = Object.fromEntries(MARK_COLS.map((c) => [c, { m: 0, p: 0, c: 0, n: 0, none: inClass.size }]));
+    const got = {};   // admission no. (lower case) -> which assessments have a mark, one bit each in MARK_COLS order
     for (const r of marks) {
       if (lower(r.class_code) !== lower(p.classCode) || lower(r.unit_code) !== lower(p.unitCode) || !inClass.has(lower(r.adm_no))) continue;
       const meta = thisTerm ? metaOf(r) : null;
-      for (const c of MARK_COLS) {
-        if (r[c] === null || r[c] === undefined || (thisTerm && meta[c]?.term !== term.id)) continue;
+      MARK_COLS.forEach((c, i) => {
+        if (r[c] === null || r[c] === undefined || (thisTerm && meta[c]?.term !== term.id)) return;
         cols[c][LEVEL_OF(Number(r[c]))]++; cols[c].none--;
-      }
+        got[lower(r.adm_no)] = (got[lower(r.adm_no)] || 0) | (1 << i);
+      });
     }
-    return { ...p, students: inClass.size, cols };
+    return { ...p, students: inClass.size, cols, got };
   });
-  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, classes, classCode: cls, thisTermOnly: thisTerm, rows };
+  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, classes, classCode: cls, thisTermOnly: thisTerm, rows, students };
 }
 
 /* ---------- absences: students who have missed more lessons of a unit than the limit ---------- */
