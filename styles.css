@@ -868,6 +868,17 @@ body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-su
 #alerts { display: none; }
 #tab-reports.absences-mode #alerts { display: block; }
 #tab-reports.absences-mode > :not(#reportMode):not(#alerts) { display: none !important; }
+/* Analysis: its own Report(s) section too - competency levels per CAT, per unit loaded for the term. */
+#analysis { display: none; }
+#tab-reports.analysis-mode #analysis { display: block; }
+#tab-reports.analysis-mode > :not(#reportMode):not(#analysis) { display: none !important; }
+.an-table td { vertical-align: middle; }
+.an-table tr.an-first td { border-top: 2px solid var(--line); }
+.an-table .an-unit b { display: block; font-weight: 600; }
+.an-table .an-unit small, .an-table td small { color: var(--muted); font-size: .75rem; }
+.an-table th.an-m, .an-table td.an-m b { color: var(--p); }
+.an-table th.an-n, .an-table td.an-n b { color: var(--a); }
+.an-table tr.an-total td { background: var(--p-soft); font-weight: 600; }
 .marks-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
 .marks-head h2 { margin: 0; }
 .marks-head p { margin: .2rem 0 0; }

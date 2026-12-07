@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.65.8';
+const APP_VERSION = '4.66.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -1178,6 +1178,7 @@ async function reportSource(classCode, unitCode) {
 async function renderReport() {
   if (state.reportMode === 'absences') return window.Alerts?.render();   // Absences is its own Report(s) section
   if (state.reportMode === 'marks') return Marks.render();
+  if (state.reportMode === 'analysis') return window.Analysis?.render();
   const codes = reportCodes(), unitCode = $('#rUnit').value;
   const body = $('#reportBody');
   $('#signoffCard').hidden = true;
@@ -2368,6 +2369,7 @@ function applyRoles() {
   $('.tabs button[data-tab="reports"]').hidden = (hasRole('EAO') || hasRole('GUEST')) && !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   // Absences is a Report(s) section for the HOD and MIS Officer only.
   const absBtn = $('#reportMode [data-rmode="absences"]'); if (absBtn) absBtn.hidden = !(hasRole('HOD') || hasRole('MIS'));
+  const anBtn = $('#reportMode [data-rmode="analysis"]'); if (anBtn) anBtn.hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   $('.tabs').style.setProperty('--tabs', $$('.tabs button').filter((b) => !b.hidden).length);
   if ($(`.tabs button[data-tab="${state.activeTab}"]`)?.hidden) switchTab(marks ? 'mark' : guest ? 'sumprac' : $('.tabs button[data-tab="reports"]').hidden ? 'poe' : 'reports');
   renderIdentity();

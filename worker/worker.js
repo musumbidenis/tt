@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.34.2';
+export const VERSION = '7.35.0';
 const SCHEMA_VERSION = '31';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -487,6 +487,7 @@ const ACTIONS = {
   decideSignoffs: { role: ['HOD'], fn: (env, b, me) => decideSignoffs(env, b, me) },
   overview: { role: ['HOD', 'MIS'], pre: (b) => overviewPre(b), fn: (env, b, me, pre) => overview(pre) },
   termUnits: { fn: (env, b, me) => termUnits(env, b, me) },
+  marksAnalysis: { role: ['TRAINER', 'HOD', 'MIS', 'IAO'], fn: (env, b, me) => marksAnalysis(env, b, me) },
   unlock: { role: ['HOD', 'MIS'], fn: (env, b, me) => setUnlock(env, b, me, true) },
   relock: { role: ['HOD', 'MIS'], fn: (env, b, me) => setUnlock(env, b, me, false) },
   archiveClasses: { role: ['MIS'], fn: (env, b, me) => archiveClasses(env, b, me) },
@@ -717,7 +718,7 @@ const NUDGE_ACTIONS = new Set(['push', 'deleteSessions', 'marksPush', 'msSubmit'
 // live path (marking attendance, pulse, roster, check-ins, marks) keeps its remaining read allowance.
 const SHEDDABLE = new Set(['sessionList', 'verifyData', 'verifyPool', 'msList', 'candidates',
   'absences', 'students', 'phones', 'poeList', 'poeStats', 'poeClass', 'tpoeList', 'tpoeGrants', 'poeLinks',
-  'spSheet']);
+  'spSheet', 'marksAnalysis']);
 
 /* ---------- staff sign-in ---------- */
 function staffPublic(r) {
@@ -1604,6 +1605,54 @@ async function termUnits(env, b, me) {
   return { ok: true, term, weeks: teachingWeeks(term),
     units: mine.map((r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code, trainerCode: r.trainer_code, trainerName: r.trainer_name,
       lessonsPerWeek: Number(r.lessons_per_week) || 2, hoursPerWeek: Number(r.hours_per_week) || 3 })) };
+}
+
+/* ---------- marks analysis: for the units loaded in a term, how many trainees reached each competency level in
+ * each CAT and PRAC, per class and unit. Levels (CDACC CBET): Mastery 80+, Proficient 65-79, Competent 50-64,
+ * Not Yet Competent below 50. A trainer sees only their own loaded units; HOD, MIS and IAO see every unit. ---------- */
+const LEVEL_OF = (v) => (v >= 80 ? 'm' : v >= 65 ? 'p' : v >= 50 ? 'c' : 'n');
+async function marksAnalysis(env, b, me) {
+  const termId = String(b.termId || '');
+  const term = termOut(termId ? await one(env, 'SELECT * FROM terms WHERE id=?', termId) : await one(env, TERM_SQL));
+  if (!term) fail('That term does not exist');
+  const isActive = (await one(env, TERM_SQL))?.id === term.id;
+  let loading = await all(env, 'SELECT class_code, unit_code, unit_name, trainer_code, trainer_name FROM loading WHERE term_id=? ORDER BY class_code, unit_code', term.id);
+  if (!seesAll(me)) loading = loading.filter((r) => lower(r.trainer_code) === lower(me.code));
+  // A combined lesson ("A, B") is loaded once but each class has its own marksheet.
+  const pairs = new Map();
+  for (const r of loading) {
+    const parts = classParts(r.class_code), streams = parts.length > 1 ? parts.slice(1) : parts;
+    for (const c of streams) {
+      const k = lower(c) + '|' + lower(r.unit_code);
+      if (!pairs.has(k)) pairs.set(k, { classCode: c, unitCode: r.unit_code, unitName: r.unit_name || r.unit_code, trainerName: r.trainer_name || '' });
+    }
+  }
+  const classes = [...new Set([...pairs.values()].map((p) => p.classCode))].sort();
+  // No class chosen: the first one ('*' = every class, mainly for export).
+  const cls = b.classCode === '*' ? '*' : classes.find((c) => c === b.classCode) || classes[0] || '';
+  const want = [...pairs.values()].filter((p) => cls === '*' || p.classCode === cls);
+  const inClasses = JSON.stringify([...new Set(want.map((p) => p.classCode))]);
+  // The term's class: students still in it (for an ended term, those its end made inactive count too).
+  const [roster, marks] = want.length ? await many(env,
+    [`SELECT adm_no, class_code FROM trainees WHERE class_code IN (SELECT value FROM json_each(?)) AND COALESCE(status,'') NOT IN ${isActive ? GONE : "('withdrawn','rejected')"}`, inClasses],
+    [`SELECT class_code, unit_code, adm_no, ${MARK_COLS.join(', ')}, meta FROM unit_marks WHERE class_code IN (SELECT value FROM json_each(?))`, inClasses]) : [[], []];
+  const members = new Map();
+  for (const t of roster) { const k = lower(t.class_code); if (!members.has(k)) members.set(k, new Set()); members.get(k).add(lower(t.adm_no)); }
+  const thisTerm = !!b.thisTermOnly;
+  const rows = want.map((p) => {
+    const inClass = members.get(lower(p.classCode)) || new Set();
+    const cols = Object.fromEntries(MARK_COLS.map((c) => [c, { m: 0, p: 0, c: 0, n: 0, none: inClass.size }]));
+    for (const r of marks) {
+      if (lower(r.class_code) !== lower(p.classCode) || lower(r.unit_code) !== lower(p.unitCode) || !inClass.has(lower(r.adm_no))) continue;
+      const meta = thisTerm ? metaOf(r) : null;
+      for (const c of MARK_COLS) {
+        if (r[c] === null || r[c] === undefined || (thisTerm && meta[c]?.term !== term.id)) continue;
+        cols[c][LEVEL_OF(Number(r[c]))]++; cols[c].none--;
+      }
+    }
+    return { ...p, students: inClass.size, cols };
+  });
+  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, classes, classCode: cls, thisTermOnly: thisTerm, rows };
 }
 
 /* ---------- absences: students who have missed more lessons of a unit than the limit ---------- */

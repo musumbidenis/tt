@@ -164,6 +164,7 @@
     <div id="reportMode" class="view-tabs report-mode" role="group" aria-label="Show">
       <button type="button" data-rmode="attendance" aria-pressed="true">Attendance</button>
       <button type="button" data-rmode="marks" aria-pressed="false">Marks</button>
+      <button type="button" data-rmode="analysis" aria-pressed="false" hidden>Analysis</button>
       <button type="button" data-rmode="absences" aria-pressed="false" hidden>Absences</button>
     </div>
     <div class="card filters report-filters">
@@ -203,6 +204,8 @@
 
     <!-- ABSENCES (HOD and MIS Officer): its own Report(s) section - students who have missed more than the limit -->
     <div id="alerts"></div>
+    <!-- ANALYSIS: how many trainees reached each competency level in every CAT, per unit loaded for the term -->
+    <div id="analysis"></div>
   </section>
 
   <!-- POE: students' evidence. POE stats is hosted inside this tab as a section (see poe-staff.js). -->
@@ -428,6 +431,7 @@
 <script src="verify.js"></script>
 <script src="notices.js"></script>
 <script src="alerts.js"></script>
+<script src="analysis.js"></script>
 <script src="marks.js"></script>
 <!-- Design notes: for pointing at parts of this screen and saying what should change.
      Nothing is loaded unless the address ends in ?notes=1 (see design-notes.js). -->
