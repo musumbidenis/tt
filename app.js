@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.69.0';
+const APP_VERSION = '4.70.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -114,12 +114,26 @@ const serverUrl = () => {
 
 let toastTimer;
 const scrollBehavior = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-function toast(msg, kind = '') {
+/** action = { label, run }: a button in the message (Undo). It stays 8 seconds, and longer while it is pointed at or focused. */
+const UNDO_MS = 8000;
+function toast(msg, kind = '', action = null) {
   const t = $('#toast');
   t.textContent = msg;
   t.className = 'show ' + kind;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, kind === 'err' ? 6000 : 3500);
+  let btn = null;
+  const hide = () => {
+    if (btn?.matches(':hover, :focus-visible')) { toastTimer = setTimeout(hide, 1000); return; }
+    t.className = '';
+    btn?.remove();
+  };
+  if (action) {
+    btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = action.label;
+    btn.addEventListener('click', () => { clearTimeout(toastTimer); t.className = ''; btn.remove(); action.run(); });
+    t.append(btn);
+  }
+  toastTimer = setTimeout(hide, action ? UNDO_MS : kind === 'err' ? 6000 : 3500);
 }
 
 /* ---------------- local (non-replicating) docs ---------------- */
@@ -502,14 +516,19 @@ async function renderTimetable() {
     const key = `${d.date}|${n}`, have = mineHere[key], other = elsewhere[key];
     const picked = sel && sel.date === d.date && n >= sel.slot && n < sel.slot + sel.slots;
     const future = d.date > today;
+    // What a screen reader says for the slot: the grid shows its day and time only in the headings.
+    const [from, to] = (n === LUNCH_SLOT ? LUNCH_TIME : SLOTS[n - 1]).map((x) => x.replace('.', ':'));
+    const when = `${new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${from} to ${to}`;
     if (have) {
       const k = kindOf(have.doc);
       const c = countMarks(have.doc);
-      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register">
-        <b>${have.first ? esc(k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k])) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
+      const what = k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k]);
+      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register" aria-label="${esc(`${when}, ${what} ${c.P + c.L}/${c.P + c.L + c.A + c.E}, open this register`)}">
+        <b>${have.first ? esc(what) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
     }
+    const others = other ? other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', ') : '';
     return `<button type="button" class="tt-cell${picked ? ' picked' : ''}${picked && n > sel.slot ? ' cont' : ''}${future ? ' future' : ''}" data-date="${d.date}" data-slot="${n}" ${future ? 'disabled' : ''}
-      aria-pressed="${picked}">${other ? `<span class="other">${esc(other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', '))}</span>` : ''}</button>`;
+      aria-pressed="${!!picked}" aria-label="${esc(`${when}, ${others || (future ? 'not yet' : 'free')}`)}">${others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
   };
   // Lunch: a thin break for lessons; for a CAT or extra attendance it is a slot that can be chosen.
   const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] || !lessonMode ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
@@ -894,10 +913,34 @@ async function setMark(adm, status, { rerender = true } = {}) {
 async function setAll(status) {
   if (!state.current) return;
   if (!(await ensureEditable())) return;
-  for (const t of rosterForCurrent()) { state.current.marks[t.admNo] = status; state.current.names[t.admNo] = t.name; stampMark(state.current, t.admNo); }
-  state.current.explicit = {}; // "All present/absent" sets the default; QR check-ins can still change it
+  const s = state.current, at = nowISO();
+  const roster = rosterForCurrent();
+  const before = roster.map(({ admNo }) => ({ admNo, mark: s.marks[admNo] || '', explicit: !!s.explicit?.[admNo] }));
+  for (const t of roster) { s.marks[t.admNo] = status; s.names[t.admNo] = t.name; stampMark(s, t.admNo, at); }
+  s.explicit = {}; // "All present/absent" sets the default; QR check-ins can still change it
   renderRegister();
   markDirty();
+  const said = `Everyone marked ${STATUSES[status].toLowerCase()}`;
+  if (before.every((b) => b.mark === status && !b.explicit)) { toast(said, 'ok'); return; }
+  // A mark can be changed later but never taken back once it is sent, so a register with unmarked students waits for the Undo.
+  if (before.some((b) => !b.mark)) { clearTimeout(saveTimer); saveTimer = setTimeout(saveCurrent, UNDO_MS + 500); }
+  toast(said, 'ok', { label: 'Undo', run: () => undoAll(registerKeyOf(s), status, at, before) });
+}
+const registerKeyOf = (s) => `${s._id}|${s.classCode}`;
+/** Puts back the marks from before "All present/absent". A student marked or checked in since then keeps the newer mark. */
+function undoAll(key, status, at, before) {
+  const s = state.current;
+  if (!s || registerKeyOf(s) !== key) { toast('Open that register again to change its marks', 'err'); return; }
+  s.explicit = s.explicit || {};
+  for (const b of before) {
+    if (s.marks[b.admNo] !== status || s.marksAt?.[b.admNo] !== at) continue;
+    if (b.mark) { s.marks[b.admNo] = b.mark; stampMark(s, b.admNo); }   // stamped now, so it also wins on the server and the trainer's other devices
+    else { delete s.marks[b.admNo]; delete s.marksAt[b.admNo]; }
+    if (b.explicit) s.explicit[b.admNo] = true;
+  }
+  renderRegister();
+  markDirty();
+  toast('The marks are back as they were', 'ok');
 }
 
 let saveTimer;
@@ -953,6 +996,7 @@ async function doSave() {
 async function closeRegister() {
   if (state.dirty) await saveCurrent();
   state.current = null;
+  $('#toast button')?.remove();   // Undo works on the open register only
   renderRegister();
 }
 

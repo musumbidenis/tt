@@ -198,7 +198,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 | Action | How |
 |---|---|
 | Mark one student | Tap **P** (Present), **A** (Absent), **L** (Late) or **E** (Excused). Each tap is saved at once. |
-| Mark everyone | **All present** or **All absent**. |
+| Mark everyone | **All present** or **All absent**. Tapped it by mistake? Tap **Undo** in the message at the bottom within 8 seconds. |
 | Find a student | Type in the search box (name or admission number). |
 | Change the order | The **Sort** choice: by name, by admission number, or absent first. Your choice is remembered. |
 | Long classes | 30 students to a page, each with a serial number (S/N). |

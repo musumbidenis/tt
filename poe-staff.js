@@ -268,6 +268,7 @@ const PoeStaff = (() => {
     keepFile(id, file);
     return file;
   }
+  const NET_ERR = /Failed to fetch|NetworkError|Load failed|No connection|took too long|aborted/i;   // the browsers' own words for "no internet"
   const fetching = new Map();
   function fetchFile(id) {
     if (ps.files.has(id)) return Promise.resolve(ps.files.get(id));
@@ -367,13 +368,13 @@ const PoeStaff = (() => {
           <div class="poe-nav"><button type="button" class="btn small" data-nav="${order[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Previous">‹ Prev</button>
             <button type="button" class="btn small" data-nav="${order[i + 1] || ''}" ${i >= 0 && i < order.length - 1 ? '' : 'disabled'} aria-label="Next">Next ›</button></div>
           ${canAct ? `<div class="poe-decide2"><button type="button" class="btn danger small" data-decide="returned" id="poeReturnBtn" disabled>Return</button>
-            <button type="button" class="btn primary small" data-decide="approved">${studentItems.some((x) => x.status === 'approved') ? 'Approved' : 'Approve'}</button></div>` : ''}
+            ${studentItems.every((x) => x.status === 'approved') ? '<button type="button" class="btn primary small" disabled>Approved</button>' : '<button type="button" class="btn primary small" data-decide="approved">Approve</button>'}</div>` : ''}
         </div>
       </div>`;
     if (!$('#poeDialog').open) $('#poeDialog').showModal();
     Imports.pdfLib().catch(() => {});            // the PDF reader loads while the file is on its way
     // Load all files for this student in parallel
-    const loadPromises = allItems.map(async (e, idx) => {
+    const loadItem = async (e, idx) => {
       try {
         const file = await fetchFile(e.id);
         // Prefetch adjacent students' first files (only once, for the first item)
@@ -387,7 +388,7 @@ const PoeStaff = (() => {
         if (ps.open !== admNo) return;
         const holder = $(`#poePages-${esc(e.id)}`);
         if (!holder) return;
-        if (file.changed || e.changedAt) holder.insertAdjacentHTML('beforebegin', '<p class="poe-changed">This file was changed in the student\'s Drive after it was sent. Check it carefully before deciding.</p>');
+        if ((file.changed || e.changedAt) && !holder.previousElementSibling?.matches('p.poe-changed')) holder.insertAdjacentHTML('beforebegin', '<p class="poe-changed">This file was changed in the student\'s Drive after it was sent. Check it carefully before deciding.</p>');
         await showPdfInHolder(file, holder);
       } catch (err) {
         if (ps.open !== admNo) return;
@@ -395,10 +396,12 @@ const PoeStaff = (() => {
         if (!holder) return;
         holder.innerHTML = err.needGoogle
           ? `<p>${esc(err.message)} Students now save their documents in their own college Google Drive and share them with you.</p><button type="button" class="btn primary" data-act="gconnect">Connect Google</button>`
-          : `<p class="err-text">${esc(err.message)}</p><p class="muted small">You can still open it in Drive.</p>`;
+          : `<p class="err-text">${esc(NET_ERR.test(err.message) ? 'Could not load this document. Check your internet, then try again.' : err.message)}</p><button type="button" class="btn small" data-act="retry-file">Try again</button>`;
+        // Only this document loads again; the note and the other documents stay as they are.
+        holder.querySelector('[data-act="retry-file"]')?.addEventListener('click', () => { holder.innerHTML = '<p class="muted">Loading…</p>'; loadItem(e, -1); });
       }
-    });
-    await Promise.all(loadPromises);
+    };
+    await Promise.all(allItems.map(loadItem));
   }
   async function showPdfInHolder(file, holder) {
     if (!/pdf/.test(file.mime)) {

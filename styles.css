@@ -94,8 +94,8 @@ svg.i { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentCo
 .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #9fb5a8; }
 .badge.online::before { background: #5ee08f; }
 .badge.offline::before { background: #ff8a8f; }
-/* staff header: shrink to a dot on very small screens. The student app keeps the word, a bare coloured dot is not readable for everyone. */
-@media (max-width: 400px) { body:not(.student) .badge { font-size: 0; padding: .45rem; gap: 0; } }
+/* staff header: shrink "Online" to a dot on very small screens; "Offline" keeps its word. The student app keeps the word, a bare coloured dot is not readable for everyone. */
+@media (max-width: 400px) { body:not(.student) .badge:not(.offline) { font-size: 0; padding: .45rem; gap: 0; } }
 
 /* ---------- tabs: bottom bar on phones, a row under the header on wide screens ---------- */
 .tabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); padding: 0 .5rem; }
@@ -329,7 +329,7 @@ label.file input { padding: .45rem; }
 .stat b { display: block; font: 700 1.75rem/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .stat span { font-size: .875rem; color: var(--muted); }
 .stat.warn b { color: var(--a); }
-.table-wrap { padding: 0; overflow-x: auto; }
+.table-wrap { padding: 0; overflow-x: auto; position: relative; }   /* relative: keeps hidden .sr labels inside, or they widen the whole page on a phone */
 .report-table { width: 100%; border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .report-table th, .report-table td { padding: .6rem .75rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 .report-table th { font: 600 .8125rem var(--display); color: var(--muted); background: var(--sunk); }
@@ -399,12 +399,16 @@ tr.below .bar i { background: var(--a); }
 
 /* ---------- toast ---------- */
 #toast {
+  width: max-content;
   position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); transform: translate(-50%, 1rem);
   background: var(--ink); color: var(--paper); border: 1px solid var(--line-strong); padding: .75rem 1.1rem; border-radius: var(--r-sm); max-width: min(92vw, 30rem);
   font-size: .9375rem; font-weight: 500; transition: transform .25s ease-out, opacity .25s ease-out; z-index: 50;
   opacity: 0; pointer-events: none;
 }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
+#toast button { appearance: none; border: 0; background: none; color: inherit; font: 600 .9375rem var(--display); text-decoration: underline; text-underline-offset: .2em; min-height: 44px; padding: 0 .75rem; margin: -.75rem -.6rem -.75rem .6rem; cursor: pointer; pointer-events: auto; }
+#toast button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+#toast:not(.show) button { visibility: hidden; }
 /* a leading dot carries the status (instead of a side stripe) */
 #toast::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: .6rem; border-radius: 50%; background: currentColor; opacity: .55; vertical-align: .05em; }
 #toast.ok::before { background: var(--crest-green); opacity: 1; }
