@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.39.0';
+export const VERSION = '7.39.1';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -3387,7 +3387,7 @@ async function toolsList(env, b, me) {
       const k = lower(r.trainer_code), t = by.get(k) || { code: r.trainer_code, name: r.trainer_name || r.trainer_code, units: new Set(), have: new Set(), sent: 0, approved: 0, returned: 0 };
       t.units.add(unitKey(r.unit_code, r.unit_name)); by.set(k, t);
     }
-    for (const r of files) by.get(lower(r.trainer_code))?.have.add(unitKey(r.unit_code, r.unit_name) + '|' + r.kind + r.part);
+    for (const r of files) if (r.kind !== 'c4') by.get(lower(r.trainer_code))?.have.add(unitKey(r.unit_code, r.unit_name) + '|' + r.kind + r.part);
     for (const r of checks) { const t = by.get(lower(r.trainer_code)); if (t && r.status in t) t[r.status]++; }
     return { ok: true, term: termOut, trainers: [...by.values()].map((t) => ({ code: t.code, name: t.name, units: t.units.size, done: [...t.have].filter((h) => t.units.has(h.slice(0, h.lastIndexOf('|')))).length,
       sent: t.sent, approved: t.approved, returned: t.returned })).sort((a, z) => a.name.localeCompare(z.name)) };

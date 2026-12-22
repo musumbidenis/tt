@@ -562,3 +562,10 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Approval** of CATs and practicals by the Internal Assessment Officer.
 - Files are kept in the trainer's own Google Drive and appear in the Trainer POE by themselves.
 - **Backup of trainers' Drives** keeps the folders, so files with the same name no longer replace each other, with one folder per trainer.
+
+## Changes in 4.79 (server 7.39.1)
+
+- **Tools, polished.** Each document is one row to tap, and the 12 weeks of session plans are one block that shows the gaps. The one black button on a card is the next step.
+- **Change the details** keeps the file you chose. A finished paper fills the height of the screen, with its page numbers.
+- The Supplementary CAT no longer counts as missing.
+- The Assessment Officer sees which files they have opened, and is asked before approving a pair they have not.

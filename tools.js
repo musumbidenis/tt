@@ -12,8 +12,8 @@
 const Tools = (() => {
   const PAPERS = [['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'], ['p1', 'Practical 1'], ['p2', 'Practical 2'], ['p3', 'Practical 3']];
   const TIMES = ['30 MINUTES', '45 MINUTES', '1 HOUR', '1 HOUR 30 MINUTES', '2 HOURS', '2 HOURS 30 MINUTES', '3 HOURS', '4 HOURS'];
-  const WEEKS = 12, MAX = 20 * 1024 * 1024, PER_UNIT = 2 + PAPERS.length * 2;   // learning plan, session plans, and two parts for each paper
-  const GROUPS = [['plans', 'Plans', 2], ['cats', 'CATs', 8], ['pracs', 'Practicals', 6]];
+  const WEEKS = 12, MAX = 20 * 1024 * 1024, PER_UNIT = 14;   // learning plan, session plans, and two parts for each paper; the Supplementary CAT is only for when it is needed
+  const GROUPS = [['plans', 'Plans', 2], ['cats', 'CATs', 6], ['pracs', 'Practicals', 6]];
   const isCat = (k) => k[0] === 'c', isPaper = (k) => /^[cp]\d$/.test(k);
   const kindName = (k) => (k === 'lp' ? 'Learning plan' : k === 'sp' ? 'Session plan' : PAPERS.find((p) => p[0] === k)[1]);
   const partName = (k, part) => (isCat(k) ? (part === 't' ? 'Question paper' : 'Marking scheme') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
@@ -21,7 +21,9 @@ const Tools = (() => {
   const cls = (code) => String(code || '').replace(/^ICT\s+(?=\S*\d)/i, '');   // "ICT L6CS-25SA" is "L6CS-25SA" on a paper
   const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100);
 
-  const tl = { mode: '', trainer: '', unit: '', tab: 'plans', data: null, all: null, queue: null, q: '', seq: 0, busy: false, draft: null };
+  const tl = { mode: '', trainer: '', unit: '', tab: 'plans', data: null, all: null, queue: null, q: '', seq: 0, busy: false, draft: null, kept: null, seen: new Set() };
+  const ic = (n, c = '') => `<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const go = '<i class="tl-go" aria-hidden="true"></i>';
   const box = () => $('#tools'), dlg = () => $('#toolsDialog'), body = () => $('#toolsDialogBody');
   const office = () => ['HOD', 'MIS', 'IAO'].some(hasRole);
   const modes = () => [hasRole('IAO') && ['check', 'To check'], hasRole('TRAINER') && ['mine', 'My units'], office() && ['all', 'All trainers']].filter(Boolean);
@@ -45,13 +47,15 @@ const Tools = (() => {
     if (!navigator.onLine) { box().innerHTML = head() + '<div class="card notice"><h2>Tools needs internet</h2><p>The files are in Google Drive.</p></div>'; return; }
     const seq = ++tl.seq;
     if (fresh) {
-      if (!have()) box().innerHTML = head() + '<div class="card"><p class="muted">Loading…</p></div>';
+      if (!have()) box().innerHTML = head() + skeleton();
       try { await load(); } catch (e) { if (seq === tl.seq) box().innerHTML = head() + `<div class="card notice"><h2>Could not load</h2><p>${esc(e.message)}</p></div>`; return; }
       if (seq !== tl.seq) return;
       count();
     }
     draw();
   }
+  /** Grey shapes where the list will be, so nothing jumps when it arrives. */
+  const skeleton = () => `<div class="tl-list" role="status"><span class="sr">Loading</span>${'<div class="tl-sk"></div>'.repeat(3)}</div>`;
   const have = () => (tl.mode === 'check' ? tl.queue : tl.mode === 'all' && !tl.trainer ? tl.all : tl.data);
   function head() {
     const ms = modes();
@@ -61,7 +65,7 @@ const Tools = (() => {
     : 'Upload the questions only. The app makes the cover page and saves the finished paper in the trainer\'s own Google Drive, in The Ark - Teaching Tools. Only the trainer, the HOD, the MIS Officer and the Internal Assessment Officer can open them.'}</p></div>`;
   }
   function draw() {
-    const at = document.activeElement?.closest?.('#tools [data-k], #tools [data-tt]'), keep = at && (at.dataset.k ? `[data-ta="${at.dataset.ta}"][data-k="${CSS.escape(at.dataset.k)}"]` : `[data-tt="${at.dataset.tt}"]`);
+    const at = document.activeElement?.closest?.('#tools [data-k], #tools [data-tt]'), keep = at && (at.dataset.k ? `[data-k="${CSS.escape(at.dataset.k)}"]` : `[data-tt="${at.dataset.tt}"]`);
     const u = unitNow();
     box().innerHTML = head() + (tl.mode === 'check' ? queueHtml() : tl.mode === 'all' && !tl.trainer ? allHtml() : u ? unitHtml(u) : unitsHtml());
     if (keep) box().querySelector(keep)?.focus({ preventScroll: true });
@@ -75,14 +79,15 @@ const Tools = (() => {
     const shown = list.filter((t) => !q || t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q));
     return `<input type="search" id="toolsSearch" placeholder="Search a trainer" value="${esc(tl.q)}" aria-label="Search a trainer">
       <div class="tl-list" id="toolsAll">${shown.length ? shown.map((t) => { const of = t.units * PER_UNIT;
-    return `<button type="button" class="tl-row" data-ta="trainer" data-k="${esc(t.code)}"><span><b>${esc(t.name)}</b>${bar(t.done, of)}<small>${t.done} of ${of} in - ${plural(t.units, 'unit')}</small>
-      ${t.sent || t.approved || t.returned ? `<span class="tl-pills">${t.sent ? pill(`${t.sent} waiting`, 'pending') : ''}${t.approved ? pill(`${t.approved} approved`, 'synced') : ''}${t.returned ? pill(`${t.returned} returned`, 'rejected') : ''}</span>` : ''}</span><i class="tl-go" aria-hidden="true"></i></button>`; }).join('') : '<p class="muted">No trainer matches that.</p>'}</div>`;
+    return `<button type="button" class="tl-row" data-ta="trainer" data-k="${esc(t.code)}"><span><b>${esc(t.name)}</b>${bar(t.done, of)}<small>${t.done} of ${of} files - ${plural(t.units, 'unit')}</small>
+      ${t.sent || t.approved || t.returned ? `<span class="tl-pills">${t.sent ? pill(`${t.sent} waiting`, 'pending') : ''}${t.approved ? pill(`${t.approved} approved`, 'synced') : ''}${t.returned ? pill(`${t.returned} returned`, 'rejected') : ''}</span>` : ''}</span>${go}</button>`; }).join('') : '<p class="muted">No trainer matches that.</p>'}</div>`;
   }
   const noTerm = () => '<div class="card notice"><h2>No active term</h2><p>Tools follow the active term.</p></div>';
-  const backBtn = (label) => `<button type="button" class="tl-back" data-ta="back" data-k="back"><i aria-hidden="true"></i>${esc(label)}</button>`;
+  /** The way back and the name of what is open, on one line. */
+  const topBar = (to, name, sub = '') => `<div class="tl-top"><button type="button" class="tl-back" data-ta="back" data-k="back" aria-label="Back to ${esc(to)}"><i aria-hidden="true"></i></button><div><h2 class="tl-name">${esc(name)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div></div>`;
   const inGroup = (u, g) => {
     if (g === 'plans') return (fileOf(u, 'lp') ? 1 : 0) + (u.files.some((f) => f.kind === 'sp') ? 1 : 0);
-    return u.files.filter((f) => isPaper(f.kind) && isCat(f.kind) === (g === 'cats')).length;
+    return u.files.filter((f) => isPaper(f.kind) && f.kind !== 'c4' && isCat(f.kind) === (g === 'cats')).length;
   };
   const inUnit = (u) => GROUPS.reduce((n, [g]) => n + inGroup(u, g), 0);
   /** Files are saved in the trainer's own Drive, so it has to be connected before the first upload. */
@@ -90,56 +95,60 @@ const Tools = (() => {
     ? '<div class="card tl-connect"><div><b>Connect your Google Drive</b><p class="muted">Your papers are saved there. You do this once.</p></div><button type="button" class="btn primary" data-ta="connect" data-k="connect">Connect Google</button></div>' : '');
   function unitsHtml() {
     if (!tl.data.term) return noTerm();
-    const us = tl.data.units, top = tl.mode === 'all' ? `${backBtn('All trainers')}<h2 class="tl-name">${esc(tl.data.trainer.name)}</h2>` : '';
+    const us = tl.data.units, top = tl.mode === 'all' ? topBar('all trainers', tl.data.trainer.name) : '';
     if (!us.length) return top + '<div class="card notice"><h2>No units this term</h2><p>Units in the loading show here.</p></div>';
     return `${top}${connectCard()}<div class="tl-list">${us.map((u) => {
-      const n = inUnit(u), back = Object.values(u.checks).filter((c) => c.status === 'returned').length, half = PAPERS.filter(([k]) => !!fileOf(u, k, 't') !== !!fileOf(u, k, 'g')).length;
-      return `<button type="button" class="tl-row" data-ta="unit" data-k="${esc(u.key)}"><span><b>${esc(u.name)}</b><small>${esc(u.code)} - ${esc(u.classes.map(cls).join(', '))}</small>${bar(n, PER_UNIT)}<small>${n} of ${PER_UNIT} in</small>
-        ${back || half ? `<span class="tl-pills">${back ? pill(`${back} returned`, 'rejected') : ''}${half ? pill(`${half} half done`, 'pending') : ''}</span>` : ''}</span><i class="tl-go" aria-hidden="true"></i></button>`;
+      const back = Object.values(u.checks).filter((c) => c.status === 'returned').length, send = PAPERS.filter(([k]) => ready(u, k) && !u.checks[k]).length;
+      return `<button type="button" class="tl-row" data-ta="unit" data-k="${esc(u.key)}"><span><b>${esc(u.name)}</b><small>${esc(u.code)} - ${esc(u.classes.map(cls).join(', '))}</small>${bar(inUnit(u), PER_UNIT)}<small>${GROUPS.map(([g, l, of]) => `${l} ${inGroup(u, g)}/${of}`).join(' - ')}</small>
+        ${back || send ? `<span class="tl-pills">${back ? pill(`${back} returned`, 'rejected') : ''}${send ? pill(`${send} ready to send`, 'pending') : ''}</span>` : ''}</span>${go}</button>`;
     }).join('')}</div>`;
   }
-  const saved = (f) => { const b = f.files.length && f.files.every((x) => x.backedUp); return `<small class="tl-ok">${b ? 'In Google Drive - backed up' : 'In Google Drive'}</small>`; };
-  /** One document: its name, where it is, and Upload or Options (Open, for someone looking). */
-  function docRow(u, kind, part, label, week = 0) {
-    const f = kind === 'sp' ? u.files.find((x) => x.kind === 'sp' && x.week === week) : fileOf(u, kind, part), key = `${kind}.${part}${week ? '.' + week : ''}`;
-    const some = f && isPaper(kind) && f.classes.length < u.classes.length ? `<small>For ${esc(f.classes.map(cls).join(', '))} only</small>` : '';
-    const btn = f ? (tl.data.canUpload ? `<button type="button" class="btn small" data-ta="options" data-k="${key}" aria-label="Options for ${esc(label)}">Options</button>` : `<button type="button" class="btn small" data-ta="open" data-k="${key}" aria-label="Open ${esc(label)}">Open</button>`)
-      : tl.data.canUpload ? `<button type="button" class="btn small primary" data-ta="up" data-k="${key}" aria-label="Upload ${esc(label)}">Upload</button>` : '<small class="muted">Not in yet</small>';
-    return `<div class="tl-doc"><span><b>${esc(label)}</b>${f ? saved(f) + some : ''}</span>${btn}</div>`;
+  const ready = (u, k) => !!(fileOf(u, k, 't') && fileOf(u, k, 'g'));
+  /** One document, as one row to tap: upload it when it is missing, open it or change it when it is there. */
+  function docRow(u, kind, part, label) {
+    const f = fileOf(u, kind, part), key = `${kind}.${part}`;
+    if (!f) return tl.data.canUpload ? `<button type="button" class="tl-doc" data-ta="up" data-k="${key}">${ic('upload', 'tl-no')}<span><b>${esc(label)}</b></span><em>Upload</em></button>`
+      : `<div class="tl-doc"><i class="tl-gap" aria-hidden="true"></i><span><b>${esc(label)}</b><small>Not in yet</small></span></div>`;
+    const some = isPaper(kind) && f.classes.length < u.classes.length ? ` - ${f.classes.map(cls).join(', ')} only` : '';
+    return `<button type="button" class="tl-doc" data-ta="${tl.data.canUpload ? 'options' : 'open'}" data-k="${key}">${ic('check', 'tl-ok')}<span><b>${esc(label)}</b><small>Saved ${esc(fmtShort(f.at) + some)}</small></span>${go}</button>`;
+  }
+  /** The weeks of the term in one block: a tick for the plans that are in, and the gaps to tap. */
+  function weeksHtml(u) {
+    const by = new Map(u.files.filter((f) => f.kind === 'sp').map((f) => [f.week, f])), can = tl.data.canUpload;
+    return `<div class="card tl-card"><div class="tl-head"><h3>Session plans</h3><small class="muted">${by.size} of ${WEEKS} weeks</small></div>
+      <div class="tl-weeks">${Array.from({ length: WEEKS }, (_, i) => i + 1).map((w) => { const f = by.get(w);
+    return `<button type="button" class="${f ? 'in' : ''}" data-ta="${f ? (can ? 'options' : 'open') : 'up'}" data-k="sp.f.${w}"${f || can ? '' : ' disabled'} aria-label="Week ${w}, ${f ? 'saved' : can ? 'upload' : 'not in yet'}">${f ? ic('check') : ''}<b>${w}</b></button>`; }).join('')}</div>
+      ${can && by.size < WEEKS ? '<p class="muted small tl-by">Tap a week to upload its plan.</p>' : ''}</div>`;
   }
   function paperState(u, k) {
     const t = fileOf(u, k, 't'), g = fileOf(u, k, 'g'), c = u.checks[k];
-    if (!t && !g) return ['Not started', 'locked'];
+    if (!t && !g) return ['', ''];
     if (!t || !g) return [`${partName(k, t ? 'g' : 't')} missing`, 'pending'];
     if (c?.status === 'approved') return ['Approved', 'synced'];
-    if (c?.status === 'sent') return ['With the Assessment Officer', 'pending'];
+    if (c?.status === 'sent') return ['With the Assessment Officer', 'locked'];
     if (c?.status === 'returned') return ['Returned', 'rejected'];
-    return ['Ready to send', 'locked'];
+    return ['Ready to send', 'pending'];
   }
   function unitHtml(u) {
     const can = tl.data.canUpload;
-    let x = `${backBtn(tl.mode === 'all' ? tl.data.trainer.name : 'My units')}<h2 class="tl-name">${esc(u.name)}</h2><p class="muted tl-sub">${esc(u.code)} - ${esc(u.classes.map(cls).join(', '))}</p>
+    let x = `${topBar(tl.mode === 'all' ? tl.data.trainer.name : 'my units', u.name, `${u.code} - ${u.classes.map(cls).join(', ')}`)}
       <div class="tl-tabs" role="group" aria-label="Show">${GROUPS.map(([g, l, of]) => `<button type="button" data-tt="${g}" aria-pressed="${tl.tab === g}">${l} <span>${inGroup(u, g)}/${of}</span></button>`).join('')}</div>${connectCard()}<div class="tl-cards">`;
-    if (tl.tab === 'plans') {
-      const sp = u.files.filter((f) => f.kind === 'sp').sort((a, b) => a.week - b.week);
-      return x + `<div class="card tl-card">${docRow(u, 'lp', 'f', 'Learning plan')}</div>
-        <div class="card tl-card"><div class="tl-head"><h3>Session plans</h3>${sp.length ? pill(plural(sp.length, 'week'), 'synced') : pill('Not started', 'locked')}</div>
-        ${sp.map((f) => docRow(u, 'sp', 'f', `Week ${f.week}`, f.week)).join('')}${can && sp.length < WEEKS ? `<button type="button" class="btn primary tl-wide" data-ta="up" data-k="sp.f">Upload a week</button>` : ''}</div></div>`;
-    }
+    if (tl.tab === 'plans') return x + `<div class="card tl-card">${docRow(u, 'lp', 'f', 'Learning plan')}</div>${weeksHtml(u)}</div>`;
     x += PAPERS.filter(([k]) => isCat(k) === (tl.tab === 'cats')).map(([k, label]) => {
-      const [s, c] = paperState(u, k), ch = u.checks[k], ready = fileOf(u, k, 't') && fileOf(u, k, 'g') && (!ch || ch.status === 'returned');
-      return `<div class="card tl-card"><div class="tl-head"><h3>${label}</h3>${pill(s, c)}</div>
+      const [s, c] = paperState(u, k), ch = u.checks[k], send = can && ready(u, k) && (!ch || ch.status === 'returned');
+      return `<div class="card tl-card"><div class="tl-head"><h3>${label}</h3>${s ? pill(s, c) : k === 'c4' ? '<small class="muted">Only if needed</small>' : ''}</div>
         ${ch?.status === 'returned' ? `<p class="tl-note"><b>${esc(ch.by || 'Assessment Officer')}:</b> ${esc(ch.note)}</p>` : ''}${ch?.status === 'approved' ? `<p class="muted small tl-by">By ${esc(ch.by)}, ${esc(fmtTime(ch.at))}</p>` : ''}
         ${docRow(u, k, 't', partName(k, 't'))}${docRow(u, k, 'g', partName(k, 'g'))}
-        ${can && ready ? `<button type="button" class="btn primary tl-wide" data-ta="send" data-k="${k}">Send to the Assessment Officer</button>` : ''}</div>`;
+        ${send ? `<button type="button" class="btn primary tl-wide" data-ta="send" data-k="${k}">Send to the Assessment Officer</button>` : ''}</div>`;
     }).join('');
     return x + '</div>';
   }
+  const seenKey = (f) => `${f.id}|${f.at}`;
   function queueHtml() {
-    if (!tl.queue.length) return '<div class="card"><p>Nothing is waiting for you.</p></div>';
+    if (!tl.queue.length) return `<div class="empty-state">${ic('check')}<b>Nothing is waiting for you</b><span>Papers show here when trainers send them.</span></div>`;
     return `<div class="tl-cards">${tl.queue.map((q) => `<div class="card tl-card"><div class="tl-head"><h3>${esc(q.unitCode)} - ${esc(kindName(q.kind))}</h3></div>
       <p class="muted tl-sub">${esc(q.unitName)}<br>${esc((q.files[0]?.classes || []).map(cls).join(', '))} - ${esc(q.trainer)}<br>Sent ${esc(fmtTime(q.sentAt))}</p>
-      ${q.files.map((f) => `<div class="tl-doc"><span><b>${esc(partName(f.kind, f.part))}</b></span><button type="button" class="btn small" data-ta="see" data-k="${esc(f.id)}" aria-label="Open ${esc(partName(f.kind, f.part))}">Open</button></div>`).join('')}
+      ${q.files.map((f) => `<button type="button" class="tl-doc" data-ta="see" data-k="${esc(f.id)}">${tl.seen.has(seenKey(f)) ? ic('check', 'tl-ok') : ic('list', 'tl-no')}<span><b>${esc(partName(f.kind, f.part))}</b><small>${tl.seen.has(seenKey(f)) ? 'Opened' : 'Not opened yet'}</small></span>${go}</button>`).join('')}
       <div class="tl-two"><button type="button" class="btn" data-ta="return" data-k="${esc(q.id)}">Return</button><button type="button" class="btn primary" data-ta="approve" data-k="${esc(q.id)}">Approve</button></div></div>`).join('')}</div>`;
   }
 
@@ -294,12 +303,13 @@ const Tools = (() => {
     if (!Google.connected('staff') && !(await connectGoogle())) throw new Error('Connect Google to save it');
   }
   /** Saves the files in the trainer's Drive (over the ones there already), then tells the server. */
-  async function save({ u, kind, part, week = 0, classes, details, blobs, ext = '.pdf', mime = 'application/pdf' }) {
+  async function save({ u, kind, part, week = 0, classes, details, blobs, ext = '.pdf', mime = 'application/pdf', tell = () => {} }) {
     await connected();
     const old = kind === 'sp' ? u.files.find((f) => f.kind === 'sp' && f.week === week) : fileOf(u, kind, part), files = [];
     const once = async () => {
       const parent = await folderFor(u, kind); files.length = 0;
       for (const [c, blob] of blobs) {
+        tell(files.length + 1, blobs.length);
         if (blob.size > MAX) throw new Error('The finished file is over 20 MB. Use fewer or smaller photos.');
         const f = await Google.upload('staff', blob, { name: fileName(kind, part, week, c, ext), parent, mime, replace: old?.files.find((x) => x.cls === c)?.id, description: 'Saved by The ARK' });
         files.push({ cls: c, id: f.id });
@@ -331,7 +341,7 @@ const Tools = (() => {
   const title = (t) => `<div class="scan-head"><strong id="toolsTitle">${esc(t)}</strong><button type="button" class="btn small ghost" data-td="close">Close</button></div>`;
   const err = '<p class="err-text" id="toolsErr" role="alert"></p>';
   function show(html) { body().innerHTML = html; if (!dlg().open) dlg().showModal(); dlg().scrollTop = 0; }
-  const close = () => { tl.draft = null; if (dlg().open) dlg().close(); };
+  const close = () => { tl.draft = null; tl.kept = null; if (dlg().open) dlg().close(); };
   const working = (t) => show(`${title(t)}<div class="tl-work" role="status"><i></i><span>${esc(t)}</span></div>`);
   const fail = (e) => { const p = $('#toolsErr'); if (p && dlg().open) { p.textContent = e.message; p.scrollIntoView({ block: 'nearest' }); } else toast(e.message, 'err'); };
   const parse = (k) => { const [kind, part, week] = k.split('.'); return { kind, part, week: Number(week) || 0 }; };
@@ -340,29 +350,28 @@ const Tools = (() => {
     return { time: isCat(kind) ? '1 HOUR' : '2 HOURS', ins: '', res: '', ...(f?.details || {}), classes: (f || o)?.classes.filter((c) => u.classes.includes(c)) || u.classes }; };
 
   /** The form before a paper: classes, and what goes on the cover. */
-  function paperForm(kind, part, d, edit) {
+  function paperForm(kind, part, d, edit, keep) {
     const u = unitNow(), [what, pick] = WHAT[kind[0] + part], check = !isCat(kind) && part === 'g';
     const area = (id, label, hint, v) => `<label for="${id}">${label}<small>${hint}</small><textarea id="${id}" rows="3" maxlength="2000">${esc(v)}</textarea></label>`;
     const times = TIMES.includes(d.time) || !d.time ? TIMES : [...TIMES, d.time];
-    show(`${title(nameOf(kind, part))}<form id="toolsForm" data-kind="${kind}" data-part="${part}"${edit ? ' data-edit="1"' : ''}>
-      <p class="muted">${edit ? 'Your pages stay as they are. Only the cover changes.' : `Upload the ${what}. The app adds the cover page.`}</p>
-      ${u.classes.length > 1 ? `<fieldset><legend>For which classes?</legend>${u.classes.map((c) => `<label class="check"><input type="checkbox" name="cls" value="${esc(c)}"${d.classes.includes(c) ? ' checked' : ''}> ${esc(cls(c))}</label>`).join('')}</fieldset>` : ''}
+    show(`${title(nameOf(kind, part))}<form id="toolsForm" data-kind="${kind}" data-part="${part}"${edit ? ' data-edit="1"' : ''}${keep ? ' data-keep="1"' : ''}>
+      <p class="muted">${edit || keep ? 'Your pages stay as they are. Only the cover changes.' : `Upload the ${what}. The app adds the cover page.`}</p>
+      ${u.classes.length > 1 ? `<fieldset><legend>For which classes?</legend><div class="tl-classes">${u.classes.map((c) => `<label class="rolechip"><input type="checkbox" name="cls" value="${esc(c)}"${d.classes.includes(c) ? ' checked' : ''}> ${esc(cls(c))}</label>`).join('')}</div></fieldset>` : ''}
       ${part === 't' ? `<label for="tlTime">Time allowed<select id="tlTime">${times.map((t) => `<option${t === d.time ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
       ${check ? '' : area('tlIns', part === 't' ? 'Extra instructions' : 'Extra instructions for the assessor', 'One on each line. You can leave this empty.', d.ins)}
       ${kind[0] === 'p' && part === 't' ? area('tlRes', 'Resources required', 'One on each line.', d.res) : ''}
-      ${err}<button type="submit" class="btn primary tl-wide">${edit ? 'See the new cover' : pick}</button>
-      ${edit ? '' : '<p class="muted small center">PDF, Word or photos, up to 20 MB</p>'}</form>`);
+      ${err}<button type="submit" class="btn primary tl-wide">${edit || keep ? 'See the finished paper' : pick}</button>
+      ${edit ? '' : keep ? '<button type="button" class="btn tl-wide" data-td="pick">Choose another file</button>' : '<p class="muted small center">PDF, Word or photos, up to 20 MB</p>'}</form>`);
   }
   function takeForm() {
     const f = $('#toolsForm'), u = unitNow(), ticks = $$('[name="cls"]', f);
     const classes = ticks.length ? ticks.filter((x) => x.checked).map((x) => x.value) : u.classes;
     if (!classes.length) { fail(new Error('Tick at least one class.')); return null; }
-    return { kind: f.dataset.kind, part: f.dataset.part, edit: !!f.dataset.edit, classes, details: { time: $('#tlTime')?.value || '', ins: $('#tlIns')?.value || '', res: $('#tlRes')?.value || '' } };
+    return { kind: f.dataset.kind, part: f.dataset.part, edit: !!f.dataset.edit, keep: !!f.dataset.keep, classes, details: { time: $('#tlTime')?.value || '', ins: $('#tlIns')?.value || '', res: $('#tlRes')?.value || '' } };
   }
   function planForm(kind, week) {
-    const u = unitNow(), have = new Set(u.files.filter((f) => f.kind === 'sp').map((f) => f.week)), free = Array.from({ length: WEEKS }, (_, i) => i + 1).filter((w) => !have.has(w));
+    const u = unitNow();
     show(`${title(nameOf(kind, 'f', week))}<form id="toolsForm" data-kind="${kind}" data-part="f" data-week="${week}">
-      ${kind === 'sp' && !week ? `<label for="tlWeek">Week<select id="tlWeek">${free.map((w) => `<option value="${w}">Week ${w}</option>`).join('')}</select></label>` : ''}
       <p class="muted">The app names it and saves it in your Google Drive.${u.classes.length > 1 ? ` It covers ${esc(u.classes.map(cls).join(' and '))}.` : ''}</p>${err}
       <button type="submit" class="btn primary tl-wide">Choose a file</button><p class="muted small center">PDF, Word, Excel or a photo, up to 20 MB</p></form>`);
   }
@@ -375,29 +384,30 @@ const Tools = (() => {
   }
   async function guard(fn) { if (tl.busy) return; tl.busy = true; try { await fn(); } finally { tl.busy = false; } }
 
-  function onSubmit() {
+  function onSubmit(another = false) {
     const f = $('#toolsForm'), kind = f.dataset.kind; $('#toolsErr').textContent = '';
     if (!isPaper(kind)) {
       if (googleOn() && !Google.connected('staff')) { connectGoogle().then((ok) => { if (ok) { fail(new Error('Connected. Now choose the file.')); draw(); } }); return; }
-      const week = Number(f.dataset.week) || Number($('#tlWeek')?.value) || 0;
+      const week = Number(f.dataset.week) || 0;
       choose('.pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,application/pdf,image/*', false, ([file]) => guard(async () => {
         if (file.size > MAX) { fail(new Error('That file is over 20 MB.')); return; }
         const u = unitNow(), old = kind === 'sp' ? u.files.find((x) => x.kind === 'sp' && x.week === week) : fileOf(u, kind); working('Saving to your Google Drive…');
         try { await save({ u, kind, part: 'f', week, classes: u.classes, details: {}, blobs: [['', file]], ext: extOf(file), mime: file.type || 'application/octet-stream' }); close(); toast(old ? 'Replaced' : 'Saved in your Google Drive', 'ok'); await render(); }
-        catch (e) { planForm(kind, old ? week : 0); if ($('#tlWeek')) $('#tlWeek').value = String(week); fail(e); }
+        catch (e) { planForm(kind, week); fail(e); }
       }));
       return;
     }
     const t = takeForm(); if (!t) return;
     const make = (pagesOf) => guard(async () => {
-      const u = unitNow(); working(t.edit ? 'Making the new cover…' : 'Adding the cover page…');
+      const u = unitNow(); working(t.edit || t.keep ? 'Making the new cover…' : 'Adding the cover page…');
       try {
         const pages = await pagesOf(u), spec = { kind: t.kind, part: t.part, unitName: u.name, series: tl.data.term.series, details: t.details }, made = [];
         for (const c of t.classes) made.push([c, await build(spec, c, pages)]);
-        tl.draft = { ...t, u, pages, made }; preview(t.classes[0]);
-      } catch (e) { paperForm(t.kind, t.part, { ...t.details, classes: t.classes }, t.edit); fail(e); }
+        tl.kept = pages; tl.draft = { ...t, u, pages, made }; preview(t.classes[0]);
+      } catch (e) { paperForm(t.kind, t.part, { ...t.details, classes: t.classes }, t.edit, t.keep); fail(e); }
     });
-    if (t.edit) make(async (u) => { const f0 = fileOf(u, t.kind, t.part); return ownPages((await bytesOf(f0.id, f0.classes[0])).bytes, f0.details); });
+    if (t.keep && tl.kept && !another) make(async () => tl.kept);
+    else if (t.edit) make(async (u) => { const f0 = fileOf(u, t.kind, t.part); return ownPages((await bytesOf(f0.id, f0.classes[0])).bytes, f0.details); });
     else choose('.pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,image/*', true, (files) => { if (files.reduce((n, x) => n + x.size, 0) > MAX) fail(new Error('That is over 20 MB.')); else make(() => toPages(files)); });
   }
   /** The finished paper, page by page, before it is saved. */
@@ -413,7 +423,7 @@ const Tools = (() => {
   let drawing = 0;
   async function drawPages(bytes) {
     const mine = ++drawing, el = $('#toolsPages'); if (!el) return;
-    el.innerHTML = '<p class="muted center">Opening…</p>';
+    el.innerHTML = '<div class="tl-sk tl-sheet" role="status"><span class="sr">Opening</span></div>';
     try {
       const lib = await Imports.pdfLib(), pdf = await lib.getDocument({ data: bytes.slice(0) }).promise, w = el.clientWidth - 24;
       if (mine !== drawing) { pdf.destroy(); return; }
@@ -421,7 +431,9 @@ const Tools = (() => {
       for (let n = 1; n <= pdf.numPages && mine === drawing; n++) {
         const p = await pdf.getPage(n), v = p.getViewport({ scale: 1 }), s = Math.min(w, 640) / v.width * Math.min(2, window.devicePixelRatio || 1), vp = p.getViewport({ scale: s }), cv = document.createElement('canvas');
         cv.width = vp.width; cv.height = vp.height; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Page ${n} of ${pdf.numPages}`);
-        el.appendChild(cv); await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        const pg = document.createElement('div'); pg.className = 'tl-page'; pg.append(cv);
+        if (pdf.numPages > 1) { const no = document.createElement('small'); no.textContent = `${n} of ${pdf.numPages}`; no.setAttribute('aria-hidden', 'true'); pg.append(no); }
+        el.appendChild(pg); await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
       }
       pdf.destroy();
     } catch (e) { if (mine === drawing) el.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
@@ -439,6 +451,7 @@ const Tools = (() => {
       const name = label || nameOf(f.kind, f.part, f.week);
       show(`${title(name)}${got.changed ? '<p class="tl-note">This file was changed in Google Drive after it was saved here.</p>' : ''}${classSeg(list, c)}<div class="tl-pages" id="toolsPages" tabindex="0" role="region" aria-label="${esc(name)}"></div><button type="button" class="btn tl-wide" data-td="download">Download</button>`);
       tl.shown = { ...got, f, label, c };
+      if (tl.mode === 'check') { tl.seen.add(seenKey(f)); const row = box().querySelector(`[data-ta="see"][data-k="${CSS.escape(f.id)}"]`); if (row) { row.querySelector('svg').outerHTML = ic('check', 'tl-ok'); row.querySelector('small').textContent = 'Opened'; } }
       if (/pdf/.test(got.mime)) await drawPages(got.bytes);
       else { const im = new Image(), url = URL.createObjectURL(new Blob([got.bytes], { type: got.mime })); im.alt = name; im.onload = im.onerror = () => URL.revokeObjectURL(url); im.src = url; $('#toolsPages').replaceChildren(im); }
     } catch (e) { close(); toast(e.message, 'err'); }
@@ -446,7 +459,7 @@ const Tools = (() => {
   function options(k) {
     const { kind, part, week } = parse(k), u = unitNow(), f = kind === 'sp' ? u.files.find((x) => x.kind === 'sp' && x.week === week) : fileOf(u, kind, part), st = u.checks[kind]?.status;
     const cover = isPaper(kind) && !(kind[0] === 'p' && part === 'g');
-    show(`${title(nameOf(kind, part, week))}<p class="muted">${isPaper(kind) ? `For ${esc(f.classes.map(cls).join(', '))} - saved ${esc(fmtTime(f.at))}` : `Saved ${esc(fmtTime(f.at))}`}</p>
+    show(`${title(nameOf(kind, part, week))}<p class="muted">${isPaper(kind) ? `For ${esc(f.classes.map(cls).join(', '))} - saved ${esc(fmtTime(f.at))}` : `Saved ${esc(fmtTime(f.at))}`}. ${f.files.length && f.files.every((x) => x.backedUp) ? 'In your Google Drive and backed up.' : 'In your Google Drive.'}</p>
       ${st === 'approved' || st === 'sent' ? `<p class="tl-note">${st === 'approved' ? 'This is approved.' : 'This is with the Assessment Officer.'} If you change it, you send it again.</p>` : ''}
       <button type="button" class="btn primary tl-wide" data-td="open" data-k="${k}">Open</button>${cover ? `<button type="button" class="btn tl-wide" data-td="edit" data-k="${k}">Change the cover details</button>` : ''}
       <button type="button" class="btn tl-wide" data-td="replace" data-k="${k}">Replace the file</button><button type="button" class="btn tl-wide danger-text" data-td="remove" data-k="${k}">Remove</button>`);
@@ -456,12 +469,15 @@ const Tools = (() => {
     if (act === 'close') { close(); return; }
     if (act === 'download') { download(tl.shown.name, tl.shown.bytes, tl.shown.mime); return; }
     if (act === 'cls') { if (tl.draft) await preview(k); else await open(tl.shown.f, k, tl.shown.label); $$('#toolsDialogBody [data-td="cls"]').find((x) => x.dataset.k === k)?.focus({ preventScroll: true }); return; }
-    if (act === 'again') { const d = tl.draft; tl.draft = null; paperForm(d.kind, d.part, { ...d.details, classes: d.classes }, d.edit); if (!d.edit) $('#toolsForm button[type=submit]').insertAdjacentHTML('beforebegin', '<p class="muted small">You choose the file again after this.</p>'); return; }
+    if (act === 'again') { const d = tl.draft; tl.draft = null; paperForm(d.kind, d.part, { ...d.details, classes: d.classes }, d.edit, true); return; }
+    if (act === 'pick') { onSubmit(true); return; }
     if (act === 'save') return guard(async () => {
       const d = tl.draft; b.disabled = true; b.textContent = 'Saving…';
       try {
-        await save({ u: d.u, kind: d.kind, part: d.part, classes: d.classes, details: { ...d.details, lead: d.made[0][1].lead, tail: d.made[0][1].tail }, blobs: d.made.map(([c, m]) => [c, new Blob([m.bytes], { type: 'application/pdf' })]) });
-        close(); toast('Saved in your Google Drive', 'ok'); await render();
+        await save({ u: d.u, kind: d.kind, part: d.part, classes: d.classes, details: { ...d.details, lead: d.made[0][1].lead, tail: d.made[0][1].tail }, blobs: d.made.map(([c, m]) => [c, new Blob([m.bytes], { type: 'application/pdf' })]), tell: (i, n) => { if (n > 1) b.textContent = `Saving ${i} of ${n}…`; } });
+        close(); await render();
+        const other = d.part === 't' ? 'g' : 't', un = unitNow();
+        toast(!un ? 'Saved in your Google Drive' : !fileOf(un, d.kind, other) ? `Saved. Next, upload the ${partName(d.kind, other).toLowerCase()}.` : un.checks[d.kind] ? 'Saved in your Google Drive' : 'Saved. Both parts are in, so you can send it.', 'ok');
       } catch (e) { b.disabled = false; b.textContent = 'Save to my Google Drive'; fail(e); }
     });
     if (act === 'sendback') return guard(async () => {
@@ -484,15 +500,15 @@ const Tools = (() => {
   async function onClick(b) {
     const act = b.dataset.ta, k = b.dataset.k, u = unitNow();
     if (act === 'trainer') { tl.trainer = k; tl.unit = ''; tl.data = null; scrollTo(0, 0); step(); await render(); }
-    else if (act === 'unit') { tl.unit = k; tl.tab = 'plans'; scrollTo(0, 0); step(); draw(); }
+    else if (act === 'unit') { tl.unit = k; const re = Object.entries(unitNow().checks).find(([, c]) => c.status === 'returned'); if (re) tl.tab = isCat(re[0]) ? 'cats' : 'pracs'; scrollTo(0, 0); step(); draw(); }
     else if (act === 'back') { if (history.state?.in) history.back(); else back(); }
     else if (act === 'connect') { if (await connectGoogle()) draw(); }
-    else if (act === 'up') { const { kind, part } = parse(k); if (isPaper(kind)) paperForm(kind, part, detailsOf(u, kind, part)); else planForm(kind, 0); }
+    else if (act === 'up') { const { kind, part, week } = parse(k); if (isPaper(kind)) paperForm(kind, part, detailsOf(u, kind, part)); else planForm(kind, week); }
     else if (act === 'options') options(k);
     else if (act === 'open') { const { kind, part, week } = parse(k); await open(kind === 'sp' ? u.files.find((x) => x.kind === 'sp' && x.week === week) : fileOf(u, kind, part)); }
     else if (act === 'see') await open(tl.queue.flatMap((q) => q.files).find((f) => f.id === k));
     else if (act === 'send') await guard(async () => { b.disabled = true; try { need(await api('toolSend', { unit: u.key, kind: k })); toast('Sent to the Assessment Officer', 'ok'); await render(); } catch (e) { b.disabled = false; toast(e.message, 'err'); } });
-    else if (act === 'approve') { const q = tl.queue.find((x) => x.id === k); if (!confirm(`Approve ${q.unitCode} ${kindName(q.kind)} by ${q.trainer}? Your name and today's date are recorded.`)) return;
+    else if (act === 'approve') { const q = tl.queue.find((x) => x.id === k); if (!confirm(`${q.files.every((f) => tl.seen.has(seenKey(f))) ? '' : 'You have not opened both files.\n\n'}Approve ${q.unitCode} ${kindName(q.kind)} by ${q.trainer}? Your name and today's date are recorded.`)) return;
       await guard(async () => { b.disabled = true; try { need(await api('toolDecide', { id: k, sentAt: q.sentAt, approve: true })); toast('Approved', 'ok'); } catch (e) { toast(e.message, 'err'); } await render(); }); }
     else if (act === 'return') show(`${title('Return with a note')}<label for="tlNote">What needs to change?<textarea id="tlNote" rows="4" maxlength="1000"></textarea></label>${err}<button type="button" class="btn primary tl-wide" data-td="sendback" data-k="${esc(k)}">Return to the trainer</button>`);
   }
@@ -510,11 +526,12 @@ const Tools = (() => {
     });
     box().addEventListener('input', (e) => { if (e.target.id !== 'toolsSearch') return; tl.q = e.target.value; const at = e.target.selectionStart, tmp = document.createElement('div'); tmp.innerHTML = allHtml(); $('#toolsAll').replaceWith(tmp.querySelector('#toolsAll')); e.target.setSelectionRange(at, at); });
     dlg().addEventListener('click', (e) => { const b = e.target.closest('[data-td]'); if (b) onDialog(b); });
+    dlg().addEventListener('input', () => { const p = $('#toolsErr'); if (p) p.textContent = ''; });
     dlg().addEventListener('submit', (e) => { e.preventDefault(); onSubmit(); });
-    dlg().addEventListener('close', () => { drawing++; tl.draft = null; if (!tl.busy) tl.shown = null; });
+    dlg().addEventListener('close', () => { drawing++; tl.draft = null; tl.kept = null; if (!tl.busy) tl.shown = null; });
     count();
   }
-  function reset() { Object.assign(tl, { mode: '', trainer: '', unit: '', data: null, all: null, queue: null, q: '' }); folders.clear(); Object.assign(counts, { check: 0, returned: 0 }); }
+  function reset() { Object.assign(tl, { mode: '', trainer: '', unit: '', data: null, all: null, queue: null, q: '', tab: 'plans' }); tl.seen.clear(); folders.clear(); Object.assign(counts, { check: 0, returned: 0 }); }
   /** For the Trainer POE: opens one of the files it picked up from here, and gives its bytes for the bundle. */
   const openById = (t) => open({ id: t.id, kind: 'lp', part: 'f', classes: [t.cls] }, t.cls, t.label);
   return { render, wire, back, count, reset, openFor: openById, bytesOf, build, toPages, ownPages };

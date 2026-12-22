@@ -111,8 +111,8 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 
 The **Tools** tab keeps a trainer's plans and papers. Choose a unit, then **Plans**, **CATs** or **Practicals**.
 
-- **Plans**: one learning plan, and one session plan for each week. They need no approval.
-- **CATs**: CAT 1, CAT 2, CAT 3 and the Supplementary CAT, each with its **marking scheme**.
+- **Plans**: one learning plan, and one session plan for each week: tap a week to upload its plan. Weeks with a tick are in. Plans need no approval.
+- **CATs**: CAT 1, CAT 2, CAT 3 and, only if needed, the Supplementary CAT, each with its **marking scheme**.
 - **Practicals**: Practical 1, 2 and 3, each with its **observation checklist**.
 
 Upload **only the questions** (PDF, Word or photos, up to 20 MB). The app makes the cover page from the class, the unit, the time allowed and any extra instructions you type. Tick every class that sits the paper: each class gets its own finished file. Look through the finished paper, then **Save to my Google Drive**. You can also **Download** it to print.
