@@ -128,7 +128,18 @@ On a **phone** the tabs run along the bottom of the screen. If you have more tha
 
 The header shows **The ARK**, your name and your roles (for example *ICT MUSUMBI .D - HOD, MIS Officer, Trainer*), and whether the device is **Online** or **Offline**.
 
-### 2.2 Tables
+### 2.2 The title, the line and the "?"
+
+Every screen is laid out the same way:
+
+- **The title is a menu.** Where a screen has more than one view, its title has a small arrow, for example **Attendance ⌄** in Reports. Tap it to change to Marks, Analysis or Absences.
+- **One line says what you are looking at**, for example *L6CS-25S - FOP - All streams*. Tap it to change the class, unit, week, sorting and any other choices, then tap **Done**. A choice that is not the usual one, such as *Below 75%*, is added to the line.
+- **?** explains the screen. It shows only where there is something to explain.
+- **The round arrow** loads the screen again.
+
+The app opens on the class and unit you chose last on that device. In this guide, "choose the class and unit" means tapping the line.
+
+### 2.3 Tables
 
 All long tables behave the same way:
 
@@ -145,10 +156,12 @@ All long tables behave the same way:
 
 Open **Attendance**. To delete a register made by mistake, tap **More options** under the button that opens the register.
 
+Tap the line at the top to choose these:
+
 1. **Class** and **Unit**: only the ones in your loading are offered.
 2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday). A CAT week says *Week 6 - CAT*.
-3. **Register for**: **Lesson**, **CAT** or **Extra CAT attendance**.
-   - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson** is switched off.
+3. **The kind of register**: tap the title to change between **Lesson register**, **CAT register** and **Extra CAT attendance**.
+   - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson register** is switched off.
    - **Extra CAT attendance** can be taken in any week. Give it a title, for example *CAT 1 make-up*.
 4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top. On a phone it shows **one day at a time**: tap a day at the top, morning lessons are on the left and afternoon ones on the right. A green dot marks a day that already has a register.
 
@@ -274,9 +287,11 @@ Every student's QR ID is shown in their Student-POE app (on their profile).
 
 ## 5. Reports: the term register
 
-Open **Reports** and choose **Attendance** at the top.
+Open **Reports**. The title says **Attendance**; tap it to change to another report.
 
 ### 5.1 Choose what to see
+
+Tap the line under the title:
 
 - **Term**: the current term is chosen. Earlier terms can be chosen to look back (this needs internet).
 - **Class** and **Unit**: trainers see their own units; the HOD and MIS Officer see every class.
@@ -289,13 +304,13 @@ Open **Reports** and choose **Attendance** at the top.
 
 ### 5.2 What it shows
 
-- **Four cards**: lessons recorded, number of trainees, average attendance, and how many are below the minimum.
+- **Four figures**: lessons recorded, number of trainees, average attendance, and how many are below the minimum.
 - **List view** (phones): one row per student with a strip of the 12 weeks × 3 lessons (green present, amber late, red absent, blue excused), their percentage and their Actual/Possible hours. A CAT week is one striped bar.
-- **Sheet view** (tablets and computers, or a phone turned sideways): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
+- **Sheet view** (on by itself on a computer; on a phone, tap the line and then **Sheet view**): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
 - **CAT weeks**: a CAT week has no lessons, so its three cells are joined into one column down the whole register, reading **CAT 1** (or CAT 2) upwards, as on the paper register. The CAT's date is at the top. If lessons were marked in a CAT week anyway, that week shows them instead.
-- **Filters**: **All**, **Below 75%**, **Pending**.
-- **Sort**: by admission number (the default), by name, or lowest % first.
-- **Legend**: the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
+- **Trainees** (tap the line): **All**, **Below 75%**, **Pending**.
+- **Sort** (tap the line): by admission number (the default), by name, or lowest % first.
+- **Legend** (tap **?**): the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
 - A class with no students says **No trainees in this class yet** instead of showing an empty table.
 
 **How hours are counted.** Possible hours count only the lessons a student was on the register for, so someone who joined mid-term is not penalised. Each lesson's length is the **hours per lesson** the MIS Officer set for the term (or, if not set, the unit's hours per week ÷ lessons per week). A Late or Excused mark counts for the share shown in the legend.
@@ -370,7 +385,7 @@ Students send scanned CATs and practicals from their app. New documents are save
 
 1. Open the **POE** tab. The dot shows how many submissions are waiting for you.
 2. **By unit** is a table with one row per submission: **Student**, **Admission no.**, **Unit**, **Item** (for example *CAT1*, with its version), **Mark** (the mark for that item in the unit's marksheet, *–* if none), **Sent**, **Status**, and a **Review** (or **Preview**) button.
-   - Filter with the chips (**To review**, **Approved**, **Returned**, **All**), the **class** and **unit** lists and the **name or admission number** search.
+   - Tap the line to choose the status (**To review**, **Approved**, **Returned**, **All**), the **class** and the **unit**. Below it is the **name or admission number** search.
    - Tap a heading to sort by it (tap again to reverse). Long lists come in pages, with **‹ Previous**, **Next ›** and rows per page under the table.
    - **Export Excel** and **Save as PDF** under the table give the filtered list.
 3. Tap **Review** to open a submission. The preview shows the student's name and the item, their admission number, the unit and the version, and every page.

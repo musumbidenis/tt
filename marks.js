@@ -148,7 +148,7 @@ const Marks = (() => {
         <span id="marksStatus" class="save-state"></span>
       </div>
       ${!roster.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg><b>No trainees in this class yet</b><span>Once the class list is loaded, the marks sheet shows up here.</span></div>' : `
-      ${edits ? `<p class="muted small">Marks are percentages - whole numbers from 0 to 100. Each one is saved on this device as you type and sent when there is internet. Enter moves down the column.${edits < ms.sheets.length ? ' Only the streams you teach can be changed.' : ''}</p>`
+      ${edits ? `<p class="muted small help">Marks are percentages - whole numbers from 0 to 100. Each one is saved on this device as you type and sent when there is internet. Enter moves down the column.${edits < ms.sheets.length ? ' Only the streams you teach can be changed.' : ''}</p>`
         : '<p class="muted small">Only the trainer of this unit can change these marks.</p>'}
       ${locked.size ? `<div class="report-lock"><span><b>Some marks are locked.</b> Marks entered in ${[...locked.values()].map(esc).join(', ')} cannot change now that the term has ended.</span>
         ${hasRole('HOD') || hasRole('MIS') ? [...locked].map(([id, name]) => `<button type="button" class="btn small" data-munlock="${esc(id)}">Unlock ${esc(name)} for 7 days</button>`).join('') : ''}</div>` : ''}

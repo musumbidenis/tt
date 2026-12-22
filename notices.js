@@ -94,14 +94,14 @@ const Notices = (() => {
         <label class="kchip"><input type="checkbox" checked disabled><span>In the app</span></label>
         <label class="kchip"><input type="checkbox" name="push" ${o.push ? 'checked' : 'disabled'}><span>Phone notification${o.push ? '' : ' (not set up)'}</span></label>
         <label class="kchip"><input type="checkbox" name="email" ${o.email ? 'checked' : 'disabled'}><span>Email${o.email ? '' : ' (not set up)'}</span></label></div>
-        ${o.email ? `<p class="muted tiny">Email goes to the class and staff groups, which hold everyone who has connected their college Google account. Replies come to you.</p>` : ''}
+        ${o.email ? `<p class="muted tiny help">Email goes to the class and staff groups, which hold everyone who has connected their college Google account. Replies come to you.</p>` : ''}
       </fieldset>
       <fieldset class="to-box"><legend>Notice board</legend><div class="chips-wrap">
         <label class="kchip"><input type="checkbox" name="board" id="nBoard"><span>Pin to the notice board</span></label>
         <label class="kchip"><input type="checkbox" name="urgent"><span>Mark urgent</span></label>
         <label class="kchip"><input type="checkbox" name="needAck"><span>Ask readers to confirm they have read it</span></label></div>
         <label class="board-until">Keep pinned until <input type="date" name="pinnedUntil"></label>
-        <p class="muted tiny">A pinned notice sits at the top of the app and on the Notice board; urgent ones stand out. "Confirm" makes each reader tap to say they have read it, and you see how many have.</p>
+        <p class="muted tiny help">A pinned notice sits at the top of the app and on the Notice board; urgent ones stand out. "Confirm" makes each reader tap to say they have read it, and you see how many have.</p>
       </fieldset>
       <div class="send-row"><button class="btn primary">Send</button></div></form>`;
   }

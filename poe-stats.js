@@ -97,7 +97,7 @@ const PoeStats = (() => {
             <button type="button" class="btn small" data-act="stats-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Export PDF</button>
           </div>
         </div>
-        <p class="muted small">${intro}</p>
+        <p class="muted small help">${intro}</p>
         <div class="filters">
           ${whoPicker()}
           ${!byUnit() && S.data.trainers ? `<label class="stats-dept">Department<select id="statsDept"><option value="">All departments</option>${departments().map((d) => `<option value="${esc(d)}"${S.dept === d ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>` : ''}

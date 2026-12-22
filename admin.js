@@ -146,8 +146,8 @@ const Admin = (() => {
   function regsHtml() {
     const classes = [...new Set([...state.classes.map((c) => c.code), ...state.units.map((u) => u.classCode)])].sort();
     const units = state.units.filter((u) => u.classCode === rg.cls).sort((a, b) => a.code.localeCompare(b.code));
-    return `<p class="muted small">Tick registers marked by mistake and delete them.</p>
-      ${fold('regsHow', 'How this works', `<p class="muted small">Use it for a wrong slot, a register marked twice or the wrong class. They go from the reports, the term register, Google Drive and the trainer's devices. A term register the HOD approved has to be returned first.</p>`)}
+    return `<p class="muted small help">Tick registers marked by mistake and delete them.</p>
+      ${fold('regsHow', 'How this works', `<p class="muted small help">Use it for a wrong slot, a register marked twice or the wrong class. They go from the reports, the term register, Google Drive and the trainer's devices. A term register the HOD approved has to be returned first.</p>`)}
       <div class="list-tools"><select id="rgClass" aria-label="Class"><option value="">Choose a class</option>${classes.map((c) => `<option${c === rg.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="rgUnit" aria-label="Unit"><option value="">All units</option>${units.map((u) => `<option value="${esc(u.code)}"${u.code === rg.unit ? ' selected' : ''}>${esc(u.code)} - ${esc(u.name)}</option>`).join('')}</select></div>
       <div id="rgList">${rg.list ? regsList() : rg.cls ? '' : '<p class="muted">Choose a class to see its registers.</p>'}</div>`;
@@ -253,7 +253,7 @@ const Admin = (() => {
 
   /* ---------- marksheets: the Assessment Officer receives them, the HOD approves them (several at once) ---------- */
   const msPicked = new Set();
-  let msShow = '';
+  let msShow = null;   // '' is "All"; null until the person's own step is known
   let msCls = '', msUnit = '';   // the class / unit dropdowns in the marksheets window
   const MS_LABEL = { submitted: ['pending', 'To receive'], received: ['pending', 'To approve'], approved: ['synced', 'Approved'], returned: ['rejected', 'Returned'] };
   const myStep = () => (hasRole('HOD') ? 'received' : 'submitted');
@@ -262,7 +262,7 @@ const Admin = (() => {
   }
   function drawMarksheets() {
     const all = cache.marksheets || [], step = myStep();
-    if (!msShow) msShow = step;
+    if (msShow === null) msShow = step;
     // The class / unit dropdowns list only what has actually been sent; the units narrow to the chosen class.
     const classList = [...new Set(all.map((m) => m.classCode))].sort((a, b) => a.localeCompare(b));
     if (msCls && !classList.includes(msCls)) msCls = '';
@@ -279,9 +279,9 @@ const Admin = (() => {
       <label class="small">Unit <select id="msUnit" aria-label="Unit"><option value="">All units</option>${unitList.map((u) => `<option value="${esc(u)}"${u === msUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label></div>`;
     const mine = list.filter((m) => m.status === step);
     const verb = hasRole('HOD') ? 'Approve' : 'Mark as received';
-    fill('m-marksheets', `<p class="muted small">Trainers send their marksheets from Reports - Marks. Open one to review its marks and ${hasRole('HOD') ? 'approve' : 'receive'} it here - the latest marks show, including any the trainer changed after sending.</p>
+    fill('m-marksheets', `<p class="muted small help">Trainers send their marksheets from Reports - Marks. Open one to review its marks and ${hasRole('HOD') ? 'approve' : 'receive'} it here - the latest marks show, including any the trainer changed after sending.</p>
       ${picker}
-      <div class="chips" role="group" aria-label="Show">${chips}</div>
+      <div class="chips" role="group" aria-label="Status">${chips}</div>
       ${mine.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
         <button type="button" class="btn primary small" id="msBatch"${msPicked.size ? '' : ' disabled'}>${verb} selected${msPicked.size ? ` (${msPicked.size})` : ''}</button>
         ${hasRole('HOD') ? `<span class="muted small">Each gets the comment: ${esc(OK_SAID.marksheet)}</span>` : ''}</div>` : ''}
@@ -450,7 +450,7 @@ const Admin = (() => {
         <label>Break weeks (no teaching), any day in each week<span id="tBreaks" class="breaks">${(t?.breaks || []).map((b) => `<input type="date" value="${esc(b)}">`).join('')}<input type="date"></span></label>
         <fieldset class="catweeks"><legend>CAT weeks: trainers can take CAT registers in these weeks</legend>
           ${Array.from({ length: 12 }, (_, i) => `<label class="kchip"><input type="checkbox" value="${i + 1}" ${(t?.catWeeks || []).includes(i + 1) ? 'checked' : ''}><span>Week ${i + 1}</span></label>`).join('')}</fieldset>
-        <p class="muted small">Every term has 12 teaching weeks; break weeks are skipped. Saving a new code starts a new term and closes the old one.</p>
+        <p class="muted small help">Every term has 12 teaching weeks; break weeks are skipped. Saving a new code starts a new term and closes the old one.</p>
         <button class="btn primary">Save term</button>
       </form></details>`;
   }
@@ -477,8 +477,8 @@ const Admin = (() => {
   function loadingHtml() {
     const units = state.units.filter((u) => u.trainerCode);
     const carry = units.filter((u) => u.continuing).length;
-    return `<p class="muted">${units.length ? `${units.length} class units loaded for ${esc(state.meta.term?.name || 'this term')}: ${units.length - carry} new, ${carry} carrying on from an earlier term.` : 'No loading uploaded for this term yet.'}
-      Upload the department loading workbook; the app reads its <b>Subject Loading</b>, <b>List of Trainers</b> and <b>List of Subject</b> tabs only.</p>
+    return `<p class="muted">${units.length ? `${units.length} class units loaded for ${esc(state.meta.term?.name || 'this term')}: ${units.length - carry} new, ${carry} carrying on from an earlier term.` : 'No loading uploaded for this term yet.'}</p>
+      <p class="muted small help">Upload the department loading workbook; the app reads its <b>Subject Loading</b>, <b>List of Trainers</b> and <b>List of Subject</b> tabs only.</p>
       <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose loading workbook<input type="file" id="loadingFile" accept=".xlsx,.xlsm"></label>
       <div id="loadingPreview"></div>`;
   }
@@ -557,10 +557,11 @@ const Admin = (() => {
   function classesHtml() {
     const groups = classGroups();
     const count = (code) => state.trainees.filter((t) => t.classCode === code && t.active !== false).length;
-    return `<p class="muted">Upload the class registers from the MIS system (PDF, or the same register saved as Excel). New students are added; nobody is removed without your say.</p>
+    return `<p class="muted help">Upload the class registers from the MIS system (PDF, or the same register saved as Excel). New students are added; nobody is removed without your say.</p>
       <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose class register files<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label>
       <div id="classImports">${classImports.map(importCard).join('')}</div>
-      <div class="regcodes"><p class="small"><b>CDACC registration codes</b> for the marksheets: upload any Excel or CSV with admission numbers and registration codes (a filled marksheet works). Trainers can enter marks before this.</p>
+      <div class="regcodes"><p class="small"><b>CDACC registration codes</b></p>
+        <p class="small help">CDACC registration codes for the marksheets: upload any Excel or CSV with admission numbers and registration codes (a filled marksheet works). Trainers can enter marks before this.</p>
         <label class="btn small file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Upload registration codes<input type="file" id="regFiles" accept=".xlsx,.xlsm,.csv" multiple></label>
         <span id="regResult" class="small"></span></div>
       ${groups.size ? (() => {
@@ -776,7 +777,7 @@ const Admin = (() => {
   async function loadPhones() {
     try {
       cache.phones = need(await api('phones')).phones;
-      fill('m-phones', `<p class="muted">A student checks in only from the phone (and browser) they set up. If they change phones, clear the browser's data, or need a different browser, reset their phone here; the next one they set up becomes theirs. Their check-ins and evidence stay.</p>
+      fill('m-phones', `<p class="muted help">A student checks in only from the phone (and browser) they set up. If they change phones, clear the browser's data, or need a different browser, reset their phone here; the next one they set up becomes theirs. Their check-ins and evidence stay.</p>
         ${fold('phones', `Show registered phones (${cache.phones.length})`, `<input type="search" id="phoneSearch" placeholder="Search name, admission no. or class" aria-label="Search student phones"><div id="phoneList"></div>`)}`);
       $('#phoneSearch').value = phoneQuery;
       drawPhones();
@@ -828,7 +829,7 @@ const Admin = (() => {
     const links = pl.links.map((l) => `<tr><td><b>${esc(l.beneficiaryName)}</b><br><small class="muted">${esc(l.beneficiaryAdm)}</small></td>
         <td>${esc(l.classCode)}</td><td>${esc(l.hostName)}<br><small class="muted">${esc(l.hostAdm)}</small></td><td class="small">${esc(l.email)}</td>
         <td><button type="button" class="btn small ghost danger-text" data-plremove="${esc(l.beneficiaryAdm)}" data-who="${esc(l.beneficiaryName)}">Remove</button></td></tr>`).join('');
-    fill('m-poelinks', `<p class="muted">For a student who has no phone of their own: choose a classmate in the same class (the same stream, or another stream of it) to scan and send that student's POE. The work is still filed as the student's own. The email is optional - add it when the student has one and their POE is shared to it and copied into their own Drive. This affects POE only — check-in and marks still need the student's own phone.</p>
+    fill('m-poelinks', `<p class="muted help">For a student who has no phone of their own: choose a classmate in the same class (the same stream, or another stream of it) to scan and send that student's POE. The work is still filed as the student's own. The email is optional - add it when the student has one and their POE is shared to it and copied into their own Drive. This affects POE only — check-in and marks still need the student's own phone.</p>
       <form id="plForm" class="pl-form">
         <label>Class<select id="plClass"><option value="">Choose a class…</option>${pl.classes.map((c) => `<option value="${esc(c)}"${c === pl.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label>Student who needs help<select id="plBen" ${pl.cls ? '' : 'disabled'}>${plOpts(pl.students, '', pl.cls ? 'Choose the student…' : 'Choose a class first')}</select></label>
@@ -889,12 +890,12 @@ const Admin = (() => {
     const tline = t.running ? `<b>Copying now…</b> ${t.copied || 0} copied so far.`
       : t.finishedAt ? `Last copied ${esc(fmtTime(t.finishedAt))} - <b>${t.copied || 0}</b> new or changed${t.same ? ` - ${t.same} unchanged` : ''}${t.failed ? ` - <span class="err-text">${t.failed} could not be copied</span>` : ''}.`
         : t.paused ? '<span class="err-text">Stopped because the Drive is nearly full.</span>' : 'Not copied yet - they go with the next backup.';
-    const trainersBox = `<h3 class="h-sub">Trainers' files</h3><p class="muted small">Each trainer's Drive folder (attendance and marks sheets, and anything they keep there) and the Reports folder are copied into <b>The ARK - Archive</b> too. A file is copied again only after it changes.</p>
+    const trainersBox = `<h3 class="h-sub">Trainers' files</h3><p class="muted small help">Each trainer's Drive folder (attendance and marks sheets, and anything they keep there) and the Reports folder are copied into <b>The ARK - Archive</b> too. A file is copied again only after it changes.</p>
       <p class="small">${tline}</p>${t.errors?.length ? fold('trainerBackupErr', `${t.errors.length} problem${t.errors.length === 1 ? '' : 's'}`, `<ul class="h-facts">${t.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`) : ''}
       <div class="row-actions"><button type="button" class="btn" data-act="trainerBackupNow"${t.running ? ' disabled' : ''}>Backup Now - Personal Drives</button></div>`;
     const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === Number(b.plan.hour) ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     fill('m-backup', `${banner}
-      <p class="muted">Approved POE documents that students keep in their own Drive are copied into <b>The ARK - Archive</b> in ${esc(who)}'s Drive, so the college keeps them after a student leaves.</p>
+      <p class="muted help">Approved POE documents that students keep in their own Drive are copied into <b>The ARK - Archive</b> in ${esc(who)}'s Drive, so the college keeps them after a student leaves.</p>
       ${gauge}
       ${r.wrongAccount ? `<p class="err-text small">The Drive bridge runs as ${esc(r.email)}, but students share their files with ${esc(r.wrongAccount)}. Make them the same account (Manage - Google Drive - Backup account).</p>` : ''}
       ${r.lastError && !r.wrongAccount ? `<p class="err-text small">${esc(r.lastError)}</p>` : ''}
@@ -1017,7 +1018,7 @@ const Admin = (() => {
         <p class="muted small">${st2.connected} of ${st2.total} students connected${d.requireGoogle && st2.connected < st2.total ? ' - the others see only the Connect Google step until they do it (once, with internet)' : ''}. QR check-ins already saved on phones are still accepted.</p></div>` : '';
       // The backup account sees every document students save in their own Drive, and holds the backup copies.
       // Its space is typed in: with the college's pooled storage, Google reports only the whole college's limit.
-      const archiveBox = typeof Google !== 'undefined' && Google.on() ? `<p class="muted small">The backup account sees every POE document students save in their own Drive, and keeps the backup copies.</p>
+      const archiveBox = typeof Google !== 'undefined' && Google.on() ? `<p class="muted small help">The backup account sees every POE document students save in their own Drive, and keeps the backup copies.</p>
         <form class="inline-form" id="archiveEmailForm"><label class="grow">Backup account<input type="email" id="archiveEmail" value="${esc(archiveEmail || '')}" placeholder="ictpoe@rvnp.ac.ke"></label>
         <label class="narrow">Space (GB)<input type="number" id="archiveQuota" min="1" max="100000" step="1" value="${esc(quotaGb || 50)}"></label><button class="btn">Save</button></form>` : '';
       if (!r) {

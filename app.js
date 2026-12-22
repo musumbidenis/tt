@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.73.0';
+const APP_VERSION = '4.74.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -390,8 +390,12 @@ const sessionId = (date, classCode, unitCode, period, kind = 'lesson') => `sessi
 const unitsFor = (classCode, list = markableUnits()) => list.filter((u) => u.classCode === classCode);
 const activeTraineesFor = (classCode) => state.trainees.filter((t) => t.classCode === classCode && t.active !== false);
 
+/** The class and unit last chosen on this device are kept for each person, so the app opens on them again. */
+const pickKey = (id) => `pick:${me()?.code || ''}:${id}`;
+const lastPick = (id) => { try { return localStorage.getItem(pickKey(id)) || ''; } catch { return ''; } };
+const keepPick = (e) => { try { localStorage.setItem(pickKey(e.target.id), e.target.value); } catch { /* private mode */ } };
 function fillSelect(sel, options, value, placeholder) {
-  const prev = value ?? sel.value;
+  const prev = value ?? (sel.value || lastPick(sel.id));
   sel.innerHTML = (placeholder ? `<option value="">${esc(placeholder)}</option>` : '')
     + options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
   if (options.some((o) => o.value === prev)) sel.value = prev;
@@ -1270,6 +1274,8 @@ async function renderReport() {
       + (localCount ? ` - includes this device's ${plural(localCount, 'register')}` : '')
     : localCount ? 'From the registers on this device (connect to include other devices)' : (p0.mine ? 'No lessons marked yet for this unit this term.' : 'Connect to the internet to load this report.'))
     + (one ? '' : ' - Choose one stream to submit or approve its register.');
+  // Nothing to act on when it is all up to date: it is read under "?" then.
+  $('#reportSource').classList.toggle('help', servers.every((x) => x && !x.cached));
   if (!r.list.length) {
     $('#reportSummary').innerHTML = `<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg><b>No trainees in this class yet</b><span>Once the class list is loaded, the register shows up here.</span></div>`;
     $('#reportControls').hidden = true; $('#reportLegend').hidden = true; $('#signoffCard').hidden = true; $('#catCard').hidden = true;
@@ -2980,6 +2986,7 @@ function wire() {
 
   // Mark
   $('#sessionForm').addEventListener('submit', openFromForm);
+  for (const id of ['fClass', 'fUnit', 'rClass', 'rUnit']) $('#' + id).addEventListener('change', keepPick);
   $('#fClass').addEventListener('change', renderUnitSelect);
   $('#fUnit').addEventListener('change', () => { renderStreamChoice(); renderTimetable(); });
   $('#fStreamsBox').addEventListener('change', rememberStreams);

@@ -75,7 +75,7 @@ const Verify = (() => {
   function draw(box, toggle) {
     const d = vs.data, v = vs.open && d.verifications.find((x) => x.id === vs.open);
     const head = `<div class="card poe-head"><div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-vact="reload">Refresh</button></div>${toggle}
-      <p class="muted small">Internal verification: a panel checks a sample of the evidence each trainer approved, class by class and unit by unit.</p></div>`;
+      <p class="muted small help">Internal verification: a panel checks a sample of the evidence each trainer approved, class by class and unit by unit.</p></div>`;
     if (v) { box.innerHTML = head + detail(v); return; }
     const mine = d.verifications.filter((x) => slotOf(x));
     const units = d.verifications.filter((x) => isMe(x.trainerCode) && x.status !== 'open');
@@ -91,7 +91,7 @@ const Verify = (() => {
   }
   const closed = new Set();
   const card = (title, sub, body, extra = '') => `<details class="card vcard" data-card="${esc(title)}"${closed.has(title) ? '' : ' open'}><summary><h2>${esc(title)}</h2>${extra}</summary>
-    <p class="muted small">${esc(sub)}</p>${body}</details>`;
+    <p class="muted small help">${esc(sub)}</p>${body}</details>`;
   document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('details.vcard')) { if (d.open) closed.delete(d.dataset.card); else closed.add(d.dataset.card); } }, true);
   const count = (n) => `<span class="vcount">${n}</span>`;
 

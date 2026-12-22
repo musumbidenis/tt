@@ -181,7 +181,7 @@
     <div id="reportLock" class="report-lock" hidden></div>
     <div id="reportSummary" class="report-summary"></div>
     <div id="reportControls" class="report-controls" hidden>
-      <div class="chips" role="group" aria-label="Show">
+      <div class="chips" role="group" aria-label="Trainees">
         <button type="button" class="chipbtn on" data-filter="all">All</button>
         <button type="button" class="chipbtn" data-filter="below" id="chipBelow">Below 75%</button>
         <button type="button" class="chipbtn" data-filter="pending" id="chipPending">Pending</button>
@@ -192,7 +192,7 @@
       </div>
     </div>
     <div id="reportBody"></div>
-    <p id="reportLegend" class="legend" hidden><span><i class="P"></i>Present</span><span><i class="L"></i>Late</span><span><i class="A"></i>Absent</span><span><i class="E"></i>Excused</span><span><i class="n"></i>Not held yet</span><span id="legendCat" hidden><i class="cat"></i>CAT week</span><span id="legendHours"></span></p>
+    <p id="reportLegend" class="legend help" hidden><span><i class="P"></i>Present</span><span><i class="L"></i>Late</span><span><i class="A"></i>Absent</span><span><i class="E"></i>Excused</span><span><i class="n"></i>Not held yet</span><span id="legendCat" hidden><i class="cat"></i>CAT week</span><span id="legendHours"></span></p>
 
     <div id="signoffCard" class="card signoff" hidden></div>
 
@@ -220,7 +220,7 @@
       <div class="msec-head">
         <div>
           <h2>Professional tools</h2>
-          <p class="muted small">Learning plans, session plans and assessment tools — made from your loading and timetable, kept in your Drive folder.</p>
+          <p class="muted small help">Learning plans, session plans and assessment tools — made from your loading and timetable, kept in your Drive folder.</p>
         </div>
         <button type="button" class="btn primary" id="toolsNewBtn">
           <svg class="i" aria-hidden="true"><use href="#i-add"/></svg>New tool
@@ -258,7 +258,7 @@
           <h3>Trainer Archive</h3>
           <button type="button" class="btn small ghost" id="toolsArchiveReload" title="Refresh"><svg class="i" aria-hidden="true"><use href="#i-reload"/></svg></button>
         </div>
-        <p class="muted small">All your documents in <b>The ARK - Archive / Trainers / <your folder></b>.</p>
+        <p class="muted small help">All your documents in <b>The ARK - Archive / Trainers / <your folder></b>.</p>
         <div class="table-wrap" id="toolsArchiveWrap" hidden>
           <table class="report-table">
             <thead>
@@ -319,7 +319,7 @@
           </select>
         </label>
       </div>
-      <p class="muted small">The Late and Excused shares apply to your units' reports and Excel registers, including the copies the HOD sees.</p>
+      <p class="muted small help">The Late and Excused shares apply to your units' reports and Excel registers, including the copies the HOD sees.</p>
       <button class="btn primary">Save</button>
     </form>
 
@@ -340,7 +340,7 @@
 
     <div class="card">
       <h2>Backup and transfer</h2>
-      <p class="muted">For long periods with no network: export a backup file.</p>
+      <p class="muted help">For long periods with no network: export a backup file.</p>
       <div class="row-actions backup-actions">
         <button class="btn file-btn" id="exportBackup">Export backup</button>
         <label class="btn file-btn">Import backup<input type="file" id="importBackup" accept=".json,application/json"></label>
@@ -398,6 +398,9 @@
 </dialog>
 
 <dialog id="poeDialog" class="sheet-dialog wide poe-dialog" aria-label="Evidence"><div id="poeDialogBody"></div></dialog>
+<!-- The panel behind a screen's title, its one line of choices and its "?" (simple.js) -->
+<dialog id="sxDialog" class="sheet-dialog sx-dialog" aria-labelledby="sxTitle"><div class="scan-head"><strong id="sxTitle"></strong><button type="button" class="btn small ghost" data-sxclose>Close</button></div>
+  <div id="sxBody"></div><button type="button" class="btn primary" id="sxDone" data-sxclose>Done</button></dialog>
 <dialog id="moreDialog" class="sheet-dialog more-dialog" aria-labelledby="moreTitle"><div class="scan-head"><strong id="moreTitle">More</strong><button type="button" class="btn small ghost" data-moreclose>Close</button></div><div id="moreList" class="more-list"></div></dialog>
 <dialog id="delRegsDialog" class="sheet-dialog wide" aria-label="Delete registers"><div id="delRegsBody"></div></dialog>
 <dialog id="adminDialog" class="sheet-dialog wide" aria-label="Manage"><div id="adminDialogBody"></div></dialog>
@@ -437,6 +440,7 @@
 <script src="alerts.js"></script>
 <script src="analysis.js"></script>
 <script src="marks.js"></script>
+<script src="simple.js"></script>
 <!-- Design notes: for pointing at parts of this screen and saying what should change.
      Nothing is loaded unless the address ends in ?notes=1 (see design-notes.js). -->
 <script>if (/[?&]notes=1(&|$)/.test(location.search)) { const s = document.createElement('script'); s.src = 'design-notes.js'; document.head.appendChild(s); }</script>

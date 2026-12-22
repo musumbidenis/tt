@@ -26,7 +26,7 @@ const Bulk = (() => {
     const n = gs.filter((g) => bs.picked.has(g.key)).reduce((a, g) => a + g.items.length, 0);
     const way = [['class', 'By class'], ['unit', 'By unit'], ['trainer', 'By trainer']]
       .map(([k, l]) => `<button type="button" class="chipbtn${bs.by === k ? ' on' : ''}" data-bkby="${k}">${l}</button>`).join('');
-    return `<p class="muted small">Every term register (with its CAT register) and marksheet of the chosen ${bs.by === 'class' ? 'classes' : bs.by === 'unit' ? 'units' : 'trainers'}, in Excel and PDF, in one go: a zip file to download, and the same files in Google Drive.</p>
+    return `<p class="muted small help">Every term register (with its CAT register) and marksheet of the chosen ${bs.by === 'class' ? 'classes' : bs.by === 'unit' ? 'units' : 'trainers'}, in Excel and PDF, in one go: a zip file to download, and the same files in Google Drive.</p>
       <div class="chips" role="group" aria-label="Group the reports">${way}</div>
       <div class="bk-picks"><label class="kchip"><input type="checkbox" data-bkall${gs.every((g) => bs.picked.has(g.key)) ? ' checked' : ''}><span>All (${gs.length})</span></label>
         ${gs.map((g) => `<label class="kchip"><input type="checkbox" data-bkpick="${esc(g.key)}"${bs.picked.has(g.key) ? ' checked' : ''}><span>${esc(g.label)} <small>${g.items.length}</small></span></label>`).join('') || '<span class="muted">No loading for this term yet.</span>'}</div>

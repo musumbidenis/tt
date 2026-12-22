@@ -134,8 +134,8 @@ const PoeStaff = (() => {
     const filtersHtml = `
       <div class="poe-filters">
         <select id="poeStatus" aria-label="Status">${statusOptions}</select>
-        <select id="poeClass" aria-label="Class"><option value=""${ps.cls === '' ? ' selected' : ''}>-Blank-</option>${classes.map((c) => `<option${c === ps.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
-        <select id="poeUnitF" aria-label="Unit"${!ps.cls ? ' disabled' : ''}><option value=""${ps.unit === '' ? ' selected' : ''}>-Blank-</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === ps.unit ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <select id="poeClass" aria-label="Class"><option value=""${ps.cls === '' ? ' selected' : ''}>Choose a class</option>${classes.map((c) => `<option${c === ps.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="poeUnitF" aria-label="Unit"${!ps.cls ? ' disabled' : ''}><option value=""${ps.unit === '' ? ' selected' : ''}>Choose a unit</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === ps.unit ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <input type="search" id="poeSearch" placeholder="Name or admission no." value="${esc(ps.q)}" aria-label="Search students">
       </div>`;
     if (!ps.cls || !ps.unit) {
@@ -144,7 +144,7 @@ const PoeStaff = (() => {
           <div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-act="reload">Refresh</button></div>
           ${connectCard()}
           ${modeToggle()}
-          <p class="muted small">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
+          <p class="muted small help">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
             : 'Students send CAT and practical evidence from the student app; their trainers approve it or return it with a note.'}</p>
           ${ps.driveReady ? '' : '<p class="warn-text small">The Google Drive bridge has not reported in yet, so students cannot upload. The MIS Officer sets it up once (see the README).</p>'}
           ${ps.capped && !ps.cls ? '<p class="warn-text small">Only the newest 3000 submissions are counted here. Pick a class to see all of its evidence.</p>' : ''}
@@ -158,7 +158,7 @@ const PoeStaff = (() => {
         <div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-act="reload">Refresh</button></div>
         ${connectCard()}
         ${modeToggle()}
-        <p class="muted small">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
+        <p class="muted small help">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
           : 'Students send CAT and practical evidence from the student app; their trainers approve it or return it with a note.'}</p>
         ${ps.driveReady ? '' : '<p class="warn-text small">The Google Drive bridge has not reported in yet, so students cannot upload. The MIS Officer sets it up once (see the README).</p>'}
         ${filtersHtml}

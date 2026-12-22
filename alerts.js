@@ -40,17 +40,17 @@ const Alerts = (() => {
     box().innerHTML = `
       <div class="card alerts-head">
         <div class="msec-head"><h2>Absences</h2><button type="button" class="btn small ghost" data-act="reload-alerts">Refresh</button></div>
-        <form id="alertLimitForm" class="alert-limit">
-          <label>Tell me about students who have missed more than
-            <span class="input-suffix"><input type="number" id="alertLimit" min="0" max="60" step="1" value="${al.limit}"><span>lessons of a unit</span></span></label>
-          <button class="btn small">Save</button>
-        </form>
         <div class="poe-filters">
           ${past.length ? `<select id="alertTerm" aria-label="Term"><option value="">${esc(state.meta.term?.duration || state.meta.term?.name || 'Current term')} (current)</option>${past.map((t) => `<option value="${esc(t.id)}"${t.id === al.termId ? ' selected' : ''}>${esc(t.duration || t.name)}</option>`).join('')}</select>` : ''}
           <select id="alertClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === al.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <input type="search" id="alertSearch" placeholder="Name, admission no., unit or trainer" value="${esc(al.q)}" aria-label="Search">
         </div>
-        <p class="muted small">${students} student${students === 1 ? '' : 's'} over the limit${al.cls ? ' in ' + esc(al.cls) : ''}${al.term ? ` - ${esc(al.term.duration || al.term.name)}` : ''}. A double lesson counts as two.</p>
+        <p class="muted small">${students} student${students === 1 ? '' : 's'} over the limit${al.cls ? ' in ' + esc(al.cls) : ''}${al.term ? ` - ${esc(al.term.duration || al.term.name)}` : ''}</p><p class="muted small help">A double lesson counts as two.</p>
+        <details class="more-opts"><summary>More options</summary><form id="alertLimitForm" class="alert-limit">
+          <label>Tell me about students who have missed more than
+            <span class="input-suffix"><input type="number" id="alertLimit" min="0" max="60" step="1" value="${al.limit}"><span>lessons of a unit</span></span></label>
+          <button class="btn small">Save</button>
+        </form></details>
       </div>
       ${list.length ? `<div class="card table-card"><div class="table-wrap"><table class="report-table alerts-table">
         <thead><tr><th class="num">S/N</th>${th('name', 'Student')}${th('adm', 'Admission no.')}${th('cls', 'Class')}${th('unit', 'Unit')}${th('trainer', 'Trainer')}${th('missed', 'Missed', 'num')}${th('pct', 'Attendance', 'num')}</tr></thead>

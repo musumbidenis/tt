@@ -35,7 +35,7 @@ const PoeTrainer = (() => {
     // The office or an assessor with no trainer chosen yet: pick one.
     if (d.trainers && !d.trainer) {
       const opts = (d.trainers || []).map((t) => `<option value="${esc(t.code)}">${esc(t.name)} (${esc(t.code)})</option>`).join('');
-      box().innerHTML = `${wrap(`<p class="muted small">${d.assessor ? 'The trainers you have been given access to. Choose one to see their evidence (read-only).' : 'Each trainer\'s portfolio of evidence: the registers, marksheets and student POE the app gathered, and the documents the trainer uploaded.'}</p>`)}
+      box().innerHTML = `${wrap(`<p class="muted small help">${d.assessor ? 'The trainers you have been given access to. Choose one to see their evidence (read-only).' : 'Each trainer\'s portfolio of evidence: the registers, marksheets and student POE the app gathered, and the documents the trainer uploaded.'}</p>`)}
         <div class="card"><label>Choose a trainer<select id="tpoePick"><option value="">— pick a trainer —</option>${opts}</select></label></div>
         ${(hasRole('HOD') || hasRole('MIS')) ? '<div class="card" id="tpoeGrantCard"><p class="muted">Loading assessor access…</p></div>' : ''}`;
       if (hasRole('HOD') || hasRole('MIS')) loadGrants();
@@ -44,7 +44,7 @@ const PoeTrainer = (() => {
     if (!d.term) { box().innerHTML = `${wrap(head())}<div class="card notice"><h2>No active term</h2><p class="muted">Trainer POE follows the active term.</p></div>`; return; }
     const units = d.units || [];
     box().innerHTML = `${wrap(head())}
-      ${d.canUpload ? '<p class="muted small">Upload one document per item. A new upload replaces the old one. PDF, Word, Excel or an image.</p>' : ''}
+      ${d.canUpload ? '<p class="muted small help">Upload one document per item. A new upload replaces the old one. PDF, Word, Excel or an image.</p>' : ''}
       ${termCard(d.termFiles || {})}
       ${units.length ? units.map(unitCard).join('') : '<div class="card notice"><h2>No units this term</h2><p class="muted">Units in the loading show here, each with its checklist.</p></div>'}`;
   }
@@ -216,7 +216,7 @@ const PoeTrainer = (() => {
     const grantRow = (x) => `<li><span><b>${esc(x.eaoName)}</b> <small class="muted">${x.trainers.includes('*') ? 'all trainers' : x.trainers.length + ' trainer(s)'} - until ${esc(fmtTime(x.expires))}${x.active ? '' : x.revokedAt ? ' - revoked' : ' - expired'}</small></span>
       ${x.active ? `<button type="button" class="btn small ghost danger-text" data-grevoke="${esc(x.id)}">End now</button>` : ''}</li>`;
     card.innerHTML = `<div class="msec-head"><h3>Assessor access</h3></div>
-      <p class="muted small">Give an External Assessment Officer time-limited, read-only access to trainers' POE for a visit. They see the files through the app; nothing is shared from Drive, and access ends on its own.</p>
+      <p class="muted small help">Give an External Assessment Officer time-limited, read-only access to trainers' POE for a visit. They see the files through the app; nothing is shared from Drive, and access ends on its own.</p>
       ${g.eaos.length ? `<div class="tpoe-grant-form">
         <label>Assessor<select id="tgEao">${eaoOpts}</select></label>
         <label class="check small"><input type="checkbox" id="tgAll"> All trainers</label>

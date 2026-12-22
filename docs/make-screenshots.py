@@ -30,6 +30,18 @@ STUDENTS_B = [{'admNo': f'L6CS/25S/3041{i + 1:02d}', 'name': n} for i, n in enum
 shots = []
 
 
+def pick(pg, sel, value):
+    """Choose in one of the app's choice boxes. They sit hidden behind the screen's one line (simple.js)."""
+    pg.wait_for_function('([s, v]) => { const e = document.querySelector(s); return e && !e.disabled && [...e.options].some((o) => o.value === v); }', arg=[sel, value])
+    pg.evaluate('([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); }', [sel, value])
+
+
+def press(pg, sel):
+    """Tap a tab inside a screen: these sit hidden behind the screen's title."""
+    pg.wait_for_selector(sel, state='attached')
+    pg.evaluate('(s) => document.querySelector(s).click()', sel)
+
+
 def sign_in(pg, name='Musumbi', pin='4826'):
     """Search for the person, tap their profile, then enter the PIN on the number pad."""
     pg.fill('#siSearch', name); pg.click('#siPeople [data-who]', timeout=15000)
@@ -198,11 +210,11 @@ def staff(pw, browser, pdf64):
     pg.wait_for_function("state.units.length > 0 && state.trainees.length >= 36", timeout=30000)
     pg.evaluate('syncSheets({silent: true})'); pg.wait_for_timeout(2500)
     # Mark: last week, with its registers, and a free slot chosen
-    pg.select_option('#fClass', 'ICT L6CS-25SA'); pg.select_option('#fUnit', 'FOP')
+    pick(pg, '#fClass', 'ICT L6CS-25SA'); pick(pg, '#fUnit', 'FOP')
     weeks = pg.evaluate("[...document.querySelectorAll('#fWeek option')].map(o => o.value)")
     cur = pg.input_value('#fWeek')
     prev = weeks[max(0, weeks.index(cur) - 1)] if cur in weeks else weeks[0]
-    pg.select_option('#fWeek', prev); pg.wait_for_selector('.tt-cell.have', timeout=10000)
+    pick(pg, '#fWeek', prev); pg.wait_for_selector('.tt-cell.have', timeout=10000)
     pg.locator('#fStreamsBox input[value="ICT L6CS-25SB"]').check()
     free_cell = pg.locator('.tt-cell[data-slot="2"]:not([disabled])').first
     free_cell.click()
@@ -214,7 +226,7 @@ def staff(pw, browser, pdf64):
     shot(pg, 'register.png')
     pg.click('#closeReg')
     # today's lesson, with its QR code
-    pg.select_option('#fWeek', cur); pg.wait_for_timeout(600)
+    pick(pg, '#fWeek', cur); pg.wait_for_timeout(600)
     today_cell = pg.locator('.tt-cell[data-slot="1"]:not([disabled]):not(.have)').last
     today_cell.click(); pg.click('#openBtn'); pg.wait_for_selector('#register:not([hidden])')
     pg.click('#lessonQrBtn'); pg.wait_for_selector('#lessonQrDialog[open] svg', timeout=10000)
@@ -222,36 +234,36 @@ def staff(pw, browser, pdf64):
     pg.click('#closeLessonQr'); pg.click('#closeReg')
     # Reports
     pg.click('.tabs button[data-tab=reports]')
-    pg.select_option('#rClass', 'streams:ICT L6CS-25S'); pg.select_option('#rUnit', 'FOP')
+    pick(pg, '#rClass', 'streams:ICT L6CS-25S'); pick(pg, '#rUnit', 'FOP')
     pg.wait_for_selector('#reportBody .rrow .stag', timeout=15000)
     pg.evaluate("document.querySelector('#toast').className = ''")   # no leftover message over the list
     shot(pg, 'report-list.png')
-    pg.click('#reportMode [data-rmode=marks]'); pg.wait_for_selector('#marksCard input.mk', timeout=15000)
+    press(pg, '#reportMode [data-rmode=marks]'); pg.wait_for_selector('#marksCard input.mk', timeout=15000)
     shot(pg, 'marks.png')
-    pg.click('#reportMode [data-rmode=attendance]')
+    press(pg, '#reportMode [data-rmode=attendance]')
     # POE
     pg.click('.tabs button[data-tab=poe]')
-    pg.select_option('#poeClass', 'ICT L6CS-25SA')
+    pick(pg, '#poeClass', 'ICT L6CS-25SA')
     pg.wait_for_selector('#poeUnitF:not([disabled]) option[value=FOP]', state='attached', timeout=15000)
-    pg.select_option('#poeUnitF', 'FOP'); pg.select_option('#poeStatus', 'submitted')
+    pick(pg, '#poeUnitF', 'FOP'); pick(pg, '#poeStatus', 'submitted')
     pg.wait_for_selector('#poe .poe-stu-table [data-open]', timeout=15000)
     shot(pg, 'poe-list.png')
     pg.locator('#poe [data-open]').first.click(); pg.wait_for_selector('#poeDialog [id^="poePages-"] canvas', timeout=20000)
     shot(pg, 'poe-preview.png')
     pg.click('#poeDialog [data-act=close]')
     # every student of the class, whatever they have sent
-    pg.select_option('#poeStatus', ''); pg.wait_for_selector('#poe .poe-item-chip.not-submitted', timeout=15000)
+    pick(pg, '#poeStatus', ''); pg.wait_for_selector('#poe .poe-item-chip.not-submitted', timeout=15000)
     pg.evaluate("window.scrollTo(0, document.querySelector('#poeStatus').getBoundingClientRect().top + window.scrollY - document.querySelector('.chrome').offsetHeight - 12)")
     shot(pg, 'poe-by-student.png')
     pg.evaluate('window.scrollTo(0, 0)')
-    pg.click('#poe [data-mode=verify]'); pg.wait_for_selector('#poe .panel', timeout=15000)
+    press(pg, '#poe [data-mode=verify]'); pg.wait_for_selector('#poe .panel', timeout=15000)
     shot(pg, 'poe-verify.png')
     # Absences: a section of Reports
-    pg.click('.tabs button[data-tab=reports]'); pg.click('#reportMode [data-rmode=absences]')
+    pg.click('.tabs button[data-tab=reports]'); press(pg, '#reportMode [data-rmode=absences]')
     pg.wait_for_selector('#alerts table, #alerts .empty-state', timeout=15000)
     shot(pg, 'absences.png')
     # Manage: its sections are in groups, one shown at a time
-    group = lambda g: pg.click(f'#manageMode [data-mgroup={g}]')
+    group = lambda g: press(pg, f'#manageMode [data-mgroup={g}]')
     pg.click('.tabs button[data-tab=manage]'); pg.wait_for_selector('#m-signoffs .msec-head', timeout=20000)
     pg.wait_for_function("!document.querySelector('#manage').innerText.includes('Loading…')", timeout=20000)
     shot(pg, 'manage.png')
@@ -284,9 +296,9 @@ def desktop(browser):
     pg.wait_for_selector('#signin', state='hidden', timeout=30000)
     pg.wait_for_function("state.units.length > 0", timeout=30000)
     pg.click('.tabs button[data-tab=reports]')
-    pg.select_option('#rClass', 'streams:ICT L6CS-25S'); pg.select_option('#rUnit', 'FOP')
+    pick(pg, '#rClass', 'streams:ICT L6CS-25S'); pick(pg, '#rUnit', 'FOP')
     pg.wait_for_selector('#reportBody .rrow, #reportBody .sheet-table', timeout=15000)
-    if pg.locator('#reportBody .sheet-table').count() == 0: pg.click('#viewToggle')
+    if pg.locator('#reportBody .sheet-table').count() == 0: press(pg, '#viewToggle')
     pg.wait_for_selector('#reportBody .sheet-table', timeout=10000)
     shot(pg, 'desktop-register.png')
     ctx.close()

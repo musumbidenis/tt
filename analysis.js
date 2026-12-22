@@ -75,11 +75,11 @@ const Analysis = (() => {
           ${(res.depts || []).length > 1 ? `<select id="anDept" aria-label="Department"><option value="">All departments</option>${res.depts.map((d) => `<option${d === an.dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>` : ''}
           <select id="anClass" aria-label="Class">${(res.classes || []).map((c) => `<option${c === an.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}${(res.classes || []).length > 1 || an.dept ? `<option value="*"${all ? ' selected' : ''}>${an.dept ? `All ${esc(an.dept)} classes` : 'All classes'}</option>` : ''}</select>
         </div>
-        <div class="an-ticks" role="group" aria-label="Assessments to analyse">
+        <div class="an-filters"><div class="an-ticks" role="group" aria-label="Assessments to analyse">
           ${ALL.map(([c, label]) => `<label class="check"><input type="checkbox" data-antick="${c}"${an.ticked.has(c) ? ' checked' : ''}> ${label}</label>`).join('')}
         </div>
-        <label class="check"><input type="checkbox" id="anThisTerm"${an.thisTerm ? ' checked' : ''}> Only marks entered this term</label>
-        <p class="muted small">Units loaded for ${esc(termName)} - Mastery 80+ - Proficient 65–79 - Competent 50–64 - Not Yet Competent below 50. Tap a Not entered number to see who.</p>
+        <label class="check"><input type="checkbox" id="anThisTerm"${an.thisTerm ? ' checked' : ''}> Only marks entered this term</label></div>
+        <p class="muted small help">Units loaded for ${esc(termName)} - Mastery 80+ - Proficient 65–79 - Competent 50–64 - Not Yet Competent below 50. Tap a Not entered number to see who.</p>
       </div>
       ${!shown.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>Tick an assessment</b><span>Choose at least one CAT or PRAC to analyse.</span></div>'
       : rows.length ? `<div class="card table-card"><div class="table-wrap"><table class="report-table an-table">

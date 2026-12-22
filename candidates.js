@@ -18,7 +18,7 @@ const Candidates = (() => {
     if (!cs.cls) cs.cls = classes()[0] || '';
     if (!unitsOf(cs.cls).some((u) => u.code === cs.unit)) cs.unit = unitsOf(cs.cls)[0]?.code || '';
     const r = cs.rules, tick = (name, list, items) => list.map((i) => `<label class="kchip"><input type="checkbox" name="${name}" value="${i}"${items.includes(i) ? ' checked' : ''}><span>${label(i)}</span></label>`).join('');
-    return `<p class="muted small">Who can sit a unit's summative assessment: set the rules, then get the list. The rules are remembered on this device.</p>
+    return `<p class="muted small help">Who can sit a unit's summative assessment: set the rules, then get the list. The rules are remembered on this device.</p>
       <div class="cand-form">
         <div class="poe-filters"><select id="cdClass" aria-label="Class">${classes().map((c) => `<option${c === cs.cls ? ' selected' : ''}>${esc(c)}</option>`).join('') || '<option value="">No classes this term</option>'}</select>
           <select id="cdUnit" aria-label="Unit">${unitsOf(cs.cls).map((u) => `<option value="${esc(u.code)}"${u.code === cs.unit ? ' selected' : ''}>${esc(u.code)} - ${esc(u.name)}</option>`).join('')}</select></div>
