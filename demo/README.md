@@ -36,7 +36,7 @@ python demo/demo.py deploy                              # send the latest app co
 ```
 
 - **Copy the live data** (`python demo/demo.py copy-live`) replaces everything in the demo with a copy of the real department's data, to try new work on real records. It only reads the live database, tells you how much it will copy, and asks you to type `COPY`.
-  - **The demo then holds real staff and student records**, at an address the welcome page links to. Do not use it for training or open demos until you have run `reset`, which puts the invented data back.
+  - **The demo then holds real staff and student records**. Do not share its address or use it for training or open demos until you have run `reset`, which puts the invented data back.
   - Staff sign in to the demo with their own live staff code and PIN. The DEMO01 to DEMO26 accounts are gone until a `reset`.
   - Left behind: student phones (set one up again to test the student app), notification addresses, queued e-mail, Google sign-ins, the Drive bridge and backup settings, and the server's own logs. Nothing done in the demo goes back to the live app.
   - Evidence records still point to the students' real files in Google Drive.
