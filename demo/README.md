@@ -1,6 +1,6 @@
 # The demo copy
 
-A practice copy of The ARK (Academic Records Keeper) for showing trainers and students how it works. It runs the **same code** as the real app, at its own address, with its **own database** full of invented data. Nothing in it touches the real department, and the real app's data never appears in it.
+A practice copy of The ARK (Academic Records Keeper) for showing trainers and students how it works. It runs the **same code** as the real app, at its own address, with its **own database** full of invented data. Nothing in it touches the real department, and the real app's data never appears in it unless the MIS Officer copies it in (**Copy the live data**, below).
 
 - Staff app: `https://rvnp-attendance-demo.<subdomain>.workers.dev/`
 - Student app: `https://rvnp-attendance-demo.<subdomain>.workers.dev/student`
@@ -35,6 +35,12 @@ python demo/demo.py reset  --pin 1234 --mis-pin 9876    # wipe and fill again: b
 python demo/demo.py deploy                              # send the latest app code to the demo
 ```
 
+- **Copy the live data** (`python demo/demo.py copy-live`) replaces everything in the demo with a copy of the real department's data, to try new work on real records. It only reads the live database, tells you how much it will copy, and asks you to type `COPY`.
+  - **The demo then holds real staff and student records**, at an address the welcome page links to. Do not use it for training or open demos until you have run `reset`, which puts the invented data back.
+  - Staff sign in to the demo with their own live staff code and PIN. The DEMO01 to DEMO26 accounts are gone until a `reset`.
+  - Left behind: student phones (set one up again to test the student app), notification addresses, queued e-mail, Google sign-ins, the Drive bridge and backup settings, and the server's own logs. Nothing done in the demo goes back to the live app.
+  - Evidence records still point to the students' real files in Google Drive.
+  - The free plan's daily write limit is shared with the live app, so the command stops if the copy would use a large part of it (`--large` goes ahead).
 - **Reset** puts everything back as described above, with dates moved to the current week. Everyone has to sign in again. A trainer phone used in an earlier demo still holds that demo's registers and sends them back when it syncs, so tap **Profile → Erase this device** on demo phones before a reset, or use them in a private window.
 - **Deploy** sends the app code to the demo. Every push to the `demo` branch does this by itself (Technical Documentation, 5.4); a push to `main` does not. It uploads a clean copy of the app files (never `_redirects`, which is for Cloudflare Pages and would break the demo's pages). Run `reset` after it if the database layout changed.
 
