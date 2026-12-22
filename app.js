@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.70.0';
+const APP_VERSION = '4.71.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -473,6 +473,9 @@ function renderKind() {
   renderTimetable();
 }
 
+/** On a phone the week does not fit with room to tap and read, so it shows one day at a time. */
+const phoneGrid = matchMedia('(max-width: 600px)');
+phoneGrid.addEventListener('change', () => { if (me()) renderTimetable(); });
 /** Mon–Fri × 6 slots for the chosen week: registers already made, and the slot(s) chosen now. */
 async function renderTimetable() {
   const box = $('#timetable'); if (!box) return;
@@ -511,6 +514,7 @@ async function renderTimetable() {
   const p = state.pick;
   const sel = p && p.monday === monday && (!p.classCode || (p.classCode === classCode && p.unitCode === unitCode)) ? p : null;
   const today = todayISO();
+  const byDay = phoneGrid.matches;
   // Days run down the side and the six lessons across the top, with lunch as a thin column between them.
   const cellFor = (d, n) => {
     const key = `${d.date}|${n}`, have = mineHere[key], other = elsewhere[key];
@@ -518,22 +522,34 @@ async function renderTimetable() {
     const future = d.date > today;
     // What a screen reader says for the slot: the grid shows its day and time only in the headings.
     const [from, to] = (n === LUNCH_SLOT ? LUNCH_TIME : SLOTS[n - 1]).map((x) => x.replace('.', ':'));
-    const when = `${new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${from} to ${to}`;
+    const when = `${new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${from} ${byDay ? '-' : 'to'} ${to}`, gap = byDay ? ' ' : ', ';   // on a phone the label holds the same words as the button
     if (have) {
       const k = kindOf(have.doc);
       const c = countMarks(have.doc);
       const what = k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k]);
-      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register" aria-label="${esc(`${when}, ${what} ${c.P + c.L}/${c.P + c.L + c.A + c.E}, open this register`)}">
-        <b>${have.first ? esc(what) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
+      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register" aria-label="${esc(`${when}${gap}${what} ${c.P + c.L}/${c.P + c.L + c.A + c.E}, open this register`)}">
+        ${byDay ? `<span class="tt-when">${from} - ${to}</span>` : ''}<b>${have.first || byDay ? esc(what) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
     }
     const others = other ? other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', ') : '';
     return `<button type="button" class="tt-cell${picked ? ' picked' : ''}${picked && n > sel.slot ? ' cont' : ''}${future ? ' future' : ''}" data-date="${d.date}" data-slot="${n}" ${future ? 'disabled' : ''}
-      aria-pressed="${!!picked}" aria-label="${esc(`${when}, ${others || (future ? 'not yet' : 'free')}`)}">${others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
+      aria-pressed="${!!picked}" aria-label="${esc(`${when}${gap}${others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free')}`)}">${byDay ? `<span class="tt-when">${from} - ${to}</span><span class="other">${esc(others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free'))}</span>`
+      : others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
   };
   // Lunch: a thin break for lessons; for a CAT or extra attendance it is a slot that can be chosen.
   const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] || !lessonMode ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
     : '<button type="button" class="tt-cell lunch off" disabled title="Lunch is for a CAT or extra attendance, not a lesson"></button>');
-  let html = '<div class="tt-corner"></div>';
+  let html = '';
+  if (byDay) {
+    // The day tapped, else the chosen slot's day, else today, else the first day with a register.
+    const has = (d) => [1, 2, 3, 4, 5, 6, LUNCH_SLOT].filter((n) => mineHere[`${d.date}|${n}`]?.first).length;
+    const day = (state.ttDay?.monday === monday && days.find((d) => d.date === state.ttDay.date)) || days.find((d) => d.date === sel?.date)
+      || days.find((d) => d.date === today) || days.find(has) || days[0];
+    html = `<div class="tt-days" role="group" aria-label="Day">${days.map((d) => { const n = has(d);
+      return `<button type="button" data-ttday="${d.date}" class="${d.date === today ? 'today' : ''}" aria-pressed="${d === day}"><b>${d.name}</b><span>${Number(d.date.slice(8))}${n ? `<i class="tt-has"></i><span class="sr">, ${n} marked</span>` : ''}</span></button>`; }).join('')}</div>`;
+    SLOTS.forEach((_, i) => { html += cellFor(day, i + 1); });
+    if (!lessonMode || mineHere[`${day.date}|${LUNCH_SLOT}`]) html += lunchCell(day);
+  } else {
+  html += '<div class="tt-corner"></div>';
   SLOTS.forEach(([a, b], i) => {
     if (i === LUNCH_AFTER) html += `<div class="tt-lunch" title="Lunch ${LUNCH_TIME[0]}–${LUNCH_TIME[1]}${lessonMode ? '' : ': can be chosen for this'}"><span>Lunch</span></div>`;
     html += `<div class="tt-time"><b>${a.replace('.', ':')} - ${b.replace('.', ':')}</b></div>`;
@@ -545,7 +561,9 @@ async function renderTimetable() {
       html += cellFor(d, i + 1);
     });
   }
-  box.classList.add('lunch-open');
+  }
+  box.classList.toggle('lunch-open', !byDay);
+  box.classList.toggle('by-day', byDay);
   box.innerHTML = html;
   // The button says exactly what will open.
   const btn = $('#openBtn');
@@ -561,7 +579,7 @@ async function renderTimetable() {
   } else {
     $('#fDate').value = ''; $('#fPeriod').value = '';
     btn.disabled = true;
-    btn.textContent = 'Tap a slot above (tap the next one too for a double)';
+    btn.textContent = byDay ? 'Tap a lesson time above' : 'Tap a slot above (tap the next one too for a double)';
     $('#repeatBox').hidden = true;
   }
   renderWeekHint();
@@ -2972,6 +2990,16 @@ function wire() {
   $('#timetable').addEventListener('click', async (e) => {
     const open = e.target.closest('[data-open]');
     if (open) { if (state.dirty) await saveCurrent(); setCurrent(await withPartners(await db.get(open.dataset.open))); return; }
+    const day = e.target.closest('[data-ttday]');
+    if (day) {
+      const monday = $('#fWeek').value;
+      state.ttDay = { monday, date: day.dataset.ttday };
+      // A slot chosen on another day would be out of sight, so it is let go.
+      if (state.pick && state.pick.date !== day.dataset.ttday) { state.pick = null; state.autoOff = `${monday}|${$('#fClass').value}|${$('#fUnit').value}`; }
+      await renderTimetable();
+      $(`#timetable [data-ttday="${day.dataset.ttday}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const cell = e.target.closest('.tt-cell[data-slot]');
     if (cell && !cell.disabled) pickSlot(cell.dataset.date, Number(cell.dataset.slot));
   });

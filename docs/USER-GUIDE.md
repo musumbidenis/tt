@@ -148,7 +148,7 @@ Open **ATT**.
 3. **Register for**: **Lesson**, **CAT** or **Extra CAT attendance**.
    - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson** is switched off.
    - **Extra CAT attendance** can be taken in any week. Give it a title, for example *CAT 1 make-up*.
-4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top.
+4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top. On a phone it shows **one day at a time**: tap a day at the top, morning lessons are on the left and afternoon ones on the right. A green dot marks a day that already has a register.
 
    | Lesson | Time |
    |---|---|
@@ -646,7 +646,7 @@ Your device is now **registered to you**: it checks in only you, and you check i
 
 The header shows **Student-POE**, your name and class (for example *Adaki Bwire Ryan - ICT L6CS-24M*), whether you are online, and **Send** with the number of check-ins waiting.
 
-Your **profile** shows your name, admission number, the college crest, and your **Student QR ID**: your trainer can scan it to mark your attendance.
+The tabs are at the top: **Check-in**, **Evidence (POE)**, **Submissions** and **Messages**. **Check-in** has the **Scan lesson QR** button, and under it your name, admission number, the college crest and your **Student QR ID**: your trainer can scan it to mark your attendance.
 
 <p align="center">
 <img src="images/student-setup.png" width="280" alt="Setting up a student device">

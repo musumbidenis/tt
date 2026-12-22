@@ -73,18 +73,6 @@
     <p id="resultSub" class="muted small"></p>
   </section>
 
-  <section id="profileCard" class="card" hidden>
-    <div class="profile">
-      <div class="profile-who">
-        <strong id="pName"></strong>
-        <span id="pMeta" class="muted small"></span>
-        <span class="pill synced tiny-pill">Registered to this device</span>
-      </div>
-      <div class="inst"><img src="icons/rvnp-logo.png" alt="RVNP crest" width="52" height="52"><span>ICT Department</span></div>
-    </div>
-    <div class="my-qr"><div id="pQr" aria-label="My QR ID"></div><span class="muted small">Student QR ID: Trainer can scan it to mark attendance</span></div>
-  </section>
-
   <div id="noticeBanner" class="notice-banner" hidden></div>
 
   <div id="viewTabs" class="view-tabs" role="group" aria-label="Show" hidden>
@@ -98,6 +86,17 @@
   <div class="view-checkin">
   <button type="button" class="btn primary" id="scanBtn"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Scan lesson QR</button>
   <p class="scan-hint">Point your camera at your trainer's Lesson QR. No internet needed.</p>
+  <section id="profileCard" class="card" hidden>
+    <div class="profile">
+      <div class="profile-who">
+        <strong id="pName"></strong>
+        <span id="pMeta" class="muted small"></span>
+        <span class="pill synced tiny-pill">Registered to this device</span>
+      </div>
+      <div class="inst"><img src="icons/rvnp-logo.png" alt="RVNP crest" width="52" height="52"><span>ICT Department</span></div>
+    </div>
+    <div class="my-qr"><div id="pQr" role="img" aria-label="My QR ID"></div><span class="muted small">Student QR ID: Trainer can scan it to mark attendance</span></div>
+  </section>
 
   </div>
 

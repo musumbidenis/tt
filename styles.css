@@ -133,7 +133,7 @@ main { max-width: 840px; margin: 0 auto; padding: 1rem; }
 /* ---------- forms ---------- */
 label { display: block; font-size: .9375rem; font-weight: 600; color: var(--ink-2); margin-bottom: .875rem; }
 input, select, textarea {
-  display: block; width: 100%; margin-top: .3rem; height: 46px;
+  display: block; width: 100%; margin-top: .3rem; height: max(46px, 2.9em);   /* em: grows with larger text settings */
   font: 400 1rem var(--text); color: var(--ink); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: .55rem .75rem;
 }
@@ -680,10 +680,12 @@ fieldset .more[open] summary { flex-basis: 100%; }
 .pill.extra { background: var(--l-soft); color: var(--l); }
 
 /* ---------- student app: evidence (POE) ---------- */
-.view-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; margin-bottom: 1rem; background: var(--sunk); border-radius: var(--r-lg); }
-.view-tabs button { appearance: none; border: 0; border-radius: calc(var(--r-lg) - 4px); padding: .65rem .5rem; background: none; color: var(--ink-2); font: 600 .9375rem var(--display); cursor: pointer; }
+/* Each tab is as wide as its label needs; the row scrolls only when large text leaves no other way. */
+.view-tabs { display: flex; overflow-x: auto; gap: 4px; padding: 4px; margin-bottom: 1rem; background: var(--sunk); border-radius: var(--r-lg); }
+.view-tabs button { flex: 1 1 auto; min-width: min-content; appearance: none; border: 0; border-radius: calc(var(--r-lg) - 4px); padding: .65rem .5rem; background: none; color: var(--ink-2); font: 600 .9375rem var(--display); cursor: pointer; }
 .view-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 body.student .view-checkin, body.student .view-poe, body.student .view-subs, body.student .view-msgs { display: none; }
+body.student[data-view]:not([data-view="checkin"]) #result { display: none; }
 body.student[data-view="msgs"] .view-msgs { display: block; }
 body.student:not([data-view]) .view-checkin, body.student[data-view="checkin"] .view-checkin,
 body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-subs { display: block; }
@@ -718,7 +720,8 @@ body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-su
 .notify-row p { margin: .25rem 0 0 1.75rem; }
 .poe-acts { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; flex-shrink: 0; }
 .poe-acts .linkish { padding: .2rem 0; font-size: .875rem; }
-#poeListCard { padding-bottom: 0; overflow: hidden; }
+#poeListCard { overflow: hidden; }
+#poeListCard[open] { padding-bottom: 0; }
 .crop-dialog { border: 0; border-radius: var(--r-lg); padding: .75rem; background: var(--surface); color: var(--ink); width: min(560px, 96vw); max-height: 96vh; }
 .crop-dialog::backdrop { background: rgba(4, 20, 11, .85); }
 .crop-stage { position: relative; display: flex; justify-content: center; touch-action: none; user-select: none; }
@@ -1240,7 +1243,12 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 .notice-form .send-row { display: flex; justify-content: flex-end; padding: .4rem 0 .1rem; }
 .notice-form .send-row .btn { min-height: 40px; padding-inline: 1.5rem; }
 #viewTabs [data-view=msgs] { position: relative; }
-#viewTabs .dot { margin-left: .3rem; }
+#viewTabs .dot { margin-left: .3rem; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--crest-red); color: #fff; font: 700 12px/18px var(--display); text-align: center; display: inline-block; }
+@media (max-width: 600px) {
+  #viewTabs button { padding-inline: .35rem; }
+  #viewTabs .dot { position: absolute; top: 2px; right: 2px; margin: 0; }
+}
+#viewTabs [data-view=checkin] { white-space: nowrap; }   /* not "Check-" over "in" */
 
 /* Approvals: the stamp, the approver's name and the QR code */
 .approval { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin: .6rem 0; color: var(--ink); }
@@ -1382,7 +1390,7 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .ls-head { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; }
 .ls-head .ls-search { margin: 0; flex: 1 1 14rem; }
 /* Manage: groups of sections, like Reports */
-.manage-mode { grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; }
+.manage-mode { flex-wrap: wrap; }   /* two rows on a phone: every group stays in sight */
 .manage-mode button { white-space: nowrap; padding: .55rem .7rem; font-size: .875rem; }
 .mg-n { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin-left: .25rem; border-radius: 99px; background: var(--a); color: var(--on-a); font-size: .72rem; }
 .danger-text { color: var(--a) !important; }
@@ -1434,11 +1442,28 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 /* ---------- phone floors and touch targets (kept last so they win ties) ---------- */
 /* No label, pill or meta text under 12px on a phone (root is 14px, so many rem sizes fall short) */
 @media (max-width: 600px) {
+  .small { font-size: 13px; }
+  p.small { font-size: 14px; }
   .tag, .badge, .tabs .dot, .save-state, .tadm, .qrtag, .stag, .ptag, .pill, .hint, .streams-row .kr-label, .legend, .so-status,
   .mrow small, .mlist small, .rolechip, fieldset legend, .tool-card .soon, .chipbtn .n, .poe-chips .chipbtn, .poe-chips .chipbtn .n,
   .item-tag, .poe-what .item-tag, .item-tag.small-tag, .tiny, .count, .count-pill:not(:empty), .msg-meta, .msg-pills span,
   .notice-form label, .notice-form .hint, .notice-form .to-group h4, .notice-form .to-box legend, .notice-form .kchip span,
-  .vcount, .rpct span, .sn, .device-foot, .profile .inst span, .mg-n, .sort-ind, .default-pin p, .hg small,   .tiny-pill, .pm-btn small { font-size: 11px; }
+  .vcount, .rpct span, .sn, .device-foot, .profile .inst span, .mg-n, .sort-ind, .hg small, .tiny-pill, .pm-btn small,
+  .tt-day, .tt-time b, .tt-cell, .tt-cell.have b, .sheet-table thead th, .sheet-table .sub, .sheet-table th.sub.cat, .sheet-table td.c,
+  .marks-table thead th, .marks-table .mt-name small, .mt-n, .pm-mark, .poe-matrix thead th, .poe-item-chip, .item-tag.small-tag, .board-tag,
+  .poe-decided-by, .poe-changed.small, .an-table td small, .an-table .an-unit small, #poe .ver-ph, .chk.small, .tools-table .tool-pill,
+  #poeItems .kchip-btn, .item-chips .kchip-btn, #poe .vt-tools .kchip span, #poe .vcheck .kchip span,
+  .tools-table .tool-actions .btn.small { font-size: 12px; }
+  .default-pin p { font-size: 14px; }
+  /* :not(#_) only adds weight, so one size wins over the tighter sizes the separate screens set for a mouse */
+  .btn.small:not(#_, #_ #_):not(.del-regs), .batch-bar button:not(#_, #_ #_), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
+  .stats-who:not(#_, #_ #_), .stats-dept:not(#_, #_ #_), label.small:not(#_, #_ #_) { font-size: 13px; }
+  .tt-days button span { font-size: 14px; }
+  .kchip span, .kchip span small, .kind-row .kchip span, .batch-bar .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, .catweeks .kchip span,
+  .poe-doc .row-actions .btn,
+  .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small, #poe .ver-table td small,
+  .marks-table td.avg, .an-table th, .an-short, small.muted, .mlist.staff li .st-code,
+  .mlist.staff li .sn, .poe-list-table small, .h-errors pre { font-size: 12px; }
   .report-table td.who small { font-size: 12px; }
 }
 
@@ -1452,6 +1477,10 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .fold > summary, .pager .btn, label.check, fieldset label.check { min-height: 44px; }
   #bkGo { height: auto; }
   .seg.filt button { height: 44px; }
+  .mk-input-inline { width: 4rem; height: 44px; font-size: 16px; }
+  .table-actions .btn, .an-none, #syncBtn { min-height: 44px; min-width: 44px; }
+  summary { padding-block: max(.55rem, 10px); }
+  .fold-card > summary { margin-block: -.5rem; min-height: 44px; }
   .pm-btn { min-height: 44px; min-width: 44px; }
   .kchip span, .catweeks .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, #m-marksheets .kchip span, .kind-row .kchip span,
   .batch-bar .kchip span, .notice-form .kchip span, #poe .vt-tools .kchip span, #poe .vcheck .kchip span
@@ -1658,4 +1687,28 @@ tr.ps-no td { color: var(--muted); }
   .sp-sign .ln { flex: 1 1 40mm; min-width: 18mm; min-height: 4mm; border-bottom: .25mm dotted #000; padding: 0 1mm; white-space: nowrap; overflow: hidden; }
   .sp-sign .ln.s { flex: 1 1 22mm; }
   .sp-foot { text-align: center; font-size: 8.5pt; margin-top: 1mm; }
+}
+
+/* ---------- 4.71: the timetable on a phone, one day at a time ----------
+ * Morning lessons on the left, afternoon ones on the right, so the two halves of a double sit one under the other. */
+.timetable.by-day { grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(3, auto); grid-auto-flow: column; gap: 6px; }
+.by-day .tt-days { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; background: var(--sunk); border-radius: var(--r-lg); }
+.tt-days button { appearance: none; border: 0; background: none; border-radius: calc(var(--r-lg) - 4px); min-height: 48px; padding: .2rem 0; font: 500 13px/1.25 var(--text); color: var(--ink-2); cursor: pointer; }
+.tt-days button b { display: block; font: 600 14px/1.25 var(--display); }
+.tt-days button.today b { color: var(--p); }
+.tt-days button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.tt-has { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--p); vertical-align: 1px; }
+.by-day .tt-cell { min-height: 52px; gap: 1px; padding: .3rem .4rem; }
+.by-day .tt-cell, .by-day .tt-cell.have b { font-size: 14px; line-height: 1.25; }
+.by-day .tt-cell.have { flex-direction: row; flex-wrap: wrap; column-gap: .4rem; }
+.by-day .tt-when { font-size: 13px; color: var(--muted); }
+.by-day .tt-cell.have .tt-when { flex: 0 0 100%; text-align: center; }
+.by-day .tt-cell.picked .other { font-weight: 600; }
+.by-day .tt-cell.cont { margin: -6px 0 0; border-radius: 0 0 8px 8px; }
+.by-day .tt-cell.lunch { grid-column: 1 / -1; grid-row: 5; }
+
+/* A tablet held upright: the row of tabs fits (or slides on its own) instead of widening the whole page. */
+@media (min-width: 760px) and (max-width: 899px) {
+  .tabs { overflow-x: auto; }
+  .tabs button { flex: 1 0 auto; justify-content: center; padding: 0 .4rem; gap: .3rem; font-size: .8125rem; margin-bottom: 0; }
 }
