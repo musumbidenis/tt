@@ -46,6 +46,7 @@ python demo/demo.py deploy                              # send the latest app co
 
 ## Google, backup and notifications in the demo
 
+- **Tools works** with a real college Google account. Files go to a separate folder, *The Ark (demo)*, in the trainer's Drive. For the office to open them, the demo Worker needs the secret `GOOGLE_CLIENT_SECRET` (the same value as the live Worker's).
 - **POE evidence works** with real college Google accounts: the student partner's documents go to their own Drive and are shared with whoever connected Google on the demo trainer account. There is no backup: the demo has no Drive bridge, so **Manage → Backup** never runs.
 - **Student notifications** are off (no notification keys).
 

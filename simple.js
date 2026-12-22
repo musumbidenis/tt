@@ -22,7 +22,7 @@ const Simple = (() => {
     { tab: 'manage', items: '#manageMode button' },
     { tab: 'sumprac', items: '.sp > .view-tabs button' },
     { tab: 'board', items: '.nt-top .view-tabs button:not([data-ntab="new"])' },
-    { tab: 'tools' }, { tab: 'me' },
+    { tab: 'tools', items: '#toolsMode button' }, { tab: 'me' },
   ];
   /** Choice boxes that become one line: the line goes before `at`, and also covers the boxes in `more`. */
   const LINES = STUDENT ? [{ tab: 'subs', at: '.list-tools' }] : [
@@ -32,13 +32,12 @@ const Simple = (() => {
     { tab: 'reports', at: '#alerts .poe-filters' },
     { tab: 'poe', at: '.poe-filters' },
     { tab: 'poe', at: '#poestats .filters' },
-    { tab: 'tools', at: '.tools-filters' },
     { tab: 'manage', at: '.poe-filters, .list-tools' },
     { tab: 'manage', at: '.ms-pick', more: '#m-marksheets .chips' },
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },
   ];
   /** Shorter words for a phone, so a row fits without sliding. */
-  const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance' };
+  const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance', 'All trainers': 'Trainers' };
   const REFRESH = '[data-act="reload"], [data-act="treload"], [data-vact="reload"], [data-act="reload-analysis"], [data-act="reload-alerts"]';
   const FEW = 6;   // up to this many choices are shown as buttons, more as a list to pick from
   let open = null, drawn = '';

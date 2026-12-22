@@ -104,16 +104,24 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 | **Attendance** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
 | **Reports** | Everyone | Term registers (Attendance) and marksheets (Marks). |
 | **POE** | Everyone | Students' evidence: review, approve or return (By unit, By student), and the panels' **Verification**. |
-| **Tools** | Trainers and HODs | Professional tools: learning plans, session plans and assessment tools. **Coming soon.** |
+| **Tools** | Trainers, HODs, the MIS Officer and the Internal Assessment Officer | Learning plans, session plans, CATs and practicals: upload, check and approve. |
 | **Absences** | HOD and MIS Officer | Students who have missed more lessons than the limit you set. |
 | **Manage** | HOD and MIS Officer | Approvals, the department overview, term, loading, class lists, staff and Google Drive. |
 | **Profile** | Everyone | Your PIN, how attendance is counted, class lists, backups. |
 
-The **Tools** tab shows what is coming: learning plans, session plans and assessment tools, made from your loading and timetable and kept in your Drive folder. They cannot be used yet.
+The **Tools** tab keeps a trainer's plans and papers. Choose a unit, then **Plans**, **CATs** or **Practicals**.
 
-<p align="center">
-<img src="images/tools.png" width="280" alt="The Tools tab: three professional tools, coming soon">
-</p>
+- **Plans**: one learning plan, and one session plan for each week. They need no approval.
+- **CATs**: CAT 1, CAT 2, CAT 3 and the Supplementary CAT, each with its **marking scheme**.
+- **Practicals**: Practical 1, 2 and 3, each with its **observation checklist**.
+
+Upload **only the questions** (PDF, Word or photos, up to 20 MB). The app makes the cover page from the class, the unit, the time allowed and any extra instructions you type. Tick every class that sits the paper: each class gets its own finished file. Look through the finished paper, then **Save to my Google Drive**. You can also **Download** it to print.
+
+The first time, tap **Connect Google** and choose your college account. Files are kept in your own Drive, in **The Ark / Teaching Tools / the term / the unit**.
+
+When both parts are in, tap **Send to the Assessment Officer**. The Internal Assessment Officer opens them under **To check** and approves them or returns them with a note. If you change a paper after it is approved, it needs approval again.
+
+Only you, the HOD, the Internal Assessment Officer and the MIS Officer can open your papers, and an external assessor only while they have been given access. Students never can. The files also appear by themselves in your Trainer POE.
 
 A **red dot** on a tab shows how many things are waiting for you (evidence to review, students over the absence limit, requests in Manage).
 

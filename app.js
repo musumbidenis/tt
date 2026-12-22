@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.77.0';
+const APP_VERSION = '4.78.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -29,23 +29,6 @@ const LUNCH_AFTER = 3; // a double is two slots in the same morning or afternoon
 const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00']; // lunch can hold a CAT or extra attendance, never a lesson
 const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT', extra: 'Extra CAT attendance' };
 
-/* Tools tab: kinds and statuses */
-const TOOL_KINDS = {
-  'learning-plan': { label: 'Learning plan', icon: 'i-chart', color: 'var(--p)', desc: 'One per unit per term, from loading & CAT weeks. HOD approves.' },
-  'session-plan': { label: 'Session plan', icon: 'i-list', color: 'var(--forest)', desc: 'One per lesson on timetable. Reuse last term\'s plans.' },
-  'assessment-tool': { label: 'Assessment tool', icon: 'i-print', color: 'var(--a)', desc: 'CAT1-4 or PRAC1-3 paper with marking guide. IAO reviews before CAT.' },
-  'marking-scheme': { label: 'Marking scheme', icon: 'i-grid', color: 'var(--l)', desc: 'Question breakdown, marks per question, grade boundaries for linked assessment.' }
-};
-
-const ASSESSMENT_TYPES = [
-  { code: 'CAT1', label: 'CAT 1' }, { code: 'CAT2', label: 'CAT 2' },
-  { code: 'CAT3', label: 'CAT 3' }, { code: 'CAT4', label: 'CAT 4' },
-  { code: 'PRAC1', label: 'PRAC 1' }, { code: 'PRAC2', label: 'PRAC 2' },
-  { code: 'PRAC3', label: 'PRAC 3' }
-];
-const TOOL_STATUSES = ['draft', 'ready', 'submitted', 'approved'];
-const TOOL_STATUS_LABEL = { draft: 'Draft', ready: 'Ready', submitted: 'Submitted', approved: 'Approved' };
-
 const PERIODS = [
   { code: 'L1', label: 'Lesson 1' }, { code: 'L2', label: 'Lesson 2' },
   { code: 'L3', label: 'Lesson 3' }, { code: 'L4', label: 'Lesson 4' },
@@ -59,7 +42,6 @@ const state = {
   auth: null,             // { token, staff: { code, name, roles }, mustChange }
   deviceId: '',
   classes: [], units: [], trainees: [], addreqs: [],
-  tools: [],              // learning plans, session plans, assessment tools, marking schemes
   meta: { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [] },
   current: null,          // session document open in the Mark tab
   dirty: false,           // unsaved changes in the open register
@@ -69,7 +51,6 @@ const state = {
   activeTab: 'mark',
   report: null,           // last report shown, for export
   reportFilter: 'all',
-  toolsFilter: { type: '', status: '', search: '' },
 };
 
 /* ---------------- small helpers ---------------- */
@@ -96,7 +77,6 @@ const sessionLabel = (s) => (kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LA
 const fmtDate = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
 const fmtShort = (iso) => { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const fmtSize = (bytes) => { if (!bytes) return '—'; const units = ['B', 'KB', 'MB', 'GB']; let i = 0; let v = Number(bytes); while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; } return v.toFixed(i === 0 ? 0 : 1) + ' ' + units[i]; };
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -2317,6 +2297,7 @@ async function signOut() {
   if (!confirm(pending ? `${plural(pending, 'register')} not sent yet. Unsent registers stay on this device and are sent after you sign in again. Sign out?` : 'Sign out of this device?')) return;
   await saveAuth(null);
   PoeStaff.reset();
+  Tools.reset();
   Notices.reset();
   showSignin();
 }
@@ -2380,6 +2361,7 @@ function switchTab(name, fromBack = false) {
   if (name === 'manage') window.Admin?.render();
   if (name === 'sumprac') window.SummativePracticals?.render();
   if (name === 'poe') PoeStaff.render();
+  if (name === 'tools') Tools.render();
   if (name === 'board') Notices.renderTab($('#board'));
   if (name === 'me') { renderDbInfo(); renderMe(); }
 }
@@ -2399,6 +2381,7 @@ function onBack(e) {
   if (open.length) { open.forEach((d) => d.close()); history.pushState({ tab: state.activeTab }, ''); return; }
   // On a phone the open register fills the screen, so Back returns to the lesson times first.
   if (state.activeTab === 'mark' && state.current && regFills()) { closeRegister(); history.pushState({ tab: 'mark' }, ''); return; }
+  if (tab === 'tools' && state.activeTab === 'tools' && Tools.back()) return;   // from a unit back to the list
   if (tab !== state.activeTab) { switchTab(tab, true); window.scrollTo(0, 0); }
 }
 
@@ -2422,7 +2405,7 @@ function openMore() {
 function applyRoles() {
   const marks = hasRole('TRAINER') || hasRole('HOD');
   $('.tabs button[data-tab="mark"]').hidden = !marks;
-  $('.tabs button[data-tab="tools"]').hidden = !marks;   // professional tools: coming soon
+  $('.tabs button[data-tab="tools"]').hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   $('.tabs button[data-tab="manage"]').hidden = !(hasRole('HOD') || hasRole('MIS') || hasRole('IAO'));
   // Summative practicals: for the staff, external officers and guests (a guest sees only this tab and their Profile).
   const guest = hasRole('GUEST') && !['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'].some(hasRole);
@@ -2520,449 +2503,6 @@ function fillSettingsForms() {
   $('#rThreshold').value = s.threshold;
   const server = $('#setServer');
   if (server) server.value = s.serverUrl || '';
-}
-
-/* ==================== TOOLS TAB: professional tools ==================== */
-
-// ---- tool persistence (PouchDB) ----
-async function loadTools() {
-  try {
-    const r = await db.allDocs({ include_docs: true, startkey: 'tool:', endkey: 'tool:￿' });
-    state.tools = r.rows.map((x) => x.doc).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  } catch (e) {
-    if (e.status !== 404) throw e;
-    state.tools = [];
-  }
-}
-
-function toolId(kind, title) {
-  return 'tool:' + kind + ':' + title.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) + '-' + Date.now().toString(36);
-}
-
-async function saveTool(doc) {
-  doc._id = doc._id || toolId(doc.kind, doc.title);
-  doc.updatedAt = nowISO();
-  if (!doc.createdAt) doc.createdAt = doc.updatedAt;
-  const res = await db.put(doc);
-  doc._rev = res.rev;
-  await loadTools();
-  renderTools();
-  return doc;
-}
-
-async function deleteTool(id) {
-  const doc = state.tools.find((t) => t._id === id);
-  if (!doc) return;
-  await db.remove(doc);
-  await loadTools();
-  renderTools();
-  toast('Tool deleted', 'ok');
-}
-
-function toolsForClassUnit(classCode, unitCode) {
-  return state.tools.filter((t) => t.classCode === classCode && t.unitCode === unitCode);
-}
-
-// ---- rendering the tools table ----
-function renderTools() {
-  const body = $('#toolsTableBody');
-  const wrap = $('#toolsTableWrap');
-  const empty = $('#toolsEmpty');
-  if (!body) return;
-
-  $('#toolsSearch').hidden = $('.tools-filters').hidden = !state.tools.length;   // nothing to search yet
-  empty.innerHTML = state.tools.length ? '<p>Nothing matches that search.</p>' : '<p>No tools yet. Tap <b>New tool</b> to create a learning plan, session plan, assessment tool or marking scheme.</p>';
-  const { type, status, search } = state.toolsFilter;
-  let filtered = state.tools;
-
-  if (type) filtered = filtered.filter((t) => t.kind === type);
-  if (status) filtered = filtered.filter((t) => t.status === status);
-  if (search) {
-    const q = search.toLowerCase();
-    filtered = filtered.filter((t) => t.title.toLowerCase().includes(q) ||
-      (t.classCode?.toLowerCase().includes(q)) ||
-      (t.unitCode?.toLowerCase().includes(q)) ||
-      (t.description?.toLowerCase().includes(q)));
-  }
-
-  if (filtered.length === 0) {
-    body.innerHTML = '';
-    wrap.hidden = true;
-    empty.hidden = false;
-    return;
-  }
-  wrap.hidden = false;
-  empty.hidden = true;
-
-  body.innerHTML = filtered.map((t, i) => {
-    const kind = TOOL_KINDS[t.kind] || { label: t.kind, icon: 'i-tools', color: 'var(--muted)' };
-    const updated = t.updatedAt ? fmtShort(t.updatedAt) : '';
-    const classUnit = t.classCode && t.unitCode ? `${t.classCode} / ${t.unitCode}` : (t.classCode || t.unitCode || '—');
-    // Show assessment type for assessment tools
-    const typeLabel = t.kind === 'assessment-tool' && t.assessmentType ? `${kind.label} (${t.assessmentType})` : kind.label;
-    return `
-      <tr data-id="${esc(t._id)}">
-        <td class="sn">${i + 1}</td>
-        <td class="type ${esc(t.kind)}">
-          <svg class="i" aria-hidden="true"><use href="#${kind.icon}"/></svg>
-          ${esc(typeLabel)}
-        </td>
-        <td><b>${esc(t.title)}</b>${t.description ? '<br><small class="muted">' + esc(t.description).slice(0, 80) + (t.description.length > 80 ? '…' : '') + '</small>' : ''}</td>
-        <td>${esc(classUnit)}</td>
-        <td class="num">${esc(updated)}</td>
-        <td>
-          <div class="tool-actions">
-            <button type="button" class="btn ghost small tool-view" data-id="${esc(t._id)}" title="View"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg></button>
-            <button type="button" class="btn ghost small tool-edit" data-id="${esc(t._id)}" title="Edit"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg></button>
-            <button type="button" class="btn ghost small danger tool-delete" data-id="${esc(t._id)}" title="Delete"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-
-  // wire row actions
-  $$('#toolsTableBody .tool-view').forEach((b) => b.addEventListener('click', () => openToolsDialog(b.dataset.id, 'view')));
-  $$('#toolsTableBody .tool-edit').forEach((b) => b.addEventListener('click', () => openToolsDialog(b.dataset.id, 'edit')));
-  $$('#toolsTableBody .tool-delete').forEach((b) => b.addEventListener('click', () => confirmDeleteTool(b.dataset.id)));
-}
-
-// ---- dialog: create / edit / view ----
-function openToolsDialog(id, mode = 'create', preSelectedKind) {
-  const dialog = $('#toolsDialog');
-  const body = $('#toolsDialogBody');
-  if (!dialog || !body) return;
-
-  let tool = null;
-  if (id) tool = state.tools.find((t) => t._id === id);
-  const isNew = !tool;
-  const kind = isNew ? (preSelectedKind || 'learning-plan') : tool.kind;
-  const kindInfo = TOOL_KINDS[kind];
-
-  const title = isNew ? 'New ' + kindInfo.label : (mode === 'view' ? 'View ' + kindInfo.label : 'Edit ' + kindInfo.label);
-
-  // build form - filter classes/units by trainer's loading
-  const isTrainer = hasRole('TRAINER');
-  const classOpts = (isTrainer ? markClasses() : state.classes).map((c) => ({ value: c.code, label: classLabel(c) }));
-
-  // All units with classCode for filtering
-  const allUnitOpts = (isTrainer ? markableUnits() : state.units).map((u) => ({
-    value: u.code,
-    label: u.code + ' - ' + u.name,
-    classCode: u.classCode
-  }));
-
-  body.innerHTML = `
-    <div class="scan-head">
-      <strong>${esc(title)}</strong>
-      <button type="button" class="btn small ghost" id="toolsDialogClose">Cancel</button>
-    </div>
-    <form id="toolsForm" method="dialog">
-      <input type="hidden" name="id" value="${esc(tool?._id || '')}">
-      <input type="hidden" name="kind" value="${esc(kind)}">
-      <input type="hidden" name="createdAt" value="${esc(tool?.createdAt || '')}">
-
-      <label>Type<select name="kind"${isNew ? '' : ' disabled'}>${Object.entries(TOOL_KINDS).map(([k, v]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${v.label}</option>`).join('')}${isNew ? `<option value="archive-upload"${kind === 'archive-upload' ? ' selected' : ''}>Upload to archive</option>` : ''}</select></label>
-
-      ${kind !== 'archive-upload' ? `
-      <label>Class<select name="classCode" required>${classOpts.map(o => `<option value="${o.value}"${tool?.classCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>
-
-      <label>Unit<select name="unitCode" required>${allUnitOpts.filter(u => !tool?.classCode || u.classCode === tool.classCode).map(o => `<option value="${o.value}"${tool?.unitCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>
-
-      <label>Document (Word for Google Docs preview)<input type="file" name="document" accept=".doc,.docx" required></label>
-      ` : `
-      <label>Folder (optional)<input type="text" name="folder" value="${esc((isNew ? (me()?.driveFolder || '') : (tool?.folder || '')))}" placeholder="Subfolder name (e.g. Certificates, Reports)"></label>
-
-      <label>File<input type="file" name="document" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" required></label>
-      `}
-
-      <p id="toolsMsg" class="err-text small" role="alert"></p>
-
-      <div class="row-actions">
-        ${isNew ? `<button type="button" class="btn ghost" id="toolsCancelBtn">Cancel</button>` : ''}
-        ${mode !== 'view' ? `<button type="submit" class="btn primary" id="toolsSaveBtn">${kind === 'archive-upload' ? 'Upload' : (isNew ? 'Create' : 'Save')}</button>` : ''}
-      </div>
-    </form>
-  `;
-
-  // wire unit dropdown to filter by class
-  const classSelect = $('#toolsDialogBody select[name="classCode"]');
-  const unitSelect = $('#toolsDialogBody select[name="unitCode"]');
-  if (classSelect && unitSelect) {
-    classSelect.addEventListener('change', () => {
-      const selectedClass = classSelect.value;
-      const filteredUnits = allUnitOpts.filter(u => !selectedClass || u.classCode === selectedClass);
-      unitSelect.innerHTML = filteredUnits.map(o => `<option value="${o.value}"${tool?.unitCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('');
-    });
-  }
-
-  // wire kind change (re-render form)
-  const kindSelect = $('#toolsDialogBody select[name="kind"]');
-  if (kindSelect) {
-    kindSelect.addEventListener('change', (e) => {
-      // need to re-render with new kind - simplest: close and reopen with new kind
-      const formData = new FormData($('#toolsForm'));
-      const values = Object.fromEntries(formData.entries());
-      openToolsDialogWithData(values, mode);
-    });
-  }
-
-  // wire close/cancel
-  $('#toolsDialogClose')?.addEventListener('click', () => dialog.close());
-  $('#toolsCancelBtn')?.addEventListener('click', () => dialog.close());
-  $('#toolsSubmitBtn')?.addEventListener('click', () => { dialog.close(); submitTool(tool._id); });
-
-  // wire form submit
-  $('#toolsForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target);
-    const data = Object.fromEntries(formData.entries());
-
-    // archive upload: upload a document to the trainer's archive folder
-    if (data.kind === 'archive-upload') {
-      const fileInput = $('#toolsForm input[name="document"]');
-      const file = fileInput?.files?.[0];
-      if (!file) { $('#toolsMsg').textContent = 'Please select a file'; return; }
-      if (file.size > 20 * 1024 * 1024) { $('#toolsMsg').textContent = 'File is over 20 MB'; return; }
-      $('#toolsMsg').textContent = '';
-      try {
-        toast('Getting upload ticket…');
-        const ticketRes = await api('tarchiveTicket', { folder: data.folder || '', name: file.name, bytes: file.size });
-        if (!ticketRes.ok) throw new Error(ticketRes.error);
-        toast('Uploading to Drive…');
-        const dataUrl = await fileToBase64(file);
-        const uploadRes = await fetch(ticketRes.driveUrl, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'tarchiveUpload', ticket: ticketRes.ticket, mime: file.type || 'application/octet-stream', data: dataUrl.split(',')[1] || '' }),
-          redirect: 'follow'
-        });
-        const uploadOut = await uploadRes.json();
-        if (!uploadOut.ok) throw new Error(uploadOut.error || 'The Drive did not save the file');
-        await api('tarchiveDone', { ticket: ticketRes.ticket, fileId: uploadOut.fileId, fileName: uploadOut.fileName, version: uploadOut.version, sig: uploadOut.sig });
-        toast('Uploaded to archive', 'ok');
-        dialog.close();
-        await loadToolsArchive();
-      } catch (err) {
-        $('#toolsMsg').textContent = err.message || 'Upload failed';
-      }
-      return;
-    }
-
-    // validate
-    if (!data.classCode) { $('#toolsMsg').textContent = 'Class is required'; return; }
-    if (!data.unitCode) { $('#toolsMsg').textContent = 'Unit is required'; return; }
-
-    // auto-generate title from kind + class + unit
-    const kindInfo = TOOL_KINDS[data.kind] || { label: data.kind };
-    const classInfo = state.classes.find(c => c.code === data.classCode);
-    const unitInfo = state.units.find(u => u.code === data.unitCode);
-    const classLabel = classInfo ? classInfo.name || classInfo.code : data.classCode;
-    const unitLabel = unitInfo ? unitInfo.name || unitInfo.code : data.unitCode;
-    data.title = `${kindInfo.label} - ${classLabel} - ${unitLabel}`;
-
-    // handle file upload - convert to base64
-    const fileInput = $('#toolsForm input[name="document"]');
-    if (fileInput?.files?.[0]) {
-      const file = fileInput.files[0];
-      data.documentName = file.name;
-      data.documentType = file.type;
-      data.documentSize = file.size;
-      data.documentData = await fileToBase64(file);
-    }
-
-    // save
-    try {
-      await saveTool(data);
-      dialog.close();
-      toast(isNew ? 'Tool created' : 'Tool saved', 'ok');
-    } catch (err) {
-      $('#toolsMsg').textContent = err.message;
-    }
-  });
-
-// helper: convert File to base64
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-  dialog.showModal();
-}
-
-function openToolsDialogWithData(data, mode) {
-  // create a temporary tool object and open dialog
-  const tempTool = { _id: data.id || '', kind: data.kind, ...data };
-  state._tempTool = tempTool;
-  openToolsDialog(data.id, mode, data.kind);
-  delete state._tempTool;
-}
-
-async function submitTool(id) {
-  const tool = state.tools.find((t) => t._id === id);
-  if (!tool) return;
-  const nextStatus = { draft: 'ready', ready: 'submitted', submitted: 'approved' }[tool.status];
-  if (!nextStatus) return;
-
-  if (nextStatus === 'submitted' && tool.kind === 'assessment-tool' && !navigator.onLine) {
-    toast('Submitting assessment tools needs internet (IAO notification)', 'err'); return;
-  }
-  if (nextStatus === 'approved' && !hasRole('HOD') && !hasRole('MIS') && !hasRole('IAO')) {
-    toast('Only HOD, MIS Officer or IAO can approve', 'err'); return;
-  }
-
-  tool.status = nextStatus;
-  await saveTool(tool);
-  toast(`Tool marked as ${TOOL_STATUS_LABEL[nextStatus]}`, 'ok');
-}
-
-function confirmDeleteTool(id) {
-  if (!confirm('Delete this tool permanently?')) return;
-  deleteTool(id);
-}
-
-// ---- wire tools tab ----
-function wireTools() {
-  // new tool button
-  $('#toolsNewBtn')?.addEventListener('click', () => openToolsDialog(null, 'create'));
-
-  // archive buttons
-  $('#toolsArchiveReload')?.addEventListener('click', () => loadToolsArchive());
-
-  // filters
-  $('#toolsSearch')?.addEventListener('input', debounce(() => {
-    state.toolsFilter.search = $('#toolsSearch').value.trim();
-    renderTools();
-  }, 200));
-
-  $('#toolsTypeFilter')?.addEventListener('change', (e) => {
-    state.toolsFilter.type = e.target.value;
-    renderTools();
-  });
-
-  $('#toolsStatusFilter')?.addEventListener('change', (e) => {
-    state.toolsFilter.status = e.target.value;
-    renderTools();
-  });
-
-  // re-render when tools tab becomes active
-  const originalSwitchTab = window.switchTab;
-  window.switchTab = function(tab) {
-    originalSwitchTab(tab);
-    if (tab === 'tools') {
-      renderTools();
-      loadToolsArchive();
-    }
-  };
-}
-
-// ---- init tools on startup ----
-async function initTools() {
-  await loadTools();
-  wireTools();
-}
-
-// ---- Trainer Archive ----
-async function loadToolsArchive() {
-  if (!hasRole('TRAINER') && !hasRole('HOD') && !hasRole('MIS') && !hasRole('IAO') && !hasRole('EAO')) return;
-  const loading = $('#toolsArchiveLoading');
-  const wrap = $('#toolsArchiveWrap');
-  const empty = $('#toolsArchiveEmpty');
-  if (loading) loading.hidden = false;
-  if (wrap) wrap.hidden = true;
-  if (empty) empty.hidden = true;
-  try {
-    const res = await api('tarchiveList', {});
-    if (!res.ok) throw new Error(res.error);
-    state.toolsArchive = res.files || [];
-    renderToolsArchive();
-  } catch (err) {
-    console.error('Failed to load archive:', err);
-    if (loading) loading.hidden = true;
-    if (wrap) wrap.hidden = true;
-    if (empty) { empty.hidden = false; empty.querySelector('p').textContent = 'Could not load archive: ' + err.message; }
-  }
-}
-
-function renderToolsArchive() {
-  const body = $('#toolsArchiveBody');
-  const wrap = $('#toolsArchiveWrap');
-  const empty = $('#toolsArchiveEmpty');
-  const loading = $('#toolsArchiveLoading');
-  if (!body) return;
-  if (loading) loading.hidden = true;
-  const files = state.toolsArchive || [];
-  if (files.length === 0) {
-    body.innerHTML = '';
-    wrap.hidden = true;
-    empty.hidden = false;
-    return;
-  }
-  wrap.hidden = false;
-  empty.hidden = true;
-  body.innerHTML = files.map((f, i) => {
-    const size = f.size ? fmtSize(f.size) : '—';
-    const modified = f.modifiedTime ? fmtShort(f.modifiedTime) : '—';
-    const path = f.path || '';
-    return `
-      <tr data-id="${esc(f.id)}">
-        <td class="sn">${i + 1}</td>
-        <td><b>${esc(f.name)}</b></td>
-        <td><small class="muted">${esc(path)}</small></td>
-        <td class="num">${esc(size)}</td>
-        <td class="num">${esc(modified)}</td>
-        <td>
-          <div class="tool-actions">
-            <button type="button" class="btn ghost small tool-archive-view" data-id="${esc(f.id)}" data-name="${esc(f.name)}" data-mime="${esc(f.mimeType)}" title="View"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg></button>
-            <button type="button" class="btn ghost small tool-archive-download" data-id="${esc(f.id)}" data-name="${esc(f.name)}" data-mime="${esc(f.mimeType)}" title="Download"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-  // wire actions
-  $$('#toolsArchiveBody .tool-archive-view').forEach((b) => b.addEventListener('click', () => viewArchiveFile(b.dataset.id, b.dataset.name, b.dataset.mime)));
-  $$('#toolsArchiveBody .tool-archive-download').forEach((b) => b.addEventListener('click', () => downloadArchiveFile(b.dataset.id, b.dataset.name, b.dataset.mime)));
-}
-
-async function viewArchiveFile(fileId, fileName, mimeType) {
-  toast('Opening…');
-  try {
-    const v = await api('tarchiveView', { fileId });
-    if (!v.ok) throw new Error(v.error);
-    const res = await fetch(v.driveUrl + (v.driveUrl.includes('?') ? '&' : '?') + 'action=file&ticket=' + encodeURIComponent(v.ticket), { redirect: 'follow' });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || 'The Drive did not send the file');
-    const bin = atob(out.data), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: out.mime || mimeType || 'application/octet-stream' }));
-    const w = window.open(url, '_blank');
-    if (!w) { const a = document.createElement('a'); a.href = url; a.download = out.name || fileName; a.click(); }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) { toast(err.message || 'Could not open file', 'err'); }
-}
-
-async function downloadArchiveFile(fileId, fileName, mimeType) {
-  toast('Downloading…');
-  try {
-    const v = await api('tarchiveView', { fileId });
-    if (!v.ok) throw new Error(v.error);
-    const res = await fetch(v.driveUrl + (v.driveUrl.includes('?') ? '&' : '?') + 'action=file&ticket=' + encodeURIComponent(v.ticket), { redirect: 'follow' });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || 'The Drive did not send the file');
-    const bin = atob(out.data), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: out.mime || mimeType || 'application/octet-stream' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = out.name || fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast('Download started', 'ok');
-  } catch (err) { toast(err.message || 'Could not download file', 'err'); }
 }
 
 function wire() {
@@ -3185,7 +2725,7 @@ async function init() {
   updateNet();
   wire();
   await loadRoster();
-  await initTools();
+  Tools.wire();
   applyRoles();
   await resolveConflicts();
   refreshPending();

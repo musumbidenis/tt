@@ -28,7 +28,7 @@
  * Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
  */
 
-var BRIDGE_VERSION = '1.15.0';
+var BRIDGE_VERSION = '1.16.0';
 var WEEKS = 12, CELLS = WEEKS * 3;
 var TIME_BUDGET_MS = 4.5 * 60 * 1000;   // stop and carry on next run before Apps Script's 6-minute limit
 
@@ -137,10 +137,10 @@ function getTrainerAccessTokens_(trainerCodes) {
   });
   var status = res.getResponseCode();
   var body = res.getContentText() || '{}';
-  Logger.log('getTrainerAccessTokens_: HTTP ' + status + ' body=' + body);
+  Logger.log('getTrainerAccessTokens_: HTTP ' + status);   // never the reply itself: it holds sign-ins
   var out = JSON.parse(body);
   if (!out.ok) {
-    var errMsg = 'Worker getTrainerAccessTokens: ' + (out.error || 'unknown error') + ' | tokens=' + JSON.stringify(out.tokens || {});
+    var errMsg = 'Worker getTrainerAccessTokens: ' + (out.error || 'unknown error');
     Logger.log('getTrainerAccessTokens_: ERROR ' + errMsg);
     throw new Error(errMsg);
   }
@@ -722,184 +722,101 @@ function backupTrainers_(started) {
   return ctx.more;
 }
 
-/* ---------- Daily sync: Backup personal "The Ark" folders to Archive (Option 2) ---------- */
-/** Backs up each trainer's personal "The Ark" folder to the central Archive using their access tokens.
- * Called from sync() during daily run. Returns true if backup needs more time. */
+/* ---------- backup of the trainers' own Drives ("The Ark" folder) ----------
+ * From 1.16.0: every file keeps its folder, and goes into that trainer's one archive folder (Archive / Trainers / <the name of
+ * their Trainers folder>), the same one backupTrainers_ uses. Before, all files went flat into a folder named by staff code, where
+ * two files with the same name replaced each other. A copy remembers the original's id and modified time (arkSrc / arkMod), so
+ * only new and changed files are copied. The trainer's access reads the file and this account's writes it, because neither can
+ * do both. The registers and marksheets are left out: those are copies of sheets that backupTrainers_ already backs up. */
+var PERSONAL_SKIP = ['Attendance Registers', 'Marksheets'];
+var EXPORTS = {
+  'application/vnd.google-apps.document': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'],
+  'application/vnd.google-apps.spreadsheet': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx'],
+  'application/vnd.google-apps.presentation': ['application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx']
+};
+/** One trainer's folder in the archive, by the name of their Trainers folder; never by staff code alone when a name is known. */
+function archiveFolderOf_(tr, folders, trainersArchive) {
+  var own = resolveFolder_(tr, folders);
+  var name = own ? own.getName() : String(tr.name || tr.code).replace(/[\/:*?"<>|]+/g, ' ').trim();
+  return childFolder_(trainersArchive, name || tr.code);
+}
+/** Copies what is new or changed in one folder of a trainer's Drive, then its folders. */
+function mirrorPersonal_(srcId, dest, accessToken, ctx, top) {
+  var have = {};
+  listChildren_(dest.getId(), ctx.token).forEach(function (c) { var a = c.appProperties; if (a && a.arkSrc) have[a.arkSrc] = c; });
+  var items = listChildren_(srcId, accessToken);
+  for (var i = 0; i < items.length; i++) {
+    if (Date.now() - ctx.started > TIME_BUDGET_MS) { ctx.more = true; return; }
+    var f = items[i], ex = EXPORTS[f.mimeType];
+    if (f.mimeType === FOLDER_MIME) {
+      if (top && PERSONAL_SKIP.indexOf(f.name) !== -1) continue;
+      mirrorPersonal_(f.id, childFolder_(dest, f.name), accessToken, ctx, false);
+      if (ctx.more || ctx.paused) return;
+      continue;
+    }
+    if (!ex && f.mimeType.indexOf('application/vnd.google-apps.') === 0) continue;   // shortcuts and forms cannot be copied as files
+    if (top && /^(attendance|marksheets)\.json$/.test(f.name)) continue;
+    var old = have[f.id];
+    if (old && old.appProperties.arkMod === f.modifiedTime) { ctx.same++; ctx.files[f.id] = old.id; continue; }
+    var size = Number(f.size) || 0;
+    if (ctx.limit > 0 && (ctx.used + size) / ctx.limit >= ctx.stopAt) { ctx.paused = true; return; }   // stop before the Drive fills up
+    try {
+      var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + (ex ? '/export?mimeType=' + encodeURIComponent(ex[0]) : '?alt=media'),
+        { headers: { Authorization: 'Bearer ' + accessToken }, muteHttpExceptions: true });
+      if (res.getResponseCode() >= 300) throw new Error('Drive answered ' + res.getResponseCode());
+      var made = dest.createFile(res.getBlob().setName(f.name + (ex ? ex[1] : '')));
+      driveApi_('patch', '/drive/v3/files/' + encodeURIComponent(made.getId()) + '?fields=id&supportsAllDrives=true',
+        { appProperties: { arkSrc: f.id, arkMod: f.modifiedTime }, description: 'Backup copy made by The ARK' }, ctx.token);
+      if (old) { try { driveApi_('delete', '/drive/v3/files/' + encodeURIComponent(old.id) + '?supportsAllDrives=true', null, ctx.token); } catch (e) { /* the old copy stays */ } }
+      ctx.files[f.id] = made.getId(); ctx.used += size; ctx.copied++;
+    } catch (e) { ctx.failed++; if (ctx.errors.length < 10) ctx.errors.push(f.name + ': ' + (e && e.message || e)); }
+  }
+}
+/** Backs up the trainers in `tokens` ({ code: accessToken }). Returns the counts, and more: true when time ran out. */
+function backupPersonal_(tokens, started) {
+  var p = PropertiesService.getScriptProperties(), known = JSON.parse(p.getProperty('TRAINERS') || '[]'), folders = trainerFolders_();
+  var trainersArchive = childFolder_(archiveRoot_(p), 'Trainers'), results = [];
+  var limits = { limit: 0, stopAt: 0.95 };
+  try { limits = callWorker_('backupLimit', {}); } catch (e) { Logger.log('backup limit: ' + e); }
+  var ctx = { token: ScriptApp.getOAuthToken(), started: started, used: DriveApp.getStorageUsed(), limit: Number(limits.limit) || 0, stopAt: Number(limits.stopAt) || 0.95,
+    copied: 0, same: 0, failed: 0, errors: [], more: false, paused: false, files: {} };
+  // The run that follows one cut short starts with the trainers it did not reach.
+  var codes = Object.keys(tokens).sort(), from = codes.indexOf(p.getProperty('PERSONAL_NEXT') || '');
+  if (from > 0) codes = codes.slice(from).concat(codes.slice(0, from));
+  p.deleteProperty('PERSONAL_NEXT');
+  for (var i = 0; i < codes.length; i++) {
+    var code = codes[i];
+    if (Date.now() - started > TIME_BUDGET_MS) ctx.more = true;
+    if (ctx.more || ctx.paused) { p.setProperty('PERSONAL_NEXT', code); break; }
+    var copied = ctx.copied, failed = ctx.failed;
+    ctx.files = {};
+    try {
+      var tr = known.filter(function (x) { return lowerEq_(x.code, code); })[0] || { code: code, name: '' };
+      mirrorPersonal_(getOrCreatePersonalArkFolder_(tokens[code]), archiveFolderOf_(tr, folders, trainersArchive), tokens[code], ctx, true);
+    } catch (e) { ctx.failed++; if (ctx.errors.length < 10) ctx.errors.push(code + ': ' + (e && e.message || e)); }
+    // Tools (tools.js) shows a trainer which of their papers are backed up.
+    try { if (Object.keys(ctx.files).length) callWorker_('toolsBackedUp', { trainer: code, files: ctx.files }); } catch (e) { Logger.log('toolsBackedUp: ' + e); }
+    results.push({ code: code, copied: ctx.copied - copied, failed: ctx.failed - failed });
+    if (ctx.more || ctx.paused) { p.setProperty('PERSONAL_NEXT', code); break; }
+  }
+  Logger.log('backupPersonal_: ' + ctx.copied + ' copied, ' + ctx.same + ' unchanged, ' + ctx.failed + ' failed' + (ctx.more ? ', more to do' : '') + (ctx.paused ? ', stopped: Drive nearly full' : ''));
+  return { copied: ctx.copied, same: ctx.same, failed: ctx.failed, errors: ctx.errors, more: ctx.more, paused: ctx.paused, results: results };
+}
+/** The daily run. Returns true if it needs more time. */
 function backupPersonalDrives_(trainerTokens, started) {
-  Logger.log('backupPersonalDrives_: START with ' + (trainerTokens ? Object.keys(trainerTokens).length : 0) + ' trainers');
-  if (!trainerTokens || Object.keys(trainerTokens).length === 0) return false;
+  var tokens = {};
+  Object.keys(trainerTokens || {}).forEach(function (code) { var t = trainerTokens[code] && trainerTokens[code].accessToken; if (t) tokens[code] = t; });
+  if (!Object.keys(tokens).length) return false;
   if (Date.now() - started > TIME_BUDGET_MS) return true;
-
-  var p = PropertiesService.getScriptProperties();
-  var archiveRoot = archiveRoot_(p);
-  var trainersArchive = childFolder_(archiveRoot, 'Trainers');
-  var totalCopied = 0, totalFailed = 0;
-  var more = false;
-
-  Object.keys(trainerTokens).forEach(function (code) {
-    if (Date.now() - started > TIME_BUDGET_MS) { more = true; return; }
-    var accessToken = trainerTokens[code]?.accessToken;
-    if (!accessToken) return;
-    Logger.log('backupPersonalDrives_: processing trainer ' + code);
-    try {
-      var trainerFolderName = code;
-      var archiveTrainerFolder = childFolder_(trainersArchive, trainerFolderName);
-      var personalFolderId = getOrCreatePersonalArkFolder_(accessToken);
-      Logger.log('backupPersonalDrives_: personal folder id=' + personalFolderId);
-      var files = listPersonalDriveFolder_(personalFolderId, accessToken);
-      Logger.log('backupPersonalDrives_: found ' + files.length + ' files in personal Drive');
-      var copied = 0, failed = 0;
-      files.forEach(function (f) {
-        if (Date.now() - started > TIME_BUDGET_MS) { more = true; return; }
-        try {
-          var existing = findFileInFolder_(archiveTrainerFolder, f.name);
-          if (existing && existing.getLastUpdated() === f.modifiedTime) return;
-          var copyRes = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '/copy?fields=id,modifiedTime&supportsAllDrives=true', {
-            method: 'post',
-            headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-            payload: JSON.stringify({ name: f.name, parents: [archiveTrainerFolder.getId()], description: 'Daily backup from personal Drive ' + new Date().toISOString() }),
-            muteHttpExceptions: true
-          });
-          var copyData = JSON.parse(copyRes.getContentText());
-          if (copyData.error) throw new Error(copyData.error.message);
-          if (existing) { try { existing.setTrashed(true); } catch (e) { /* keep old */ } }
-          copied++;
-        } catch (e) {
-          failed++;
-          if (failed <= 3) Logger.log('Personal Drive backup failed for ' + code + '/' + f.name + ': ' + e);
-        }
-      });
-      totalCopied += copied;
-      totalFailed += failed;
-      Logger.log('backupPersonalDrives_: trainer ' + code + ' done - copied=' + copied + ' failed=' + failed);
-    } catch (e) {
-      totalFailed++;
-      Logger.log('backupPersonalDrives_: trainer ' + code + ' error: ' + e);
-    }
-  });
-
-  Logger.log('backupPersonalDrives_: DONE - ' + totalCopied + ' copied, ' + totalFailed + ' failed, more=' + more);
-  return more;
+  return backupPersonal_(tokens, started).more;
 }
-
-/* ---------- MIS Officer: Backup Now - Personal Drives (Option 2) ---------- */
-/** Copies each trainer's personal "The Ark" folder to the central Archive using their access tokens.
- * Called by MIS Officer via the web app with a ticket containing trainerCodes array and tokens object. */
+/** The MIS Officer's "Back up now", with a ticket holding the trainers' sign-ins. */
 function trainerBackupNow_(b) {
-  Logger.log('trainerBackupNow_: START');
-  var t = readTicket_(b.ticket, 'trainerBackupNow');
-  var trainerCodes = t.trainerCodes || [];
-  var tokens = t.tokens || {};
-  Logger.log('trainerBackupNow_: received ' + trainerCodes.length + ' trainer codes: ' + trainerCodes.join(','));
-  if (!trainerCodes.length) return { ok: true, copied: 0, failed: 0, results: [] };
-
-  var p = PropertiesService.getScriptProperties();
-  var archiveRoot = archiveRoot_(p);
-  var trainersArchive = childFolder_(archiveRoot, 'Trainers');
-  var results = [];
-  var totalCopied = 0, totalFailed = 0;
-
-  trainerCodes.forEach(function (code) {
-    var accessToken = tokens[code];
-    if (!accessToken) {
-      Logger.log('trainerBackupNow_: no access token for ' + code);
-      results.push({ code: code, error: 'No access token' });
-      totalFailed++;
-      return;
-    }
-    Logger.log('trainerBackupNow_: processing trainer ' + code);
-    try {
-      // Find trainer info from bridge feed (we need the name for folder naming)
-      // For now, use code as folder name
-      var trainerFolderName = code;
-      var archiveTrainerFolder = childFolder_(trainersArchive, trainerFolderName);
-
-      // List files in trainer's personal "The Ark" folder
-      var personalFolderId = getOrCreatePersonalArkFolder_(accessToken);
-      Logger.log('trainerBackupNow_: personal folder id=' + personalFolderId);
-      var files = listPersonalDriveFolder_(personalFolderId, accessToken);
-      Logger.log('trainerBackupNow_: found ' + files.length + ' files in personal Drive');
-
-      // Copy each file to Archive
-      var copied = 0, failed = 0;
-      files.forEach(function (f) {
-        try {
-          // Check if file already exists in Archive with same modified time
-          var existing = findFileInFolder_(archiveTrainerFolder, f.name);
-          if (existing && existing.getLastUpdated() === f.modifiedTime) {
-            return; // already up to date
-          }
-          // Copy file
-          var copyRes = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '/copy?fields=id,modifiedTime&supportsAllDrives=true', {
-            method: 'post',
-            headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-            payload: JSON.stringify({ name: f.name, parents: [archiveTrainerFolder.getId()], description: 'Backup from personal Drive by MIS Officer ' + new Date().toISOString() }),
-            muteHttpExceptions: true
-          });
-          var copyData = JSON.parse(copyRes.getContentText());
-          if (copyData.error) throw new Error(copyData.error.message);
-          // Delete old version if exists
-          if (existing) {
-            try { existing.setTrashed(true); } catch (e) { /* keep old */ }
-          }
-          copied++;
-        } catch (e) {
-          failed++;
-          if (failed <= 3) results.push({ code: code, file: f.name, error: String(e && e.message || e) });
-        }
-      });
-      results.push({ code: code, copied: copied, failed: failed });
-      totalCopied += copied;
-      totalFailed += failed;
-      Logger.log('trainerBackupNow_: trainer ' + code + ' done - copied=' + copied + ' failed=' + failed);
-    } catch (e) {
-      totalFailed++;
-      results.push({ code: code, error: String(e && e.message || e) });
-      Logger.log('trainerBackupNow_: trainer ' + code + ' error: ' + e);
-    }
-  });
-
-  Logger.log('trainerBackupNow_: DONE - total copied=' + totalCopied + ' failed=' + totalFailed);
-  return { ok: true, copied: totalCopied, failed: totalFailed, results: results };
-}
-
-/** Lists files in a folder (and subfolders) in trainer's personal Drive using their access token. */
-function listPersonalDriveFolder_(folderId, accessToken) {
-  Logger.log('listPersonalDriveFolder_: listing folder=' + folderId);
-  var out = [];
-  listFolderRecursive_(folderId, accessToken, out);
-  Logger.log('listPersonalDriveFolder_: found ' + out.length + ' files');
-  return out;
-}
-
-/** Recursively lists files in a folder and all subfolders. */
-function listFolderRecursive_(folderId, accessToken, out) {
-  var page = '';
-  do {
-    var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files?pageSize=200&fields=' +
-      encodeURIComponent('nextPageToken,files(id,name,mimeType,modifiedTime,size)') +
-      '&q=' + encodeURIComponent("'" + folderId + "' in parents and trashed=false") + (page ? '&pageToken=' + encodeURIComponent(page) : ''), {
-      method: 'get',
-      headers: { Authorization: 'Bearer ' + accessToken },
-      muteHttpExceptions: true
-    });
-    var data = JSON.parse(res.getContentText());
-    (data.files || []).forEach(function (f) {
-      if (f.mimeType === 'application/vnd.google-apps.folder') {
-        // Recurse into subfolder
-        listFolderRecursive_(f.id, accessToken, out);
-      } else {
-        out.push({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, size: Number(f.size) || 0 });
-      }
-    });
-    page = data.nextPageToken || '';
-  } while (page);
-}
-
-/** Finds a file by name in a folder (using bridge's OAuth). */
-function findFileInFolder_(folder, name) {
-  var it = folder.getFilesByName(name);
-  return it.hasNext() ? it.next() : null;
+  var t = readTicket_(b.ticket, 'trainerBackupNow'), codes = t.trainerCodes || [], tokens = {};
+  codes.forEach(function (c) { if ((t.tokens || {})[c]) tokens[c] = t.tokens[c]; });
+  var out = Object.keys(tokens).length ? backupPersonal_(tokens, Date.now()) : { copied: 0, failed: 0, results: [] };
+  codes.forEach(function (c) { if (!tokens[c]) { out.results.push({ code: c, error: 'No access token' }); out.failed++; } });
+  return { ok: true, copied: out.copied, failed: out.failed, results: out.results };
 }
 
 /* ---------- backup of approved evidence into this account's Drive ---------- */

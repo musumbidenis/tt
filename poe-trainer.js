@@ -70,8 +70,8 @@ const PoeTrainer = (() => {
     <div class="tpoe-slot-name">${esc(label)}</div>
     <div class="tpoe-slot-body">${file
       ? `<span class="tpoe-file" title="${esc(file.uploadedBy)}, ${esc(fmtTime(file.uploadedAt))}">${esc(file.fileName)}${file.version > 1 ? ` <small class="muted">v${file.version}</small>` : ''}</span>
-         <button type="button" class="btn small" data-tview="${esc(file.id)}">View</button>
-         ${ts.data.canUpload ? `<button type="button" class="btn small ghost" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Replace</button>
+         ${file.tools ? `<button type="button" class="btn small" data-ttools="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">View</button><small class="muted">From Tools</small>` : `<button type="button" class="btn small" data-tview="${esc(file.id)}">View</button>`}
+         ${ts.data.canUpload && !file.tools ? `<button type="button" class="btn small ghost" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Replace</button>
          <button type="button" class="btn small ghost" data-tdel="${esc(file.id)}">Remove</button>` : ''}`
       : `${ts.data.canUpload ? `<button type="button" class="btn small primary" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Upload</button>` : '<span class="pill pending">Missing</span>'}`}
     </div></div>`;
@@ -137,6 +137,16 @@ const PoeTrainer = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) { toast(err.message || 'Could not open it', 'err'); }
   }
+  /** What this item has in Tools: one opens straight away, more are listed to pick from. */
+  function viewTools(slot, cls, unit) {
+    const f = ts.data.units.find((u) => u.classCode === cls && u.unitCode === unit)?.files?.[slot], list = f?.tools || [];
+    if (list.length === 1) { Tools.openFor(list[0]); return; }
+    const d = document.querySelector('#toolsDialog'), body = document.querySelector('#toolsDialogBody');
+    body.innerHTML = `<div class="scan-head"><strong id="toolsTitle">${esc(labelOf(slot))}</strong><button type="button" class="btn small ghost" data-td="close">Close</button></div>
+      ${list.map((t, i) => `<div class="tl-doc"><span><b>${esc(t.label)}</b></span><button type="button" class="btn small" data-topen="${i}" aria-label="Open ${esc(t.label)}">Open</button></div>`).join('')}`;
+    body.querySelectorAll('[data-topen]').forEach((b) => b.addEventListener('click', () => Tools.openFor(list[b.dataset.topen])));
+    d.showModal();
+  }
   async function remove(id) {
     if (!confirm('Remove this document from the portfolio? The file stays in your Drive.')) return;
     try { const r = await api('tpoeDelete', { id }); if (!r.ok) throw new Error(r.error); await render(box(), ts.toggle); }
@@ -156,7 +166,7 @@ const PoeTrainer = (() => {
   /** Every item that has a file, with the Drive folder it belongs in (for the ZIP). */
   function withFiles() {
     const out = [];
-    for (const u of ts.data.units || []) for (const [slot, f] of Object.entries(u.files || {})) if (f) out.push({ f, folder: `${u.unitCode} ${u.unitName}`, where: `${u.unitName} (${u.unitCode})`, slot });
+    for (const u of ts.data.units || []) for (const [slot, f] of Object.entries(u.files || {})) for (const one of f?.tools || (f ? [f] : [])) out.push({ f: one, folder: `${u.unitCode} ${u.unitName}${f.tools ? ` - ${u.classCode}` : ''}`, where: `${u.unitName} (${u.unitCode})`, slot });
     for (const [slot, f] of Object.entries(ts.data.termFiles || {})) if (f) out.push({ f, folder: 'General', where: 'For the term', slot });
     return out;
   }
@@ -188,9 +198,9 @@ const PoeTrainer = (() => {
       const zip = new JSZip();
       zip.file('POE index.pdf', indexPdf);
       for (let i = 0; i < files.length; i++) {
-        const { f, folder } = files[i];
-        try { const got = await fetchBytes(f.id); zip.file(`${folder}/${labelOf(f.slot)} - ${got.name}`.replace(/\/{2,}/g, '/'), got.bytes); }
-        catch (e) { zip.file(`${folder}/MISSING - ${labelOf(f.slot)}.txt`, `Could not fetch this file: ${e.message}`); }
+        const { f, folder, slot } = files[i];
+        try { const got = f.label ? await Tools.bytesOf(f.id, f.cls) : await fetchBytes(f.id); zip.file(`${folder}/${labelOf(slot)} - ${got.name}`.replace(/\/{2,}/g, '/'), got.bytes); }
+        catch (e) { zip.file(`${folder}/MISSING - ${labelOf(slot)}${f.label ? ' - ' + f.label : ''}.txt`, `Could not fetch this file: ${e.message}`); }
       }
       download(`${base}.zip`, await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }));
       toast('Bundle ready', 'ok');
@@ -254,6 +264,7 @@ const PoeTrainer = (() => {
     if (a === 'tgrant') { grant(); return; }
     const gr = t.closest('[data-grevoke]'); if (gr) { revoke(gr.dataset.grevoke); return; }
     const up = t.closest('[data-tup]'); if (up) { askUpload(up.dataset.tup, up.dataset.cls, up.dataset.unit); return; }
+    const tv = t.closest('[data-ttools]'); if (tv) { viewTools(tv.dataset.ttools, tv.dataset.cls, tv.dataset.unit); return; }
     const vw = t.closest('[data-tview]'); if (vw) { view(vw.dataset.tview); return; }
     const dl = t.closest('[data-tdel]'); if (dl) { remove(dl.dataset.tdel); return; }
   }

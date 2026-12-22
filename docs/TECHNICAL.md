@@ -81,12 +81,13 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `scanner.js` | Page detection, perspective correction, the "document" filter, PDF assembly. |
 | `sw.js` | Service worker: precaches every app file under the `CACHE` name; `push` and `notificationclick` handlers. |
 | `config.js` | Where both apps find the server, and the Google sign-in ID (see [3.1](#31-configjs)). |
+| `tools.js` | **Tools** tab: a trainer's plans, CATs and practicals, the generated cover pages, approval, the office's view (see [9.6e](#96e-tools-plans-and-papers-from-478-server-7390-bridge-1160)). |
 | `google.js` | Google sign-in and Drive for both apps: sign-in, folders, resumable upload, sharing, metadata, download. |
 | `styles.css` | All styling, light and dark. |
 | `design-notes.js` | Developer overlay loaded only with `?notes=1`. |
 | `manifest.webmanifest`, `manifest-student.webmanifest` | Install metadata for the two apps. |
 | `templates/` | `class-register.xlsx` and `marksheet.xlsx`, RVNP's official layouts. |
-| `vendor/` | PouchDB, jsQR, qrcode, JSZip, and pdf.js (`vendor/pdfjs/`, loaded only when a PDF is read or previewed, and not cached for offline use). |
+| `vendor/` | PouchDB, jsQR, qrcode, JSZip, pdf.js (`vendor/pdfjs/`, loaded only when a PDF is read or previewed, and not cached for offline use) and pdf-lib (`vendor/pdf-lib/`, loaded the first time a cover page is made). |
 | `icons/`, `fonts/` | Crest, app icons, Lexend and Source Sans 3 (OFL). |
 | `worker/worker.js` | The whole server. |
 | `worker/dev.js`, `worker/wrangler.test.toml` | Local test harness only (helper endpoints); never deployed. |
@@ -133,6 +134,7 @@ Set in Cloudflare → the Worker → **Settings → Variables and Secrets**. The
 | `VAPID_PRIVATE_KEY` | Secret | For notifications | The VAPID private key: the bare `d` value, or a whole JWK `{"kty":"EC","crv":"P-256","d":…,"x":…,"y":…}`. |
 | `VAPID_PUBLIC_KEY` | Text | With a bare private key | The VAPID public key, same as `config.js`. Not needed when `VAPID_PRIVATE_KEY` is a full JWK. |
 | `GOOGLE_DOMAIN` | Text (in `wrangler.toml`) | With Google sign-in | Only accounts at this domain may connect (staff) or own evidence files (students). |
+| `GOOGLE_CLIENT_SECRET` | Secret | With Google sign-in | The client secret of the app's OAuth web client, so staff connect Google once. Also needed for the office to open papers in Tools. |
 | `VAPID_SUBJECT` | Secret | For notifications | A contact for push services, for example `mailto:ict@rvnp.ac.ke`. |
 
 ### 3.3 `wrangler.toml`
@@ -344,6 +346,8 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `signoffs` | `id` (`term|class|unit`) | Term registers submitted to the HOD and decisions. |
 | `audit` | autoincrement | Who changed what in Manage. |
 | `evidence` | `id` | POE submissions: student, class, unit, item, version, Drive `file_id`, size, pages, `status`, decision, comment, `received_at`, `seen_at`; `source` (`drive` = in the student's own Drive, else the bridge), `owner_email`, `md5` and `modified_at` when sent, `shared` (JSON list of addresses given view access), `changed_at` (a trainer's device found a different fingerprint). `staff.email` and `trainees.email` are the connected Google accounts. |
+| `tools` | `id` (`term|trainer|unitKey|kind|part|week`) | An uploaded plan or paper: classes, cover details and files (JSON: class, Drive file ID, md5, backup copy), `version`. |
+| `tool_checks` | `id` (`term|trainer|unitKey|kind`) | Approval of a CAT or practical: `sent`, `approved` or `returned`, note, who and when. |
 | `unit_marks` | `class_code, unit_code, adm_no` | **Lifetime** marksheet rows: `cat1–3`, `prac1–3`, and `meta` JSON recording for each cell the term, staff code and time it was entered. |
 | `marks` | `term_id, class_code, unit_code, adm_no` | Pre-6.0 per-term marks. No longer written; copied into `unit_marks` by a data migration. |
 | `unlocks` | `term_id, class_code, unit_code` | Ended-term class-units the HOD or MIS Officer reopened, with `until`. |
@@ -486,6 +490,11 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `poeClass` | MIS, HOD | Students, units and unit marks (`marks`, as in `poeList`) of one class for the By student view. |
 | `driveStatus` | MIS, HOD | The bridge's last report. |
 | `marksPull`, `marksPush` | Any reads; Trainer, HOD write | The lifetime marksheet; `locked` cells and `lockedTerms` per row; `held` counts edits refused by the lock. |
+| `toolsList` | Trainer, HOD, MIS, IAO | Own plans and papers; `trainer` or `all` for the office roles. |
+| `toolSave`, `toolRemove`, `toolSend` | Trainer, HOD (own units) | Record files saved in the trainer's Drive (each checked with Google: own file, college account, 20 MB at most); remove one; send a pair for approval. |
+| `toolsQueue`, `toolDecide` | IAO | Pairs waiting; approve or return. Refused if the pair was sent again since it was opened (`sentAt`). |
+| `toolsCount` | Any | The number on the Tools tab. |
+| `toolOpen` | The trainer, HOD, MIS, IAO; EAO with a grant | A short-lived signed address (`?action=toolfile&t=`) that streams the file from the trainer's Drive, or a bridge ticket for the backup copy. `changed` if the md5 differs. |
 
 ### 8.5 Bridge actions
 
@@ -498,6 +507,7 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 | Bridge → Worker | `bridgeReport` | Folders matched, sheets made, web app URL, version. |
 | Bridge → Worker | `backupJob` | Reports the bridge account's email and storage; if a backup is due and there is room, returns up to 60 approved Drive documents not yet copied. |
 | Bridge → Worker | `backupDone` | Results: the copy's file ID and the md5 found (a different md5 sets `changed_at`), or the error (3 tries, then given up). |
+| Bridge → Worker | `toolsBackedUp`, `backupLimit` | Backup copies made of a trainer's files (Drive ID to copy ID); how much space the backup may use. |
 | Device → bridge | `upload` | A student's PDF with its upload ticket. |
 | Device → bridge | `file` (GET or POST) | A file for preview, with a view ticket (valid 10 minutes). |
 
@@ -582,6 +592,15 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 - **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
 - **Changing account**: copies are made by the bridge, so a new backup account means deploying the bridge as that account (4.3) and setting the Backup account to it. If the two differ, the Worker refuses to hand out work and Manage says so.
 - `meta.backup_report` keeps the last start and finish, the counts, storage and any error. Per document: `archived_at`, `archive_id`, `archive_tries`, `archive_error`.
+
+### 9.6e Tools: plans and papers (from 4.78, server 7.39.0, bridge 1.16.0)
+
+- **The device files, the Worker checks.** `tools.js` builds the finished PDF (pdf-lib) and saves it with the trainer's own Google sign-in to `The Ark / Teaching Tools / <term> / <CODE - Unit> / 1 Plans, 2 CATs or 3 Practicals`. The demo uses `The Ark (demo)`. A new version replaces the same Drive file. `toolSave` then checks each file with Google and records it.
+- **Covers** are made in `build()`. Photos become pages; Word files are converted by Google. An observation checklist gets a details page before the trainer's items and an outcome page after. The number of pages added is saved, so `ownPages()` can change a cover without a new upload.
+- **Opening for the office** needs the trainer's kept Google sign-in, so the Worker needs `GOOGLE_CLIENT_SECRET`. Without it a trainer can still save and open their own.
+- **Approval** is for a pair (question paper with marking scheme, practical with checklist). Saving or removing either part clears it.
+- **Trainer POE**: `toolSlot()` shows the learning plan as the scheme of work, session plans as lesson plans and complete pairs as papers. A file uploaded in Trainer POE itself wins.
+- **Backup**: the bridge copies each trainer's `The Ark` folder to `The ARK - Archive / Trainers / <trainer>`, keeping the folders and copying only what changed. Registers and marksheets are left out (they are backed up already). A file the trainer removes keeps its last copy.
 
 ### 9.6d Internal verification (from 4.27, server 7.0.0, schema 12)
 

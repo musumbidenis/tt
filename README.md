@@ -555,3 +555,10 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Internal Assessment Officer** and **External Assessment Officer** roles. The Internal Assessment Officer reads every class's evidence, registers and marks, drafts panels and follows the verification. The External Assessment Officer is a visitor account with an end date that sees only the work given to them.
 - **Verification panels** (POE → Verification): drafted by the MIS Officer or the Internal Assessment Officer, approved by the HOD. Each class-unit goes to a member who is not its trainer, and the sample is drawn at once: everyone up to 10, else the larger of 10 and √N × risk, with returned-then-approved students, files changed after sending and one from each third of the marks first. The member checks each student (valid, authentic, current, sufficient, agree with the trainer), and too many disagreements double the sample, then take in everyone. Then the result and actions, the trainer's response, the chair's or HOD's signature, and the external officer's result; the report prints with signature lines.
 - **POE**: the MIS Officer's *Mark as received* step is removed.
+
+## Changes in 4.78 (server 7.39.0, bridge 1.16.0)
+
+- **Tools** is rebuilt: trainers upload learning plans, session plans, CATs with marking schemes and practicals with observation checklists. They upload only the questions; the app makes the cover page and one finished file per class.
+- **Approval** of CATs and practicals by the Internal Assessment Officer.
+- Files are kept in the trainer's own Google Drive and appear in the Trainer POE by themselves.
+- **Backup of trainers' Drives** keeps the folders, so files with the same name no longer replace each other, with one folder per trainer.

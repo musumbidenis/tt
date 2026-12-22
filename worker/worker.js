@@ -16,8 +16,8 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.38.0';
-const SCHEMA_VERSION = '31';
+export const VERSION = '7.39.0';
+const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
 const TERM_WEEKS = 12;       // every term has 12 teaching weeks (the register template has 12 week blocks)
@@ -102,7 +102,11 @@ CREATE TABLE IF NOT EXISTS verify_checks (verification_id TEXT, adm_no TEXT COLL
 CREATE TABLE IF NOT EXISTS trainer_poe (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, slot TEXT, file_id TEXT, file_name TEXT, mime TEXT, bytes INTEGER, version INTEGER, uploaded_by TEXT, uploaded_name TEXT, uploaded_at TEXT, status TEXT, note TEXT, decided_by TEXT, decided_name TEXT, decided_at TEXT, replaced_at TEXT, updated_at TEXT);
 CREATE INDEX IF NOT EXISTS trainer_poe_t ON trainer_poe (term_id, trainer_code);
 CREATE TABLE IF NOT EXISTS trainer_poe_signoff (term_id TEXT, trainer_code TEXT COLLATE NOCASE, status TEXT, hod_code TEXT, hod_name TEXT, note TEXT, at TEXT, PRIMARY KEY (term_id, trainer_code));
-CREATE TABLE IF NOT EXISTS tpoe_grant (id TEXT PRIMARY KEY, eao_code TEXT COLLATE NOCASE, eao_name TEXT, trainers TEXT, granted_by TEXT, granted_name TEXT, at TEXT, expires TEXT, revoked_at TEXT, note TEXT);`;
+CREATE TABLE IF NOT EXISTS tpoe_grant (id TEXT PRIMARY KEY, eao_code TEXT COLLATE NOCASE, eao_name TEXT, trainers TEXT, granted_by TEXT, granted_name TEXT, at TEXT, expires TEXT, revoked_at TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS tools (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, unit_code TEXT, unit_name TEXT, kind TEXT, part TEXT, week INTEGER, classes TEXT, details TEXT, files TEXT, version INTEGER, uploaded_at TEXT, updated_at TEXT);
+CREATE INDEX IF NOT EXISTS tools_t ON tools (term_id, trainer_code);
+CREATE TABLE IF NOT EXISTS tool_checks (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, unit_code TEXT, unit_name TEXT, kind TEXT, status TEXT, note TEXT, sent_at TEXT, by_code TEXT, by_name TEXT, at TEXT);
+CREATE INDEX IF NOT EXISTS tool_checks_t ON tool_checks (term_id, status);`;
 
 const MIGRATIONS = ['ALTER TABLE terms ADD COLUMN cat_weeks TEXT', 'ALTER TABLE sessions ADD COLUMN kind TEXT', 'ALTER TABLE sessions ADD COLUMN slots INTEGER',
   'ALTER TABLE staff ADD COLUMN drive_folder TEXT', 'ALTER TABLE trainees ADD COLUMN reg_code TEXT', 'ALTER TABLE terms ADD COLUMN series TEXT',
@@ -410,6 +414,7 @@ async function handle(request, env, ctx, info) {
         if (p.action === 'units') return reply(await classUnits(env, p.class));
         if (p.action === 'staffsearch') return reply(await staffSearch(env, p.q));
         if (p.action === 'ping') return reply({ ok: true, version: VERSION, server: 'cloudflare', time: nowIso(), push: !!env.VAPID_PRIVATE_KEY, googleConnect: googleReady(env), requireGoogle: await requireGoogle(env) });
+        if (p.action === 'toolfile') return await toolFile(env, p.t);
         return reply({ ok: false, error: 'Unknown action' });
       }
       const b = JSON.parse((await request.text()) || '{}');
@@ -532,6 +537,14 @@ const ACTIONS = {
   tpoeGrant: { role: ['HOD', 'MIS'], fn: (env, b, me) => tpoeGrant(env, b, me) },
   tpoeGrants: { role: ['HOD', 'MIS'], fn: (env, b, me) => tpoeGrants(env, b, me) },
   tpoeRevoke: { role: ['HOD', 'MIS'], fn: (env, b, me) => tpoeRevoke(env, b, me) },
+  toolsList: { role: ['TRAINER', 'HOD', 'MIS', 'IAO'], fn: (env, b, me) => toolsList(env, b, me) },
+  toolsCount: { role: ['TRAINER', 'HOD', 'MIS', 'IAO'], fn: (env, b, me) => toolsCount(env, me) },
+  toolSave: { role: ['TRAINER'], fn: (env, b, me) => toolSave(env, b, me) },
+  toolRemove: { role: ['TRAINER'], fn: (env, b, me) => toolRemove(env, b, me) },
+  toolSend: { role: ['TRAINER'], fn: (env, b, me) => toolSend(env, b, me) },
+  toolsQueue: { role: ['IAO'], fn: (env) => toolsQueue(env) },
+  toolDecide: { role: ['IAO'], fn: (env, b, me) => toolDecide(env, b, me) },
+  toolOpen: { role: ['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'], fn: (env, b, me) => toolOpen(env, b, me) },
   tarchiveList: { role: ['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'], fn: (env, b, me) => tarchiveList(env, b, me) },
   tarchiveTicket: { role: ['TRAINER'], fn: (env, b, me) => tarchiveTicket(env, b, me) },
   tarchiveDone: { role: ['TRAINER'], fn: (env, b, me) => tarchiveDone(env, b, me) },
@@ -2069,6 +2082,9 @@ const BRIDGE_ACTIONS = {
   backupDone: async (env, b) => backupDone(env, await verifyBridge(env, b)),
   trainerBackupJob: async (env, b) => { await verifyBridge(env, b); return trainerBackupJob(env); },
   trainerBackupDone: async (env, b) => trainerBackupDone(env, await verifyBridge(env, b)),
+  /** How much room the backup account may use (the MIS Officer sets it). */
+  backupLimit: async (env, b) => { await verifyBridge(env, b); return { ok: true, limit: (Number(await getMeta(env, 'backup_quota_gb')) || 50) * 1024 ** 3, stopAt: BACKUP_STOP }; },
+  toolsBackedUp: async (env, b) => toolsBackedUp(env, await verifyBridge(env, b)),
   groupsJob: async (env, b) => { await verifyBridge(env, b); return groupsJob(env); },
   groupsDone: async (env, b) => groupsDone(env, await verifyBridge(env, b)),
   /** Bridge fetches fresh access tokens for trainers with connected Google (OAuth handoff). */
@@ -3178,7 +3194,9 @@ async function tpoeList(env, b, me) {
   // The trainer's units this term, each as its own checklist; a class taught jointly is one row.
   const loading = await all(env, 'SELECT DISTINCT class_code, unit_code, unit_name FROM loading WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY class_code, unit_name', term.id, trainer);
   const files = await all(env, 'SELECT * FROM trainer_poe WHERE term_id=? AND lower(trainer_code)=lower(?) AND replaced_at IS NULL', term.id, trainer);
-  const fileAt = (cls, unit, slot) => tpoeOut(files.find((f) => (f.class_code || '') === (cls || '') && (f.unit_code || '') === (unit || '') && f.slot === slot));
+  const tools = await all(env, 'SELECT * FROM tools WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY kind, week, part DESC', term.id, trainer);
+  const fileAt = (cls, unit, slot, name) => tpoeOut(files.find((f) => (f.class_code || '') === (cls || '') && (f.unit_code || '') === (unit || '') && f.slot === slot))
+    || (unit ? toolSlot(tools.filter((t) => sameUnit(t, unit, name) && readJson(t.classes, []).includes(cls)), slot, cls) : null);
   // What the app already holds, per unit: register submitted/approved, marksheet stage, student evidence counts.
   const [sign, msheets, ev] = await many(env,
     ['SELECT class_code, unit_code, status FROM signoffs WHERE term_id=? AND lower(trainer_code)=lower(?)', term.id, trainer],
@@ -3189,7 +3207,7 @@ async function tpoeList(env, b, me) {
   const evBy = (cls, unit) => { const o = { submitted: 0, approved: 0, returned: 0 };
     for (const r of ev) if (classParts(r.class_code).some((c) => lower(c) === lower(cls)) && lower(r.unit_code) === lower(unit)) o[r.status] = (o[r.status] || 0) + Number(r.n); return o; };
   const units = loading.map((u) => ({ classCode: u.class_code, unitCode: u.unit_code, unitName: u.unit_name || u.unit_code,
-    files: Object.fromEntries(TPOE_UNIT_SLOTS.map(([k]) => [k, fileAt(u.class_code, u.unit_code, k)])),
+    files: Object.fromEntries(TPOE_UNIT_SLOTS.map(([k]) => [k, fileAt(u.class_code, u.unit_code, k, u.unit_name)])),
     auto: { register: signBy.get(lower(u.class_code + '|' + u.unit_code)) || '', marksheet: msBy.get(lower(u.class_code + '|' + u.unit_code)) || '', evidence: evBy(u.class_code, u.unit_code) } }));
   const termFiles = Object.fromEntries(TPOE_TERM_SLOTS.map(([k]) => [k, fileAt('', '', k)]));
   const total = units.length * TPOE_UNIT_SLOTS.length + TPOE_TERM_SLOTS.length;
@@ -3210,7 +3228,8 @@ async function tpoeSign(env, b, me) {
   if (b.undo) { await run(env, 'DELETE FROM trainer_poe_signoff WHERE term_id=? AND lower(trainer_code)=lower(?)', term.id, trainer);
     await audit(env, me, 'POE sign-off removed', `${who.name} (${who.code})`); return { ok: true, signoff: null }; }
   const n = await one(env, 'SELECT COUNT(*) c FROM trainer_poe WHERE term_id=? AND lower(trainer_code)=lower(?) AND replaced_at IS NULL', term.id, trainer);
-  if (!Number(n?.c)) fail('There is nothing uploaded to sign off yet');
+  const inTools = Number(n?.c) ? n : await one(env, 'SELECT COUNT(*) c FROM tools WHERE term_id=? AND lower(trainer_code)=lower(?)', term.id, trainer);
+  if (!Number(inTools?.c)) fail('There is nothing uploaded to sign off yet');
   const now = nowIso();
   await run(env, `INSERT INTO trainer_poe_signoff (term_id,trainer_code,status,hod_code,hod_name,note,at) VALUES (?,?,'signed',?,?,?,?)
     ON CONFLICT(term_id,trainer_code) DO UPDATE SET status='signed', hod_code=excluded.hod_code, hod_name=excluded.hod_name, note=excluded.note, at=excluded.at`,
@@ -3314,6 +3333,215 @@ async function tpoeDelete(env, b, me) {
   await tpoeWithdrawSignoff(env, r.term_id, r.trainer_code, `${me.name} removed ${r.slot}${r.unit_code ? ' ' + r.unit_code : ''} after sign-off`);
   await audit(env, me, 'trainer POE removed', `${r.slot}${r.unit_code ? ' ' + r.unit_code : ''} v${r.version}`);
   return { ok: true };
+}
+/* ---------- Tools: learning plans, session plans, CATs and practicals ----------
+ * The trainer's device makes the cover page and saves the finished file in the trainer's own Google Drive
+ * (The Ark / Teaching Tools / <term> / <unit> / ...). The server keeps the list, checks each file with Google itself,
+ * and holds the Internal Assessment Officer's decision. One row for each document; a paper made for several classes
+ * has one file for each class. Only the trainer, the HOD, the MIS Officer, the Internal Assessment Officer and an
+ * External Assessment Officer with access can open them. */
+const TOOL_KINDS = new Map([['lp', 'Learning plan'], ['sp', 'Session plan'], ['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'],
+  ['p1', 'Practical 1'], ['p2', 'Practical 2'], ['p3', 'Practical 3']]);
+const isPaper = (kind) => /^[cp]\d$/.test(kind);
+const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Question paper' : 'Marking scheme') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
+const toolLabel = (r) => (r.kind === 'sp' ? `Session plan - Week ${r.week}` : TOOL_KINDS.get(r.kind) + (isPaper(r.kind) ? ' - ' + toolPart(r.kind, r.part) : ''));
+const unitKey = (code, name) => lower(`${String(code || '').trim()}|${String(name || code || '').replace(/\s+/g, ' ').trim()}`);
+const sameUnit = (r, code, name) => unitKey(r.unit_code, r.unit_name) === unitKey(code, name);
+const toolOut = (r) => ({ id: r.id, kind: r.kind, part: r.part, week: r.week || 0, label: toolLabel(r), classes: readJson(r.classes, []), details: readJson(r.details, {}), version: r.version, at: r.uploaded_at,
+  files: readJson(r.files, []).map((f) => ({ cls: f.cls, id: f.id, name: f.name, mime: f.mime, bytes: f.bytes, backedUp: !!f.archive })) });
+const toolCheckOut = (c) => ({ status: c.status, note: c.note || '', sentAt: c.sent_at || '', by: c.by_name || '', at: c.at || '' });
+
+/** A trainer's units this term: a unit taught to several classes is one, with all its classes. */
+async function toolUnits(env, termId, trainer) {
+  const rows = await all(env, 'SELECT DISTINCT class_code, unit_code, unit_name FROM loading WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY unit_name, class_code', termId, trainer);
+  const out = new Map();
+  for (const r of rows) {
+    const k = unitKey(r.unit_code, r.unit_name), u = out.get(k) || { key: k, code: r.unit_code, name: r.unit_name || r.unit_code, classes: [] };
+    if (!u.classes.includes(r.class_code)) u.classes.push(r.class_code);
+    out.set(k, u);
+  }
+  return [...out.values()];
+}
+/** One of my units, or a refusal. */
+async function myToolUnit(env, me, b) {
+  const term = await activeTerm(env);
+  if (!term) fail('There is no active term');
+  const u = (await toolUnits(env, term.id, me.code)).find((x) => x.key === String(b.unit || ''));
+  if (!u) fail('That unit is not in your loading this term');
+  return { term, u };
+}
+const checkId = (termId, trainer, key, kind) => [termId, lower(trainer), key, kind].join('|');
+
+/** One trainer's tools, or (for the office, with no trainer chosen) every trainer with how much is in. */
+async function toolsList(env, b, me) {
+  const term = await activeTerm(env), office = tpoeCanSeeAll(me);
+  if (!term) return { ok: true, term: null, units: [] };
+  const termOut = { id: term.id, name: term.name || term.duration || '', series: term.series || '' };
+  if (b.all) {
+    if (!office) fail('Only the office can see every trainer');
+    const [load, files, checks] = await many(env, ['SELECT DISTINCT trainer_code, trainer_name, unit_code, unit_name FROM loading WHERE term_id=?', term.id],
+      ['SELECT trainer_code, unit_code, unit_name, kind, part FROM tools WHERE term_id=?', term.id], ['SELECT trainer_code, status FROM tool_checks WHERE term_id=?', term.id]);
+    const by = new Map();
+    for (const r of load) {
+      if (!r.trainer_code) continue;
+      const k = lower(r.trainer_code), t = by.get(k) || { code: r.trainer_code, name: r.trainer_name || r.trainer_code, units: new Set(), have: new Set(), sent: 0, approved: 0, returned: 0 };
+      t.units.add(unitKey(r.unit_code, r.unit_name)); by.set(k, t);
+    }
+    for (const r of files) by.get(lower(r.trainer_code))?.have.add(unitKey(r.unit_code, r.unit_name) + '|' + r.kind + r.part);
+    for (const r of checks) { const t = by.get(lower(r.trainer_code)); if (t && r.status in t) t[r.status]++; }
+    return { ok: true, term: termOut, trainers: [...by.values()].map((t) => ({ code: t.code, name: t.name, units: t.units.size, done: [...t.have].filter((h) => t.units.has(h.slice(0, h.lastIndexOf('|')))).length,
+      sent: t.sent, approved: t.approved, returned: t.returned })).sort((a, z) => a.name.localeCompare(z.name)) };
+  }
+  const trainer = String(b.trainer || me.code), own = lower(trainer) === lower(me.code);
+  if (!own && !(await tpoeAccess(env, me, trainer)).view) fail('You cannot see that trainer\'s tools');
+  const who = own ? me : await getStaff(env, trainer);
+  if (!who) fail('No such trainer');
+  const units = await toolUnits(env, term.id, trainer);
+  const [rows, checks] = await many(env, ['SELECT * FROM tools WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY week', term.id, trainer],
+    ['SELECT * FROM tool_checks WHERE term_id=? AND lower(trainer_code)=lower(?)', term.id, trainer]);
+  return { ok: true, term: termOut, trainer: { code: who.code, name: who.name }, canUpload: own && me.roles.includes('TRAINER'),
+    units: units.map((u) => ({ ...u, files: rows.filter((r) => sameUnit(r, u.code, u.name)).map(toolOut),
+      checks: Object.fromEntries(checks.filter((c) => sameUnit(c, u.code, u.name)).map((c) => [c.kind, toolCheckOut(c)])) })) };
+}
+/** The number on the Tools tab: waiting for the Internal Assessment Officer, and returned to me. */
+async function toolsCount(env, me) {
+  const term = await activeTerm(env);
+  if (!term) return { ok: true, check: 0, returned: 0 };
+  const [w, r] = await many(env, ["SELECT COUNT(*) n FROM tool_checks WHERE term_id=? AND status='sent'", term.id],
+    ["SELECT COUNT(*) n FROM tool_checks WHERE term_id=? AND status='returned' AND lower(trainer_code)=lower(?)", term.id, me.code]);
+  return { ok: true, check: me.roles.includes('IAO') ? w[0]?.n || 0 : 0, returned: r[0]?.n || 0 };
+}
+/** The device saved the files in the trainer's Drive: check each with Google and keep the list. A new or changed paper needs approval again. */
+async function toolSave(env, b, me) {
+  const { term, u } = await myToolUnit(env, me, b);
+  const kind = String(b.kind || ''), paper = isPaper(kind), part = paper ? String(b.part || '') : 'f';
+  if (!TOOL_KINDS.has(kind) || (paper && part !== 't' && part !== 'g')) fail('Unknown document');
+  const week = kind === 'sp' ? Number(b.week) : 0;
+  if (kind === 'sp' && !(Number.isInteger(week) && week >= 1 && week <= TERM_WEEKS)) fail(`Choose a week from 1 to ${TERM_WEEKS}`);
+  const classes = paper ? u.classes.filter((c) => (b.classes || []).includes(c)) : u.classes;
+  if (!classes.length) fail('Choose at least one class');
+  const want = paper ? classes : [''], given = Array.isArray(b.files) ? b.files : [];
+  const text = (v, n) => String(v || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean).join('\n').slice(0, n);
+  const d = b.details || {}, pages = (v) => Math.min(9, Math.max(0, Number(v) || 0));
+  const details = paper ? { time: text(d.time, 40), ins: text(d.ins, 2000), res: text(d.res, 2000), lead: pages(d.lead), tail: pages(d.tail) } : {};
+  const id = [checkId(term.id, me.code, u.key, kind), part, week].join('|');
+  const old = await one(env, 'SELECT * FROM tools WHERE id=?', id), had = readJson(old?.files, []);
+  const files = [];
+  for (const cls of want) {
+    const g = given.find((x) => String(x.cls || '') === cls);
+    if (!g?.id) fail('A file is missing. Try again.');
+    const f = await google(env, `/drive/v3/files/${encodeURIComponent(String(g.id))}?fields=id,name,mimeType,size,md5Checksum,trashed,ownedByMe,owners(emailAddress)`, b.accessToken);
+    if (f.trashed) fail('That file is in the bin in Google Drive');
+    if (!f.ownedByMe || !okDomain(env, lower(f.owners?.[0]?.emailAddress || ''))) fail('The file must be in your own college Google Drive');
+    if (Number(f.size) > MAX_EVIDENCE_BYTES) fail('That file is over 20 MB');
+    const same = had.find((x) => x.id === f.id && x.md5 === f.md5Checksum);
+    files.push({ cls, id: f.id, name: f.name || '', mime: f.mimeType || '', bytes: Number(f.size) || 0, md5: f.md5Checksum || '', ...(same?.archive ? { archive: same.archive } : {}) });
+  }
+  const now = nowIso();
+  await many(env, [`INSERT INTO tools (id,term_id,trainer_code,trainer_name,unit_code,unit_name,kind,part,week,classes,details,files,version,uploaded_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)
+      ON CONFLICT(id) DO UPDATE SET classes=excluded.classes, details=excluded.details, files=excluded.files, version=tools.version+1, uploaded_at=excluded.uploaded_at, updated_at=excluded.updated_at`,
+  id, term.id, me.code, me.name, u.code, u.name, kind, part, week, JSON.stringify(classes), JSON.stringify(details), JSON.stringify(files), now, now],
+  paper && ['DELETE FROM tool_checks WHERE id=?', checkId(term.id, me.code, u.key, kind)]);
+  const row = await one(env, 'SELECT * FROM tools WHERE id=?', id);
+  await tpoeWithdrawSignoff(env, term.id, me.code, `${me.name} changed ${toolLabel(row)} ${u.code} after sign-off`);
+  await audit(env, me, 'tools upload', `${u.code} ${toolLabel(row)} v${row.version} (${classes.join(', ')})`);
+  // Files no longer used (a class was unticked): the device puts them in the trainer's own bin.
+  return { ok: true, file: toolOut(row), unused: had.filter((x) => !files.some((f) => f.id === x.id)).map((x) => x.id) };
+}
+const myTool = async (env, b, me) => {
+  const r = await one(env, 'SELECT * FROM tools WHERE id=?', String(b.id || ''));
+  if (r && lower(r.trainer_code) !== lower(me.code)) fail('Only the trainer who uploaded it can do that');
+  return r;
+};
+async function toolRemove(env, b, me) {
+  const r = await myTool(env, b, me);
+  if (!r) return { ok: true, unused: [] };
+  await many(env, ['DELETE FROM tools WHERE id=?', r.id], isPaper(r.kind) && ['DELETE FROM tool_checks WHERE id=?', checkId(r.term_id, r.trainer_code, unitKey(r.unit_code, r.unit_name), r.kind)]);
+  await tpoeWithdrawSignoff(env, r.term_id, r.trainer_code, `${me.name} removed ${toolLabel(r)} ${r.unit_code} after sign-off`);
+  await audit(env, me, 'tools removed', `${r.unit_code} ${toolLabel(r)} v${r.version}`);
+  return { ok: true, unused: readJson(r.files, []).map((f) => f.id) };
+}
+/** Sends one CAT or practical, with its marking part, to the Internal Assessment Officer. */
+async function toolSend(env, b, me) {
+  const { term, u } = await myToolUnit(env, me, b), kind = String(b.kind || '');
+  if (!isPaper(kind)) fail('Only CATs and practicals are sent for approval');
+  const id = checkId(term.id, me.code, u.key, kind);
+  const [rows, had] = await many(env, ['SELECT * FROM tools WHERE id IN (?,?)', `${id}|t|0`, `${id}|g|0`], ['SELECT status FROM tool_checks WHERE id=?', id]);
+  const t = rows.find((r) => r.part === 't'), g = rows.find((r) => r.part === 'g');
+  if (!t || !g) fail(`Upload the ${lower(toolPart(kind, t ? 'g' : 't'))} first`);
+  const odd = readJson(t.classes, []).filter((c) => !readJson(g.classes, []).includes(c)), odd2 = readJson(g.classes, []).filter((c) => !readJson(t.classes, []).includes(c));
+  if (odd.length || odd2.length) fail(`The ${lower(toolPart(kind, odd.length ? 'g' : 't'))} is not for ${(odd.length ? odd : odd2).join(', ')} yet. Tick the same classes on both.`);
+  if (had[0]?.status === 'approved') fail('This is approved already');
+  await run(env, `INSERT INTO tool_checks (id,term_id,trainer_code,unit_code,unit_name,kind,status,note,sent_at) VALUES (?,?,?,?,?,?,'sent','',?)
+    ON CONFLICT(id) DO UPDATE SET status='sent', note='', sent_at=excluded.sent_at, by_code=NULL, by_name=NULL, at=NULL`, id, term.id, me.code, u.code, u.name, kind, nowIso());
+  await audit(env, me, 'tools sent for approval', `${u.code} ${TOOL_KINDS.get(kind)}`);
+  return { ok: true, check: toolCheckOut(await one(env, 'SELECT * FROM tool_checks WHERE id=?', id)) };
+}
+/** What waits for the Internal Assessment Officer, oldest first. */
+async function toolsQueue(env) {
+  const term = await activeTerm(env);
+  if (!term) return { ok: true, items: [] };
+  const [checks, rows] = await many(env, ["SELECT * FROM tool_checks WHERE term_id=? AND status='sent' ORDER BY sent_at", term.id],
+    ["SELECT * FROM tools WHERE term_id=? AND part IN ('t','g')", term.id]);
+  return { ok: true, items: checks.map((c) => { const mine = rows.filter((r) => r.id === `${c.id}|t|0` || r.id === `${c.id}|g|0`);
+    return { id: c.id, kind: c.kind, unitCode: c.unit_code, unitName: c.unit_name, trainer: mine[0]?.trainer_name || c.trainer_code, sentAt: c.sent_at, files: mine.sort((a, z) => z.part.localeCompare(a.part)).map(toolOut) }; }) };
+}
+async function toolDecide(env, b, me) {
+  const c = await one(env, 'SELECT * FROM tool_checks WHERE id=?', String(b.id || '')), note = String(b.note || '').trim().slice(0, 1000);
+  if (!c || c.status !== 'sent' || c.sent_at !== b.sentAt) fail('The trainer changed this after you opened it. Refresh and look again.');
+  if (!b.approve && !note) fail('Say what needs to change');
+  const done = await run(env, "UPDATE tool_checks SET status=?, note=?, by_code=?, by_name=?, at=? WHERE id=? AND status='sent' AND sent_at=?", b.approve ? 'approved' : 'returned', b.approve ? '' : note, me.code, me.name, nowIso(), c.id, c.sent_at);
+  if (!done.meta?.changes) fail('The trainer changed this after you opened it. Refresh and look again.');
+  await audit(env, me, b.approve ? 'tools approved' : 'tools returned', `${c.trainer_code} ${c.unit_code} ${TOOL_KINDS.get(c.kind)}${b.approve ? '' : ': ' + note.slice(0, 200)}`);
+  return { ok: true };
+}
+/** An address, good for ten minutes, that sends one file. The server fetches it from the trainer's Drive, so nothing is shared there. */
+async function toolOpen(env, b, me) {
+  const r = await one(env, 'SELECT * FROM tools WHERE id=?', String(b.id || ''));
+  if (!r) fail('That document is no longer there');
+  if (lower(r.trainer_code) !== lower(me.code) && !(await tpoeAccess(env, me, r.trainer_code)).view) fail('Only this trainer, the office or an assessor with access can open it');
+  const files = readJson(r.files, []), f = files.find((x) => x.cls === String(b.cls || '')) || files[0];
+  if (!f) fail('That document is no longer there');
+  const tok = await googleToken(env, 'staff', r.trainer_code);
+  if (tok.ok) {
+    let m = null; try { m = await google(env, `/drive/v3/files/${encodeURIComponent(f.id)}?fields=md5Checksum,trashed`, tok.accessToken); } catch { /* the backup copy is tried below */ }
+    if (m) return { ok: true, name: f.name, mime: f.mime, changed: !!(f.md5 && m.md5Checksum && f.md5 !== m.md5Checksum),
+      query: 'action=toolfile&t=' + encodeURIComponent(await signPlan(env, { k: 'tool', f: f.id, w: r.trainer_code, m: f.mime, exp: Date.now() + 10 * 6e4 })) };
+  }
+  const url = f.archive ? await getMeta(env, 'drive_url') : '';
+  if (url) return { ok: true, name: f.name, mime: f.mime, driveUrl: url, ticket: await signTicket(env, { k: 'view', fileId: f.archive, exp: Date.now() + 10 * 6e4 }) };
+  return fail(lower(r.trainer_code) === lower(me.code) ? 'Connect your Google Drive first (Profile)' : `${r.trainer_name} needs to connect Google again before this can be opened`);
+}
+async function toolFile(env, plan) {
+  const p = await readPlan(env, plan);
+  if (p.k !== 'tool' || !(p.exp > Date.now())) fail('That link has expired. Open the document again.');
+  const tok = await googleToken(env, 'staff', p.w);
+  if (!tok.ok) fail(tok.error);
+  const res = await fetch(`${env.GOOGLE_API_TEST || GOOGLE_API}/drive/v3/files/${encodeURIComponent(p.f)}?alt=media`, { headers: { Authorization: 'Bearer ' + tok.accessToken } });
+  if (!res.ok) fail(res.status === 404 ? 'That file is no longer in the trainer\'s Drive' : `Google said no (${res.status}). Try again.`);
+  return new Response(res.body, { headers: { 'Content-Type': p.m || 'application/octet-stream', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' } });
+}
+/** After the bridge copied a trainer's Drive into the archive: which of their tools are in it now. */
+async function toolsBackedUp(env, q) {
+  const got = q.files || {}, rows = await all(env, 'SELECT id, files FROM tools WHERE lower(trainer_code)=lower(?)', String(q.trainer || '')), out = [];
+  for (const r of rows) {
+    const files = readJson(r.files, []); let hit = false;
+    for (const f of files) if (got[f.id] && f.archive !== got[f.id]) { f.archive = got[f.id]; hit = true; }
+    if (hit) out.push(['UPDATE tools SET files=? WHERE id=? AND files=?', JSON.stringify(files), r.id, r.files]);
+  }
+  await many(env, ...out);
+  return { ok: true, marked: out.length };
+}
+/** What Tools already holds for one item of the Trainer POE, so nothing is uploaded twice: a learning plan counts as the
+ *  scheme of work, session plans as lesson plans, and CATs and practicals that have both their parts as the papers. */
+function toolSlot(rows, slot, cls) {
+  const have = slot === 'scheme' ? rows.filter((r) => r.kind === 'lp') : slot === 'plans' ? rows.filter((r) => r.kind === 'sp')
+    : slot === 'papers' ? rows.filter((r) => isPaper(r.kind) && rows.some((x) => x.kind === r.kind && x.part !== r.part)) : [];
+  if (!have.length) return null;
+  const names = [...new Set(have.map((r) => (r.kind === 'sp' ? r.week : TOOL_KINDS.get(r.kind))))];
+  return { slot, classCode: cls, unitCode: have[0].unit_code, version: 1, status: 'uploaded', note: '', uploadedBy: have[0].trainer_name, uploadedAt: have.map((r) => r.uploaded_at).sort().pop(),
+    fileName: slot === 'plans' ? `Session plans: week ${names.join(', ')}` : names.join(', '),
+    tools: have.map((r) => ({ id: r.id, cls, label: toolLabel(r), name: (readJson(r.files, []).find((f) => !f.cls || f.cls === cls) || {}).name || '' })) };
 }
 /** Lists files in the trainer's archive folder (The ARK - Archive / Trainers / <trainer folder>). */
 async function tarchiveList(env, b, me) {
