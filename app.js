@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.75.0';
+const APP_VERSION = '4.76.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -679,6 +679,7 @@ function setCurrent(doc, isNew = false) {
   $('#regNotes').value = doc.notes || '';
   setSaveState(isNew ? 'Not saved yet' : 'Saved on this device', isNew ? '' : 'ok');
   renderRegister();
+  if (regFills() && history.state?.first) history.pushState({ tab: 'mark' }, '');   // so Back has a step to come from
   $('#register').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   goLive();
 }
@@ -2390,11 +2391,14 @@ function rememberTab(name, fromBack) {
   if (!at) history.replaceState({ tab: name, first: true }, '');
   else if (at !== name) history.pushState({ tab: name }, '');
 }
+const regFills = () => matchMedia('(max-width: 759px)').matches;
 function onBack(e) {
   const tab = e.state?.tab;
   if (!tab || !me()) return;
   const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
   if (open.length) { open.forEach((d) => d.close()); history.pushState({ tab: state.activeTab }, ''); return; }
+  // On a phone the open register fills the screen, so Back returns to the lesson times first.
+  if (state.activeTab === 'mark' && state.current && regFills()) { closeRegister(); history.pushState({ tab: 'mark' }, ''); return; }
   if (tab !== state.activeTab) { switchTab(tab, true); window.scrollTo(0, 0); }
 }
 
@@ -2454,7 +2458,7 @@ const ROLE_ORDER = ['HOD', 'MIS', 'IAO', 'EAO', 'TRAINER', 'GUEST'];
 const roleText = (s) => ROLE_ORDER.filter((r) => s.roles.includes(r)).map((r) => ROLE_NAMES[r]).join(', ');
 function renderIdentity() {
   const s = me();
-  $('#trainerLabel').textContent = !s ? 'Not signed in' : `${s.name} - ${roleText(s) || 'no role yet'}`;
+  $('#trainerLabel').textContent = !s ? 'Not signed in' : roleText(s) ? s.name : `${s.name} - no role yet`;
 }
 /* ---------- the trainer's college Google account ----------
  * Students share their POE documents (in their own Drive) with this address, and the app opens them with it. */
@@ -2495,7 +2499,7 @@ function renderGoogleCard() {
   const mail = me().email || '';
   $('#googleInfo').innerHTML = mail
     ? `Connected: <b>${esc(mail)}</b>. Students' POE documents are shared with this address, and you open them with it.`
-    : 'Connect your college Google account, so the POE documents students save in their own Drive are shared with you and you can open them.';
+    : 'You need it to open students\' documents. You do this once.';
   $('#googleConnect').textContent = mail ? 'Use another account' : 'Connect Google';
 }
 
@@ -2566,6 +2570,8 @@ function renderTools() {
   const empty = $('#toolsEmpty');
   if (!body) return;
 
+  $('#toolsSearch').hidden = $('.tools-filters').hidden = !state.tools.length;   // nothing to search yet
+  empty.innerHTML = state.tools.length ? '<p>Nothing matches that search.</p>' : '<p>No tools yet. Tap <b>New tool</b> to create a learning plan, session plan, assessment tool or marking scheme.</p>';
   const { type, status, search } = state.toolsFilter;
   let filtered = state.tools;
 
@@ -3036,6 +3042,7 @@ function wire() {
   $('#cancelAddStudent').addEventListener('click', () => $('#addStudentDialog').close());
   $('#saveReg').addEventListener('click', async () => { state.dirty = true; await saveCurrent(); toast('Register saved on this device', 'ok'); });
   $('#closeReg').addEventListener('click', closeRegister);
+  $('#regBack').addEventListener('click', closeRegister);
   $('#delReg').addEventListener('click', deleteOpenRegister);
   $('#delRegsBtn').addEventListener('click', openDeleteList);
   $('#delRegsDialog').addEventListener('change', (e) => {

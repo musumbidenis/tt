@@ -32,6 +32,7 @@ const Simple = (() => {
     { tab: 'reports', at: '#alerts .poe-filters' },
     { tab: 'poe', at: '.poe-filters' },
     { tab: 'poe', at: '#poestats .filters' },
+    { tab: 'tools', at: '.tools-filters' },
     { tab: 'manage', at: '.poe-filters, .list-tools' },
     { tab: 'manage', at: '.ms-pick', more: '#m-marksheets .chips' },
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },

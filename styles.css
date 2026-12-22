@@ -1819,3 +1819,25 @@ body.student[data-view]:not([data-view="checkin"]) #resetSetup { display: none; 
   body.student:has(#viewTabs:not([hidden])) main { padding-bottom: calc(var(--nav-h) + 1.5rem + env(safe-area-inset-bottom)); }
   body.student:has(#viewTabs:not([hidden])) #toast { bottom: calc(var(--nav-h) + .75rem + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- less on each screen (4.76.0) ---------- */
+/* On a phone an open register has the screen to itself; "Lesson times" goes back to the timetable. */
+.reg-back { display: none; }
+@media (max-width: 759px) {
+  #tab-mark:has(#register:not([hidden])) #sessionForm { display: none; }
+  .reg-back { display: inline-flex; align-self: flex-start; margin: 0 0 .25rem -.5rem; }
+}
+/* The trainer is under the unit on a phone, so not in a column of their own too. */
+@media (max-width: 560px) { .overview-table :is(th, td):nth-child(3) { display: none; } }
+/* A file that is not in yet takes one row: its name, then Missing or Upload. */
+.tpoe-slot.none { grid-template-columns: 1fr auto; }
+/* Staff: one row a person, opened for their roles and PIN. */
+.mlist.staff li { flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; }
+.st-more { flex: 1 1 auto; min-width: 0; }
+.st-more > summary { cursor: pointer; min-height: 44px; padding: .2rem 0; }
+.st-more > summary small { display: block; color: var(--muted); font-size: .8125rem; padding-left: 1rem; }
+.st-more > .roles { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+#toolsSearch { width: 100%; margin: .5rem 0; }
+.panel-form, .assign-form { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .assign-form { grid-template-columns: 2fr 1fr auto; } }
+.panel-form .members { min-width: 0; }

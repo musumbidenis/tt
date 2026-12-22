@@ -121,6 +121,7 @@
     </form>
 
     <div id="register" class="card register" hidden>
+      <button type="button" class="btn ghost small reg-back" id="regBack">&lsaquo; Lesson times</button>
       <div class="reg-head">
         <div>
           <h2 id="regTitle"></h2>
@@ -219,7 +220,7 @@
     <div class="card">
       <div class="msec-head">
         <div>
-          <h2>Professional tools</h2>
+          <h2 class="sr">Professional tools</h2>
           <p class="muted small help">Learning plans, session plans and assessment tools — made from your loading and timetable, kept in your Drive folder.</p>
         </div>
         <button type="button" class="btn primary" id="toolsNewBtn">
@@ -227,8 +228,8 @@
         </button>
       </div>
 
+      <input type="search" id="toolsSearch" placeholder="Search title or class" aria-label="Search tools">
       <div class="filters tools-filters">
-        <label>Search<input type="search" id="toolsSearch" placeholder="Search title or class"></label>
         <label>Type<select id="toolsTypeFilter"><option value="">All types</option><option value="learning-plan">Learning plan</option><option value="session-plan">Session plan</option><option value="assessment-tool">Assessment tool</option><option value="marking-scheme">Marking scheme</option></select></label>
         <label>Status<select id="toolsStatusFilter"><option value="">All statuses</option><option value="draft">Draft</option><option value="ready">Ready</option><option value="submitted">Submitted</option><option value="approved">Approved</option></select></label>
       </div>

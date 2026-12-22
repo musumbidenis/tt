@@ -219,7 +219,7 @@ async function openSetup(message = '') {
     const res = await api('GET', { action: 'classes' });
     if (!res.ok) throw new Error(res.error || 'Could not load classes');
     sel.innerHTML = '<option value="">Choose your class</option>'
-      + res.classes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+      + res.classes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)}${c.name && c.name !== c.code ? ` - ${esc(c.name)}` : ''}</option>`).join('');
   } catch (e) {
     sel.innerHTML = '<option value="">Could not load classes</option>';
     msg.textContent = e.message;
@@ -400,7 +400,7 @@ async function renderAttendance() {
   const lessonsOnly = lessons.filter((l) => l.kind === 'lesson');
   const count = (st) => lessonsOnly.filter((l) => l.status === st).reduce((n, l) => n + (l.slots || 1), 0);
   const held = lessonsOnly.reduce((n, l) => n + (l.slots || 1), 0), came = count('Present') + count('Late');
-  $('#attendSum').textContent = `${plural(held, 'lesson')} marked: ${count('Present')} present, ${count('Late')} late, ${count('Absent')} absent, ${count('Excused')} excused`
+  $('#attendSum').textContent = `${plural(held, 'lesson')} marked: ${['Present', 'Late', 'Absent', 'Excused'].filter((st) => count(st)).map((st) => `${count(st)} ${st.toLowerCase()}`).join(', ')}`
     + (held ? ` - ${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '') + (d.at ? ` - updated ${fmtTime(d.at)}` : '');
   // The table: searchable, filtered by unit and mark, sorted by tapping a heading.
   const unitSel = $('#attUnit'), units = [...new Set(lessons.map((l) => l.unitName))].sort();

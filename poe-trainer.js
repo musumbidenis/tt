@@ -66,14 +66,14 @@ const PoeTrainer = (() => {
         ${c.done ? `<button type="button" class="btn small" data-act="tbundle-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>POE index (PDF)</button>
         <button type="button" class="btn small" data-act="tbundle-zip"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download bundle (ZIP)</button>` : ''}</div>`;
   }
-  const slotRow = (label, file, slot, cls, unit) => `<div class="tpoe-slot">
+  const slotRow = (label, file, slot, cls, unit) => `<div class="tpoe-slot${file ? '' : ' none'}">
     <div class="tpoe-slot-name">${esc(label)}</div>
     <div class="tpoe-slot-body">${file
       ? `<span class="tpoe-file" title="${esc(file.uploadedBy)}, ${esc(fmtTime(file.uploadedAt))}">${esc(file.fileName)}${file.version > 1 ? ` <small class="muted">v${file.version}</small>` : ''}</span>
          <button type="button" class="btn small" data-tview="${esc(file.id)}">View</button>
          ${ts.data.canUpload ? `<button type="button" class="btn small ghost" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Replace</button>
          <button type="button" class="btn small ghost" data-tdel="${esc(file.id)}">Remove</button>` : ''}`
-      : `<span class="pill pending">Missing</span>${ts.data.canUpload ? ` <button type="button" class="btn small primary" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Upload</button>` : ''}`}
+      : `${ts.data.canUpload ? `<button type="button" class="btn small primary" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Upload</button>` : '<span class="pill pending">Missing</span>'}`}
     </div></div>`;
   function termCard(files) {
     const slots = ts.data.slots?.term || [];

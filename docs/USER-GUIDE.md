@@ -218,7 +218,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 | Change the order | The **Sort** choice: by name, by admission number, or absent first. Your choice is remembered. |
 | Long classes | 30 students to a page, each with a serial number (S/N). |
 | Notes | Type what was covered or any remarks. |
-| Finish | **Save register**, then **Close**. |
+| Finish | **Save register**, then **Close**. On a phone, **Lesson times** at the top (or the phone's Back button) also returns to the timetable. |
 
 <p align="center">
 <img src="images/register.png" width="280" alt="Marking a register">
@@ -596,14 +596,14 @@ A newer class list that includes a pending student confirms them automatically.
 
 ### 10.3 Staff and roles
 
-Tap **Show the staff** to open the list. Each row shows the staff code and name, the role chips and the account buttons. Use **Search** and **Sort** (by name, staff code, role, or no PIN yet first).
+Tap **Show the staff** to open the list. Each row shows the name, staff code and roles. Tap a row to change the roles, the end date, the PIN or the account. Use **Search** and **Sort** (by name, staff code, role, or no PIN yet first).
 
 | Task | How |
 |---|---|
 | **First-time PIN** | In the box at the top, enter 4 to 8 digits and tap **Set** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
-| **Reset a PIN** | Tap **Reset PIN** on the person's row. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
-| **Roles** | Tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. An External Assessment Officer's row has **Account ends**: after that date the account stops working (it shows *Ended*). |
-| **Switch an account off** | **Switch off** signs them out on every device. **Switch on** restores the account. |
+| **Reset a PIN** | Tap the person's row, then **Reset PIN**. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
+| **Roles** | Tap the person's row, then tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. An External Assessment Officer's row has **Account ends**: after that date the account stops working (it shows *Ended*). |
+| **Switch an account off** | Tap the person's row. **Switch off** signs them out on every device. **Switch on** restores the account. |
 | **Add a staff member** | **Add a staff member**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
 
 

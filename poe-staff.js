@@ -22,7 +22,7 @@ const PoeStaff = (() => {
 
   /** Until this person has connected Google (once), a card at the top of the tab: students' documents open with it. */
   const connectCard = () => (typeof Google !== 'undefined' && Google.on() && !Google.connected('staff')
-    ? `<div class="connect-card"><div><b>Connect your college Google account</b><span class="small">Students' documents are in their own Google Drive and shared with you. Connect once and they open straight away - you will not be asked again.</span></div>
+    ? `<div class="connect-card"><div><b>Connect your college Google account</b><span class="small">You need it to open students' documents. You do this once.</span></div>
       <button type="button" class="btn primary small" data-act="gconnect">Connect Google</button></div>` : '');
   async function load() {
     const res = await api('poeList', { classCode: ps.cls || '' });
@@ -174,10 +174,10 @@ const PoeStaff = (() => {
     const th = (col, label, cls = '') => Tables.th('poeUnit', col, label, cls);
     const pick = batchable(page);
     const pendingOf = (r) => r.items.filter((e) => e.status === 'submitted').map((e) => e.id);
-    return `<div class="card table-card">${pick.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-pickall${pick.length && pick.every((r) => pendingOf(r).every((id) => ps.picked.has(id))) ? ' checked' : ''}><span>Select all ${pick.length} shown</span></label>
+    return `<div class="card table-card">${pick.length ? `<div class="batch-bar"><label class="kchip"${pick.length < 2 ? ' hidden' : ''}><input type="checkbox" data-pickall${pick.length && pick.every((r) => pendingOf(r).every((id) => ps.picked.has(id))) ? ' checked' : ''}><span>Select all ${pick.length} shown</span></label>
       <button type="button" class="btn primary small" data-act="batch-approve"${ps.picked.size ? '' : ' disabled'}>Approve selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
       <button type="button" class="btn small" data-act="batch-return"${ps.picked.size ? '' : ' disabled'}>Return selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
-      <span class="muted small">Approving without a note says: ${esc(OK_SAID.poe)}</span></div>` : ''}<div class="table-wrap"><table class="report-table poe-table poe-stu-table">
+      <span class="muted small help">Approving without a note says: ${esc(OK_SAID.poe)}</span></div>` : ''}<div class="table-wrap"><table class="report-table poe-table poe-stu-table">
       <thead><tr>${pick.length ? '<th class="pick"><span class="sr">Select</span></th>' : ''}<th class="sn">S/N</th>${th('name', 'Student')}<th>Items</th><th><span class="sr">Review</span></th></tr></thead>
       <tbody>${page.map((r, i) => studentRow(r, off + i + 1, pick.length > 0)).join('')}</tbody></table></div>
       ${Tables.bar('poeUnit', list)}

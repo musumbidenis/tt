@@ -50,7 +50,7 @@ const Notices = (() => {
   const draw = (inner) => {
     host().innerHTML = `<div class="nt-top"><div class="scan-head"><strong>Messages</strong>${ns.inTab ? '' : '<button type="button" class="btn small ghost" data-nclose>Close</button>'}</div>
       <div class="view-tabs" role="group" aria-label="Show"><button type="button" data-ntab="inbox" aria-pressed="${ns.tab === 'inbox'}">Inbox${ns.unread ? ` (${ns.unread})` : ''}</button>
-      ${canSend() ? `<button type="button" data-ntab="sent" aria-pressed="${ns.tab === 'sent'}">Sent</button><button type="button" data-ntab="new" aria-pressed="${ns.tab === 'new'}">New message</button>` : ''}</div></div>
+      ${canSend() ? `<button type="button" data-ntab="sent" aria-pressed="${ns.tab === 'sent'}">Sent</button><button type="button" data-ntab="new" aria-pressed="${ns.tab === 'new'}"${ns.tab === 'new' ? ' hidden' : ''}>New message</button>` : ''}</div></div>
       <div class="nt-scroll">${inner}</div>`;
   };
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -90,12 +90,12 @@ const Notices = (() => {
         ${staffChips ? `<div class="to-group"><h4>Staff</h4><div class="chips-wrap">${staffChips}</div></div>` : ''}
         ${o.panels.length ? `<div class="to-group"><h4>Panels</h4><div class="chips-wrap">${o.panels.map((p) => chip('panel:' + p.id, p.name)).join('')}</div></div>` : ''}
       </fieldset>
-      <fieldset class="to-box"><legend>Send by</legend><div class="chips-wrap">
+      ${o.push || o.email ? `<fieldset class="to-box"><legend>Send by</legend><div class="chips-wrap">
         <label class="kchip"><input type="checkbox" checked disabled><span>In the app</span></label>
-        <label class="kchip"><input type="checkbox" name="push" ${o.push ? 'checked' : 'disabled'}><span>Phone notification${o.push ? '' : ' (not set up)'}</span></label>
-        <label class="kchip"><input type="checkbox" name="email" ${o.email ? 'checked' : 'disabled'}><span>Email${o.email ? '' : ' (not set up)'}</span></label></div>
+        ${o.push ? '<label class="kchip"><input type="checkbox" name="push" checked><span>Phone notification</span></label>' : ''}
+        ${o.email ? '<label class="kchip"><input type="checkbox" name="email" checked><span>Email</span></label>' : ''}</div>
         ${o.email ? `<p class="muted tiny help">Email goes to the class and staff groups, which hold everyone who has connected their college Google account. Replies come to you.</p>` : ''}
-      </fieldset>
+      </fieldset>` : ''}
       <fieldset class="to-box"><legend>Notice board</legend><div class="chips-wrap">
         <label class="kchip"><input type="checkbox" name="board" id="nBoard"><span>Pin to the notice board</span></label>
         <label class="kchip"><input type="checkbox" name="urgent"><span>Mark urgent</span></label>

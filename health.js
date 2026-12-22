@@ -49,6 +49,20 @@ const Health = (() => {
     return out.sort((a, b) => (a[0] === 'full' ? -1 : 0) - (b[0] === 'full' ? -1 : 0));
   }
 
+  // The long tables stay folded; a redraw (paging, Refresh) keeps the ones the person opened.
+  const opened = new Set();
+  const fold = (key, label) => `<details class="fold" data-hfold="${key}"${opened.has(key) ? ' open' : ''}><summary>${label}</summary>`;
+  document.addEventListener('toggle', (e) => { const k = e.target.dataset?.hfold; if (k && e.target.isConnected) opened[e.target.open ? 'add' : 'delete'](k); }, true);
+  /** The same error again is one row with how many times it happened (the newest is shown). */
+  function sameErrors(errs) {
+    const m = new Map();
+    for (const e of errs) {
+      const k = [e.source, e.action, e.message].join('|'), had = m.get(k);
+      if (!had) m.set(k, [e, 1]); else { had[1]++; if (e.at > had[0].at) had[0] = e; }
+    }
+    return [...m.values()];
+  }
+
   function html() {
     const h = last;
     const refresh = `<button type="button" class="btn small" data-hrefresh${busy ? ' disabled' : ''}>${busy ? 'Refreshing…' : 'Refresh'}</button>`;
@@ -62,29 +76,27 @@ const Health = (() => {
     const days = [...h.days].reverse();
     const errs = h.errors || [];
     return `<div class="row-actions">${refresh}</div>${errBlock}${head}
-      <p class="muted small">Today since 3.00 am - checked ${esc(fmtTime(h.now))} - server ${esc(h.version)}${g.bridgeVersion ? ` - Drive bridge ${esc(g.bridgeVersion)}` : ''}</p>
+      <p class="muted small">Checked ${esc(fmtTime(h.now))}</p>
+      <p class="muted small help">Figures are for today, counted from 3.00 am. Over the limit for server requests, the apps stop reaching the server until 3.00 am. Over the limit for database reads or writes, saving and loading stop until then. Database reads are the rows the server looked through.</p>
       <h3 class="h-sub">Daily limits</h3>
       <div class="h-gauges">
-        ${gauge('Server requests', t.requests, L.requests, num, 'Over the limit, the apps stop reaching the server until 3.00 am.')}
-        ${gauge('Database reads', t.reads, L.reads, num, 'Rows the database looked through.' + (h.cache ? (h.cache.on ? ' Cache on — reads are kept low.' : ' Cache off — turn on the KV cache to cut reads (see the README).') : '') + (h.cache && h.cache.readsBand === 'soft' ? ' Busy: heaviest reports will pause if it keeps climbing.' : h.cache && h.cache.readsBand === 'hard' ? ' At the limit: some reports are paused until 3.00 am.' : ''))}
-        ${gauge('Database writes', t.writes, L.writes, num, 'Over either limit, saving and loading stop until 3.00 am.')}
+        ${gauge('Server requests', t.requests, L.requests, num)}
+        ${gauge('Database reads', t.reads, L.reads, num, (h.cache && !h.cache.on ? 'Cache off - turn on the KV cache to cut reads (see the README).' : '') + (h.cache && h.cache.readsBand === 'soft' ? ' Busy: heaviest reports will pause if it keeps climbing.' : h.cache && h.cache.readsBand === 'hard' ? ' At the limit: some reports are paused until 3.00 am.' : ''))}
+        ${gauge('Database writes', t.writes, L.writes, num)}
         ${gauge('Database size', h.db.bytes, L.dbBytes, size, h.db.bytes ? '' : 'Shown after the next few requests.')}
-        ${g.driveLimit ? gauge('Backup Drive space', g.driveUsed, g.driveLimit, size, g.driveAt ? `Checked ${esc(ago(g.driveAt))}.` : '') : ''}
         ${g.mailLeft !== null && g.mailLeft !== undefined ? gauge('Emails today', Math.max(0, L.mail - g.mailLeft), L.mail, num, `${num(g.mailLeft)} left today${g.mailWaiting ? ` - ${num(g.mailWaiting)} waiting to go` : ''}.`) : ''}
       </div>
       <h3 class="h-sub">Speed</h3>
       <ul class="h-facts">
         <li>Average answer today - ${ms(t.avgMs)}</li>
-        <li>Requests today - ${num(t.requests)}</li>
         <li>Refused - wrong PIN or no permission - ${num(t.refused)}</li>
-        <li>Server errors today - ${num(t.errors)}</li>
       </ul>
-      ${h.actions.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by request"><table class="report-table h-table"><thead><tr><th>What</th><th class="num">Times</th><th class="num">Rows read</th><th class="num">Average</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead>
-        <tbody>${actions.map((a) => `<tr${a.errors ? ' class="h-bad"' : ''}><td>${esc(LABEL[a.action] || a.action)}</td><td class="num">${num(a.n)}</td><td class="num">${num(a.reads || 0)}</td><td class="num">${ms(a.avgMs)}</td><td class="num${a.maxMs > 5000 ? ' warn-text' : ''}">${ms(a.maxMs)}</td><td class="num">${a.errors || ''}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('health', h.actions)}` : '<p class="muted">Nothing counted yet today.</p>'}
-      ${days.length > 1 ? `<details class="fold"><summary>Last ${days.length} days</summary><div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by day"><table class="report-table h-table"><thead><tr><th>Day</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Average</th><th class="num">Reads</th><th class="num">Writes</th></tr></thead>
+      ${h.actions.length ? `${fold('uses', `What the server did (${num(h.actions.length)})`)}<div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by request"><table class="report-table h-table"><thead><tr><th>What</th><th class="num">Times</th><th class="num">Rows read</th><th class="num">Average</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead>
+        <tbody>${actions.map((a) => `<tr${a.errors ? ' class="h-bad"' : ''}><td>${esc(LABEL[a.action] || a.action)}</td><td class="num">${num(a.n)}</td><td class="num">${num(a.reads || 0)}</td><td class="num">${ms(a.avgMs)}</td><td class="num${a.maxMs > 5000 ? ' warn-text' : ''}">${ms(a.maxMs)}</td><td class="num">${a.errors || ''}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('health', h.actions)}</details>` : '<p class="muted">Nothing counted yet today.</p>'}
+      ${days.length > 1 ? `${fold('days', `Last ${days.length} days`)}<div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by day"><table class="report-table h-table"><thead><tr><th>Day</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Average</th><th class="num">Reads</th><th class="num">Writes</th></tr></thead>
         <tbody>${days.map((d) => `<tr><td>${esc(fmtShort(d.day))}</td><td class="num">${num(d.requests)} <small class="muted">${pctText(d.requests, L.requests)}</small></td><td class="num">${d.errors || ''}</td><td class="num">${ms(d.avgMs)}</td><td class="num">${num(d.reads)}</td><td class="num">${num(d.writes)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
       <h3 class="h-sub">Errors</h3>
-      ${errs.length ? `<ul class="h-errors">${errs.map((e) => `<li><div><b>${esc(SOURCE[e.source] || e.source)}</b> - ${esc(fmtTime(e.at))}${e.who ? ` - ${esc(e.who)}` : ''}<small class="muted"> - ${esc(LABEL[e.action] || e.action)}</small></div>
+      ${errs.length ? `<ul class="h-errors">${sameErrors(errs).map(([e, n]) => `<li><div><b>${esc(SOURCE[e.source] || e.source)}</b> - ${n > 1 ? `${n} times, last ` : ''}${esc(fmtTime(e.at))}${e.who ? ` - ${esc(e.who)}` : ''}<small class="muted"> - ${esc(LABEL[e.action] || e.action)}</small></div>
         <p>${esc(e.message)}</p>${e.detail ? `<details><summary>Details</summary><pre>${esc(e.detail)}</pre></details>` : ''}</li>`).join('')}</ul>
         <div class="row-actions"><button type="button" class="btn small ghost" data-hclear>Clear the list</button></div>` : '<p class="muted">No errors recorded.</p>'}
       <h3 class="h-sub">Other</h3>
@@ -92,7 +104,8 @@ const Health = (() => {
         <li>Drive bridge - last run ${esc(ago(g.bridgeAt))}${g.bridgeMs ? `, took ${ms(g.bridgeMs)}` : ''}${g.bridgeErrors?.length ? ` - <span class="warn-text">${esc(g.bridgeErrors[0])}</span>` : ''}</li>
         <li>Emails - ${num(g.mailToday)} sent today${g.mailFailed ? ` - <span class="warn-text">${num(g.mailFailed)} failed</span>` : ''}</li>
         <li>Phone notifications - ${num(h.push.phones)} phone${h.push.phones === 1 ? '' : 's'} signed up${h.push.failing ? ` - ${num(h.push.failing)} not answering` : ''}</li>
-        <li>Stored - ${num(h.db.counts.registers)} registers - ${num(h.db.counts.students)} students - ${num(h.db.counts.staff)} staff - ${num(h.db.counts.evidence)} POE files - ${num(h.db.counts.phones)} student phones</li>
+        <li>Stored - ${num(h.db.counts.registers)} registers - ${num(h.db.counts.students)} students - ${num(h.db.counts.staff)} staff - ${num(h.db.counts.evidence)} POE files - ${num(h.db.counts.phones)} student phone${h.db.counts.phones === 1 ? '' : 's'}</li>
+        <li>Versions - server ${esc(h.version)}${g.bridgeVersion ? ` - Drive bridge ${esc(g.bridgeVersion)}` : ''}</li>
       </ul>
       <div class="row-actions">
         <a class="btn small ghost" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare dashboard</a></div>`;

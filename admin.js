@@ -89,7 +89,7 @@ const Admin = (() => {
   const picks = { req: new Set(), stu: new Set(), staff: new Set(), phone: new Set(), reg: new Set() };
   const pickBox = (kind, id, label) => `<input type="checkbox" class="bpick" data-bpick="${kind}" value="${esc(id)}"${picks[kind].has(id) ? ' checked' : ''} aria-label="Select ${esc(label)}">`;
   /** The bar: "Select all N shown" and one button per action, each showing how many are ticked. */
-  const pickBar = (kind, n, actions) => `<div class="batch-bar" data-bar="${kind}"><label class="kchip"><input type="checkbox" data-bpickall="${kind}"><span>Select all ${n} shown</span></label>
+  const pickBar = (kind, n, actions) => `<div class="batch-bar" data-bar="${kind}"><label class="kchip"${n < 2 ? ' hidden' : ''}><input type="checkbox" data-bpickall="${kind}"><span>Select all ${n} shown</span></label>
       ${actions.map(([act, label, cls]) => `<button type="button" class="btn small ${cls || ''}" data-bact="${act}" data-label="${esc(label)}" disabled>${esc(label)}</button>`).join('')}</div>`;
   const shownPicks = (kind) => $$(`input[data-bpick="${kind}"]`).filter((i) => !i.closest('li')?.hidden);
   /** Keeps the bar's counts, disabled state and "select all" box in step with the ticks (no redraw, so searches stay). */
@@ -147,7 +147,7 @@ const Admin = (() => {
     const classes = [...new Set([...state.classes.map((c) => c.code), ...state.units.map((u) => u.classCode)])].sort();
     const units = state.units.filter((u) => u.classCode === rg.cls).sort((a, b) => a.code.localeCompare(b.code));
     return `<p class="muted small help">Tick registers marked by mistake and delete them.</p>
-      ${fold('regsHow', 'How this works', `<p class="muted small help">Use it for a wrong slot, a register marked twice or the wrong class. They go from the reports, the term register, Google Drive and the trainer's devices. A term register the HOD approved has to be returned first.</p>`)}
+      <p class="muted small help">Use it for a wrong slot, a register marked twice or the wrong class. They go from the reports, the term register, Google Drive and the trainer's devices. A term register the HOD approved has to be returned first.</p>
       <div class="list-tools"><select id="rgClass" aria-label="Class"><option value="">Choose a class</option>${classes.map((c) => `<option${c === rg.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select id="rgUnit" aria-label="Unit"><option value="">All units</option>${units.map((u) => `<option value="${esc(u.code)}"${u.code === rg.unit ? ' selected' : ''}>${esc(u.code)} - ${esc(u.name)}</option>`).join('')}</select></div>
       <div id="rgList">${rg.list ? regsList() : rg.cls ? '' : '<p class="muted">Choose a class to see its registers.</p>'}</div>`;
@@ -244,9 +244,9 @@ const Admin = (() => {
     const none = q ? '<p class="muted">Nothing matches that search.</p>' : '<p class="muted">Nothing is waiting. Trainers submit their term registers from Reports.</p>';
     const shown = Tables.slice('signoffs', waiting);
     for (const id of [...soPicked]) if (!waiting.some((s) => s.id === id)) soPicked.delete(id);
-    const bar = waiting.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-sopickall${shown.every((s) => soPicked.has(s.id)) ? ' checked' : ''}><span>Select all ${shown.length} shown</span></label>
+    const bar = waiting.length ? `<div class="batch-bar"><label class="kchip"${shown.length < 2 ? ' hidden' : ''}><input type="checkbox" data-sopickall${shown.every((s) => soPicked.has(s.id)) ? ' checked' : ''}><span>Select all ${shown.length} shown</span></label>
       <button type="button" class="btn primary small" id="soBatch"${soPicked.size ? '' : ' disabled'}>Approve selected${soPicked.size ? ` (${soPicked.size})` : ''}</button>
-      <span class="muted small">Each gets the comment: ${esc(OK_SAID.register)}</span></div>` : '';
+      <span class="muted small help">Approve selected gives each register the comment: ${esc(OK_SAID.register)}</span></div>` : '';
     box.innerHTML = (waiting.length ? `${bar}<ul class="mlist">${shown.map(item).join('')}</ul>${Tables.bar('signoffs', waiting)}` : none)
       + (done.length ? fold('signoffsDone', `Approved or returned (${done.length})`, `<ul class="mlist">${Tables.slice('signoffsDone', done).map(item).join('')}</ul>${Tables.bar('signoffsDone', done)}`) : '');
   }
@@ -282,9 +282,9 @@ const Admin = (() => {
     fill('m-marksheets', `<p class="muted small help">Trainers send their marksheets from Reports - Marks. Open one to review its marks and ${hasRole('HOD') ? 'approve' : 'receive'} it here - the latest marks show, including any the trainer changed after sending.</p>
       ${picker}
       <div class="chips" role="group" aria-label="Status">${chips}</div>
-      ${mine.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
+      ${mine.length ? `<div class="batch-bar"><label class="kchip"${mine.length < 2 ? ' hidden' : ''}><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
         <button type="button" class="btn primary small" id="msBatch"${msPicked.size ? '' : ' disabled'}>${verb} selected${msPicked.size ? ` (${msPicked.size})` : ''}</button>
-        ${hasRole('HOD') ? `<span class="muted small">Each gets the comment: ${esc(OK_SAID.marksheet)}</span>` : ''}</div>` : ''}
+        ${hasRole('HOD') ? `<span class="muted small help">Approve selected gives each marksheet the comment: ${esc(OK_SAID.marksheet)}</span>` : ''}</div>` : ''}
       ${list.length ? `<ul class="mlist">${list.map((m) => { const [c, l] = MS_LABEL[m.status] || ['pending', m.status]; return `<li class="${m.status === step ? 'pickable' : ''}">
         ${m.status === step ? `<input type="checkbox" class="so-pick" data-mspick="${esc(m.id)}"${msPicked.has(m.id) ? ' checked' : ''} aria-label="Select ${esc(m.classCode)} ${esc(m.unitCode)}">` : ''}
         <button type="button" class="mrow" data-msreview="${esc(m.classCode)}|${esc(m.unitCode)}"><span><b>${esc(m.classCode)} - ${esc(m.unitCode)}</b>
@@ -477,7 +477,7 @@ const Admin = (() => {
   function loadingHtml() {
     const units = state.units.filter((u) => u.trainerCode);
     const carry = units.filter((u) => u.continuing).length;
-    return `<p class="muted">${units.length ? `${units.length} class units loaded for ${esc(state.meta.term?.name || 'this term')}: ${units.length - carry} new, ${carry} carrying on from an earlier term.` : 'No loading uploaded for this term yet.'}</p>
+    return `<p class="muted">${units.length ? `${units.length} class units loaded for ${esc(state.meta.term?.name || 'this term')}${carry ? `: ${units.length - carry} new, ${carry} carrying on from an earlier term` : ''}.` : 'No loading uploaded for this term yet.'}</p>
       <p class="muted small help">Upload the department loading workbook; the app reads its <b>Subject Loading</b>, <b>List of Trainers</b> and <b>List of Subject</b> tabs only.</p>
       <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose loading workbook<input type="file" id="loadingFile" accept=".xlsx,.xlsm"></label>
       <div id="loadingPreview"></div>`;
@@ -875,7 +875,7 @@ const Admin = (() => {
   }
   function drawBackup(b) {
     const r = b.report || {}, who = r.email || b.archiveEmail || 'the backup account', pct = r.limit ? Math.round((r.used / r.limit) * 100) : 0;
-    const advice = `Ask IT to give <b>${esc(who)}</b> more Google Drive space, or switch the backup to another college account: set up the Drive bridge under that account (Technical Documentation, 4.3) and change the <b>Backup account</b> in Manage - Google Drive. Copies already made stay where they are.`;
+    const advice = `Ask IT to give <b>${esc(who)}</b> more Google Drive space, or back up to another college account (Technical Documentation, 4.3).`;
     const banner = b.level === 'full' ? `<div class="backup-alert full"><b>The backup account's Drive is ${pct}% full, so backups have stopped.</b> ${advice}</div>`
       : b.level === 'warn' ? `<div class="backup-alert"><b>The backup account's Drive is ${pct}% full.</b> Backups stop at ${Math.round(b.stopAt * 100)}%. ${advice}</div>` : '';
     // Until the Drive bridge reports the account's storage, there is no figure to show (not 0%).
@@ -895,7 +895,7 @@ const Admin = (() => {
       <div class="row-actions"><button type="button" class="btn" data-act="trainerBackupNow"${t.running ? ' disabled' : ''}>Backup Now - Personal Drives</button></div>`;
     const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === Number(b.plan.hour) ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     fill('m-backup', `${banner}
-      <p class="muted help">Approved POE documents that students keep in their own Drive are copied into <b>The ARK - Archive</b> in ${esc(who)}'s Drive, so the college keeps them after a student leaves.</p>
+      <p class="muted help">Approved POE documents that students keep in their own Drive are copied into <b>The ARK - Archive</b> in ${esc(who)}'s Drive, so the college keeps them after a student leaves. If you change the backup account, copies already made stay where they are.</p>
       ${gauge}
       ${r.wrongAccount ? `<p class="err-text small">The Drive bridge runs as ${esc(r.email)}, but students share their files with ${esc(r.wrongAccount)}. Make them the same account (Manage - Google Drive - Backup account).</p>` : ''}
       ${r.lastError && !r.wrongAccount ? `<p class="err-text small">${esc(r.lastError)}</p>` : ''}
@@ -939,6 +939,9 @@ const Admin = (() => {
     name: (a, b) => (b.active - a.active) || a.name.localeCompare(b.name), code: (a, b) => (b.active - a.active) || a.code.localeCompare(b.code, undefined, { numeric: true }),
     role: (a, b) => (b.active - a.active) || ['MIS', 'HOD', 'IAO', 'EAO', 'TRAINER'].findIndex((r) => a.roles.includes(r)) - ['MIS', 'HOD', 'IAO', 'EAO', 'TRAINER'].findIndex((r) => b.roles.includes(r)) || a.name.localeCompare(b.name),
     pin: (a, b) => (b.active - a.active) || Number(a.hasPin) - Number(b.hasPin) || a.name.localeCompare(b.name) };
+  // Each person is one row; tap it for their roles, end date and PIN. A saved change redraws the list, so the open rows are kept.
+  const staffOpen = new Set();
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('.st-more') && d.isConnected) staffOpen[d.open ? 'add' : 'delete'](d.closest('li').dataset.code); }, true);
   function drawStaff() {
     try {
       const q = $('#staffSearch')?.value || '';
@@ -946,7 +949,7 @@ const Admin = (() => {
       for (const id of [...picks.staff]) if (!cache.staff.some((x) => x.code === id) || lower(id) === lower(me()?.code || '')) picks.staff.delete(id);
       const noPin = cache.staff.filter((s) => s.active && !s.hasPin).length, def = cache.defaultPin;
       const firstPin = `<form id="defaultPinForm" class="default-pin"><div><b>First-time PIN</b>
-          <p class="muted small">${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}. Anyone without a PIN of their own signs in with it, then chooses their own.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p></div>
+          <p class="muted small">${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p><p class="muted small help">Anyone without a PIN of their own signs in with the first-time PIN, then chooses their own.</p></div>
         <span class="dp-row"><input id="defaultPin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" aria-label="First-time PIN" autocomplete="off">
         <button class="btn small primary">${def ? 'Change' : 'Set'}</button>${def ? '<button type="button" class="btn small ghost" data-act="clearDefaultPin">Remove</button>' : ''}</span></form>`;
       fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${plural(noPin, 'staff member')} can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
@@ -955,13 +958,13 @@ const Admin = (() => {
         ${pickBar('staff', cache.staff.filter((s) => lower(s.code) !== lower(me()?.code || '')).length, [['staff-off', 'Switch off selected'], ['staff-delete', 'Delete selected', 'danger-text']])}
         <ul class="mlist staff">${cache.staff.map((s, i) => `<li data-code="${esc(s.code)}" data-q="${esc((s.name + ' ' + s.code).toLowerCase())}" class="${s.active ? '' : 'gone'}">
           ${lower(s.code) === lower(me()?.code || '') ? '' : pickBox('staff', s.code, s.name)}
-          <span class="sn st-code">${esc(s.code)}</span>
-          <span><b>${esc(s.name)}</b></span>
+          <details class="st-more"${staffOpen.has(s.code) ? ' open' : ''}><summary><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="pill">Off</span>'}${s.active && !s.hasPin ? ' <span class="pill pending">No PIN yet</span>' : ''}${s.endsOn && s.endsOn < todayISO() ? ' <span class="pill rejected">Ended</span>' : ''}
+            <small>${esc(s.code)} - ${s.roles.map((r) => ROLE_LABEL[r] || r).join(', ') || 'no role yet'}${s.endsOn && s.endsOn >= todayISO() ? ` - until ${esc(fmtShort(s.endsOn))}` : ''}</small></summary>
           <span class="roles">${['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO', 'GUEST'].map((r) => `<label class="rolechip"><input type="checkbox" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}>${ROLE_LABEL[r]}</label>`).join('')}
-            ${['EAO', 'TRAINER', 'GUEST'].some((r) => s.roles.includes(r)) ? `<label class="ends small">Account ends<input type="date" data-ends value="${esc(s.endsOn || '')}"></label>${s.endsOn && s.endsOn < todayISO() ? ' <span class="pill rejected">Ended</span>' : ''}` : ''}</span>
+            ${['EAO', 'TRAINER', 'GUEST'].some((r) => s.roles.includes(r)) ? `<label class="ends small">Account ends<input type="date" data-ends value="${esc(s.endsOn || '')}"></label>` : ''}</span>
           <span class="st-actions"><button type="button" class="btn small" data-pin>${s.hasPin ? 'Reset PIN' : def ? 'Issue own PIN' : 'Issue PIN'}</button>
           <button type="button" class="btn small" data-active="${s.active ? '0' : '1'}">${s.active ? 'Switch off' : 'Switch on'}</button>
-          ${lower(s.code) === lower(me()?.code || '') ? '' : `<button type="button" class="btn small ghost danger-text" data-delstaff="${esc(s.code)}" data-name="${esc(s.name)}">Delete</button>`}</span></li>`).join('')}</ul>`)}
+          ${lower(s.code) === lower(me()?.code || '') ? '' : `<button type="button" class="btn small ghost danger-text" data-delstaff="${esc(s.code)}" data-name="${esc(s.name)}">Delete</button>`}</span></details></li>`).join('')}</ul>`)}
         <details class="mdone"><summary>Add a staff member</summary><form id="addStaff" class="grid2">
           <label>Staff code<input id="nsCode" required autocapitalize="characters" placeholder="ICT070"></label><label>Name<input id="nsName" required placeholder="ICT OTIENO .J"></label>
           <label>Role<select id="nsRole"><option value="TRAINER">Trainer</option><option value="IAO">Internal Assessment Officer</option><option value="EAO">External Assessment Officer (a visitor)</option><option value="GUEST">Guest - enters practical marks only</option></select></label>

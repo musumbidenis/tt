@@ -8,7 +8,7 @@
 const Analysis = (() => {
   const ALL = [['cat1', 'CAT 1'], ['cat2', 'CAT 2'], ['cat3', 'CAT 3'], ['prac1', 'PRAC 1'], ['prac2', 'PRAC 2'], ['prac3', 'PRAC 3']];
   const BIT = Object.fromEntries(ALL.map(([c], i) => [c, 1 << i]));   // same order as the server's MARK_COLS
-  const LEVELS = [['m', 'Mastery', 'M'], ['p', 'Proficient', 'P'], ['c', 'Competent', 'C'], ['n', 'Not Yet Competent', 'NYC']];
+  const LEVELS = [['m', 'Mastery', 'M', '80+'], ['p', 'Proficient', 'P', '65-79'], ['c', 'Competent', 'C', '50-64'], ['n', 'Not Yet Competent', 'NYC', 'below 50']];
   // Full heading on wide screens, the short one on a phone (styles.css swaps them) so the table needs no sideways scroll.
   const headOf = (full, short) => `<span class="an-full">${full}</span><span class="an-short" aria-hidden="true">${short}</span>`;
   const savedTicks = () => { try { const v = JSON.parse(localStorage.getItem('an:cols')); if (Array.isArray(v)) return new Set(v); } catch { /* none saved */ } return new Set(['cat1', 'cat2', 'cat3']); };
@@ -79,14 +79,14 @@ const Analysis = (() => {
           ${ALL.map(([c, label]) => `<label class="check"><input type="checkbox" data-antick="${c}"${an.ticked.has(c) ? ' checked' : ''}> ${label}</label>`).join('')}
         </div>
         <label class="check"><input type="checkbox" id="anThisTerm"${an.thisTerm ? ' checked' : ''}> Only marks entered this term</label></div>
-        <p class="muted small help">Units loaded for ${esc(termName)} - Mastery 80+ - Proficient 65–79 - Competent 50–64 - Not Yet Competent below 50. Tap a Not entered number to see who.</p>
+        <p class="muted small help">Units loaded for ${esc(termName)}. Tap a Not entered number to see who.</p>
       </div>
       ${!shown.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>Tick an assessment</b><span>Choose at least one CAT or PRAC to analyse.</span></div>'
       : rows.length ? `<div class="card table-card"><div class="table-wrap"><table class="report-table an-table">
         <thead><tr><th class="num">S/N</th>${all ? '<th class="an-ccol">Class</th>' : ''}<th>Unit</th><th>${headOf('Assessment', 'Test')}</th>${LEVELS.map(([k, l, s]) => `<th class="num an-${k}" title="${l}">${headOf(l, s)}</th>`).join('')}<th class="num">${headOf('Not entered', 'Missing')}</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>
-      <p class="an-key muted small">${LEVELS.map(([, l, s]) => `<b>${s}</b> ${l}`).join(' - ')} - <b>Missing</b> no mark yet</p>
+      <p class="an-key muted small help">${LEVELS.map(([, l, s, range]) => `<b>${s}</b> ${l} ${range}`).join(' - ')} - <b>Missing</b> no mark yet</p>
       <div class="row-actions table-actions">
         <button type="button" class="btn" data-act="analysis-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Excel</button>
         <button type="button" class="btn" data-act="analysis-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Save as PDF</button>
