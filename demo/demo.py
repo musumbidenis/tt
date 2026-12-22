@@ -284,7 +284,7 @@ def inserts(table, cols, rows):
     if part: yield head + ','.join(part) + ';'
 
 
-def copy_live(source=None, yes=False, large=False):
+def copy_live(source=None, yes=False, large=False, skip=(), only=()):
     """The live database is only read (exported). Everything is prepared in a private temporary folder, deleted at the end."""
     if database_id() and database_id() in LIVE_TOML.read_text(encoding='utf-8'): sys.exit('wrangler.demo.toml names the live database. Nothing was copied.')
     tmp = pathlib.Path(tempfile.mkdtemp(prefix='ark-copy-'))
@@ -311,15 +311,20 @@ def copy_live(source=None, yes=False, large=False):
         secret = next((r['value'] for r in demo_rows("SELECT value FROM meta WHERE key='auth_secret'")), '')
 
         sql, writes, counts = [], 0, {}
+        unknown = (set(skip) | set(only)) - set(tables_)
+        if unknown: sys.exit('No such table: ' + ', '.join(sorted(unknown)))
+        if only: replaced = [t for t in there if t in only]             # the rest of the demo stays as it is
+        else: replaced = [t for t in there if t != 'meta']
+        if replaced:
+            writes = sum(demo_rows('SELECT ' + ', '.join(f'(SELECT COUNT(*) FROM {t}) AS {t}' for t in replaced))[0].values())      # deleting is a write too
         if not secret:                                                  # nobody has signed in to the demo yet: give it its own key
             secret = secrets.token_hex(32)
             sql.append(f"INSERT INTO meta (key, value) VALUES ('auth_secret', {literal(secret)});")
-        for t in there:
-            if t != 'meta': sql.append(f'DELETE FROM {ident(t)};')
+        sql += [f'DELETE FROM {ident(t)};' for t in replaced]
         keep = ','.join(map(literal, KEEP_META))
-        sql.append(f'DELETE FROM meta WHERE key NOT IN ({keep});')
+        if not only: sql.append(f'DELETE FROM meta WHERE key NOT IN ({keep});')
         for t, create in tables_.items():
-            if t in NOT_COPIED: continue
+            if t in NOT_COPIED or t in skip or (only and t not in only): continue
             info = live.execute(f'PRAGMA table_info({ident(t)})').fetchall()
             cols = [c[1] for c in info]
             if t not in there: sql.append(create + ';')
@@ -337,16 +342,17 @@ def copy_live(source=None, yes=False, large=False):
             writes += len(rows) * (1 + len(live.execute(f'PRAGMA index_list({ident(t)})').fetchall()))      # each index is a write too
             sql += inserts(t, cols, rows)
         allowed = ','.join(map(literal, SETTINGS))
-        sql += inserts('meta', ['key', 'value'], live.execute(f'SELECT key, value FROM meta WHERE key IN ({allowed})').fetchall())
+        if not only: sql += inserts('meta', ['key', 'value'], live.execute(f'SELECT key, value FROM meta WHERE key IN ({allowed})').fetchall())
         now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
-        sql += inserts('meta', ['key', 'value'], [('roster_v', now + '#copy'), ('last_change', now), ('data_reset', now)])     # data_reset: devices drop what they kept from the earlier demo
+        if only: sql.append("DELETE FROM meta WHERE key IN ('roster_v', 'last_change');")
+        sql += inserts('meta', ['key', 'value'], [('roster_v', now + '#copy'), ('last_change', now)] + ([] if only else [('data_reset', now)]))     # data_reset: devices drop what they kept from the earlier demo
 
-        print(f"  {counts.get('staff', 0)} staff, {counts.get('trainees', 0)} students, {counts.get('sessions', 0)} registers, {counts.get('unit_marks', 0)} rows of marks, "
-              f"{counts.get('evidence', 0)} evidence records\n  about {writes:,} database writes, of the 100,000 a day the live app and the demo share")
+        print('  ' + ', '.join(f'{n:,} {t}' for t, n in sorted(counts.items(), key=lambda x: -x[1]) if n))
+        print(f'  about {writes:,} database writes, of the 100,000 a day the live app and the demo share')
         if writes > MAX_WRITES and not large:
-            sys.exit('That is a large part of the daily limit: past it, the LIVE app cannot save until 3.00 am. Nothing was copied.\nRun it on a quiet day with --large if that is acceptable.')
+            sys.exit('That is a large part of the daily limit: past it, the LIVE app cannot save until 3.00 am. Nothing was copied.\nCopy it in parts on different days (--skip evidence audit, then --only evidence, then --only audit), or use --large if that is acceptable.')
         if not yes:
-            print("\nThis replaces ALL the demo's data with REAL staff and student records. Anyone with the demo's address can then open it as they can the live app.")
+            print(f"\nThis replaces {'part of' if only else 'ALL'} the demo's data with REAL staff and student records. Anyone with the demo's address can then open it as they can the live app.")
             if input('Type COPY to go ahead: ').strip() != 'COPY': sys.exit('Nothing was copied.')
         path = tmp / 'demo.sql'
         path.write_text('\n'.join(sql), encoding='utf-8')
@@ -389,6 +395,8 @@ def main():
     p.add_argument('--local', action='store_true', help='reset a demo running on this computer (wrangler dev), with --toml and --url')
     p.add_argument('--toml', help='another copy of wrangler.demo.toml (for --local: the one wrangler dev was started with)')
     p.add_argument('--from-file', help='copy-live: use this export of the live database instead of making one')
+    p.add_argument('--skip', nargs='+', default=[], metavar='TABLE', help='copy-live: tables to leave out (they end up empty)')
+    p.add_argument('--only', nargs='+', default=[], metavar='TABLE', help='copy-live: copy just these tables, keeping the rest of the demo')
     p.add_argument('--yes', action='store_true', help='copy-live: do not ask')
     p.add_argument('--large', action='store_true', help='copy-live: go ahead even if it uses much of the daily write limit')
     a = p.parse_args()
@@ -399,7 +407,7 @@ def main():
     if a.command == 'deploy':
         deploy(); return
     if a.command == 'copy-live':
-        copy_live(a.from_file, a.yes, a.large); return
+        copy_live(a.from_file, a.yes, a.large, a.skip, a.only); return
     pin, mis = pins(a)
     if a.command == 'setup':
         create_database(); url = deploy()
