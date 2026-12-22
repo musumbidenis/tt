@@ -365,8 +365,8 @@ const PoeStaff = (() => {
         <div class="poe-run-container">${itemsHtml}</div>
         ${canAct ? `<div class="poe-view2-note"><textarea id="poeComment" rows="1" maxlength="500" placeholder="Note to the student; Needed to return."></textarea></div>` : ''}
         <div class="poe-view2-actions">
-          <div class="poe-nav"><button type="button" class="btn small" data-nav="${order[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Previous">‹ Prev</button>
-            <button type="button" class="btn small" data-nav="${order[i + 1] || ''}" ${i >= 0 && i < order.length - 1 ? '' : 'disabled'} aria-label="Next">Next ›</button></div>
+          <div class="poe-nav"><button type="button" class="btn small" data-nav="${order[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="‹ Prev student">‹ Prev</button>
+            <button type="button" class="btn small" data-nav="${order[i + 1] || ''}" ${i >= 0 && i < order.length - 1 ? '' : 'disabled'} aria-label="Next › student">Next ›</button></div>
           ${canAct ? `<div class="poe-decide2"><button type="button" class="btn danger small" data-decide="returned" id="poeReturnBtn" disabled>Return</button>
             ${studentItems.every((x) => x.status === 'approved') ? '<button type="button" class="btn primary small" disabled>Approved</button>' : '<button type="button" class="btn primary small" data-decide="approved">Approve</button>'}</div>` : ''}
         </div>

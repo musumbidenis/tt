@@ -99,8 +99,8 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 
 | Tab | Who sees it | What it is for |
 |---|---|---|
-| **ATT** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
-| **Report(s)** | Everyone | Term registers (Attendance) and marksheets (Marks). |
+| **Attendance** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
+| **Reports** | Everyone | Term registers (Attendance) and marksheets (Marks). |
 | **POE** | Everyone | Students' evidence: review, approve or return (By unit, By student), and the panels' **Verification**. |
 | **Tools** | Trainers and HODs | Professional tools: learning plans, session plans and assessment tools. **Coming soon.** |
 | **Absences** | HOD and MIS Officer | Students who have missed more lessons than the limit you set. |
@@ -115,7 +115,7 @@ The **Tools** tab shows what is coming: learning plans, session plans and assess
 
 A **red dot** on a tab shows how many things are waiting for you (evidence to review, students over the absence limit, requests in Manage).
 
-On a **phone** the tabs run along the bottom of the screen. On a **computer or a tablet held sideways** they become a side bar on the left.
+On a **phone** the tabs run along the bottom of the screen. If you have more than five tabs, the last button is **More**: tap it for the rest, including **Profile**. The phone's **Back** button returns to the tab you were on before. On a **computer or a tablet held sideways** they become a side bar on the left.
 <p align="center">
 <img src="images/desktop-register.png" width="760" alt="The staff app on a computer, with the side bar and the term register">
 </p>
@@ -141,7 +141,7 @@ All long tables behave the same way:
 
 ### 3.1 Choose the lesson
 
-Open **ATT**.
+Open **Attendance**. To delete a register made by mistake, tap **More options** under the button that opens the register.
 
 1. **Class** and **Unit**: only the ones in your loading are offered.
 2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday). A CAT week says *Week 6 - CAT*.
@@ -272,7 +272,7 @@ Every student's QR ID is shown in their Student-POE app (on their profile).
 
 ## 5. Reports: the term register
 
-Open **Report(s)** and choose **Attendance** at the top.
+Open **Reports** and choose **Attendance** at the top.
 
 ### 5.1 Choose what to see
 
@@ -330,7 +330,7 @@ Choosing an earlier term shows that term's register read-only, with a notice tha
 
 ## 6. Marks (continuous assessment)
 
-Open **Report(s) → Marks** and choose the class and unit. For a class with streams, the **Stream** choice works as in [5.1](#51-choose-what-to-see): **All streams** (or your own streams together) puts every student in one table with their stream letter, or choose one stream. Each student's marks are still kept with their own stream, and you can only change the marks of the streams you teach. **Export Excel marksheet** exports the streams on screen in one marksheet.
+Open **Reports → Marks** and choose the class and unit. For a class with streams, the **Stream** choice works as in [5.1](#51-choose-what-to-see): **All streams** (or your own streams together) puts every student in one table with their stream letter, or choose one stream. Each student's marks are still kept with their own stream, and you can only change the marks of the streams you teach. **Export Excel marksheet** exports the streams on screen in one marksheet.
 
 | Column | Meaning |
 |---|---|
@@ -476,8 +476,8 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 
 When a new term starts, every register and mark from the previous term is **locked**. To let a trainer correct one:
 
-- **Registers**: open **Report(s)**, choose the earlier **Term**, the class and unit, and tap **Unlock for 7 days**. Tap **Lock again** when the correction is done.
-- **Marks**: open **Report(s) → Marks** for the class and unit and tap **Unlock … for 7 days** in the notice above the table.
+- **Registers**: open **Reports**, choose the earlier **Term**, the class and unit, and tap **Unlock for 7 days**. Tap **Lock again** when the correction is done.
+- **Marks**: open **Reports → Marks** for the class and unit and tap **Unlock … for 7 days** in the notice above the table.
 
 The unlock lasts 7 days, then the register locks again by itself. Registers that a device had not sent before the term ended are still accepted: only changes are locked.
 
@@ -704,12 +704,12 @@ Files can be up to 20 MB. If the camera inside the app cannot start on a device,
 
 ### 12.4 Submissions
 
-The **Submissions** tab has three blocks. Tap a heading to open or close it. **My POE submissions** and **My attendance** are tables: type in **Search**, narrow them down with the choices beside it (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. **My scanned check-in(s)** has its own **Sort**.
+The **Submissions** tab has three blocks. Tap a heading to open or close it. **My POE submissions** and **My attendance** are tables: type in **Search**, narrow them down with the choices beside it (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. **My scanned check-ins** has its own **Sort**.
 
 | Block | What it shows |
 |---|---|
-| **My POE submissions** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment(s):** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
-| **My scanned check-in(s)** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
+| **My POE submissions** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment:** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
+| **My scanned check-ins** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
 | **My attendance** | Every lesson your trainers marked, with your mark, and a summary of lessons present, late, absent and excused with your percentage. It is updated whenever you are online, and kept on your device as your own copy. |
 
 <p align="center">

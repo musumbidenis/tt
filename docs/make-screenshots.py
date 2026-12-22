@@ -239,7 +239,7 @@ def staff(pw, browser, pdf64):
     pg.evaluate('window.scrollTo(0, 0)')
     pg.click('#poe [data-mode=verify]'); pg.wait_for_selector('#poe .panel', timeout=15000)
     shot(pg, 'poe-verify.png')
-    # Absences: a section of Report(s)
+    # Absences: a section of Reports
     pg.click('.tabs button[data-tab=reports]'); pg.click('#reportMode [data-rmode=absences]')
     pg.wait_for_selector('#alerts table, #alerts .empty-state', timeout=15000)
     shot(pg, 'absences.png')
@@ -258,10 +258,10 @@ def staff(pw, browser, pdf64):
     group('system'); pg.wait_for_selector('#m-backup .gauge', timeout=15000)
     shot(pg, 'manage-backup.png', '#m-backup')
     # Tools (coming soon)
-    pg.click('.tabs button[data-tab=tools]'); pg.wait_for_timeout(400)
+    pg.click('#moreBtn'); pg.click('#moreList [data-more=tools]'); pg.wait_for_timeout(400)
     shot(pg, 'tools.png')
     # Profile
-    pg.click('.tabs button[data-tab=me]'); pg.wait_for_timeout(500)
+    pg.click('#moreBtn'); pg.click('#moreList [data-more=me]'); pg.wait_for_timeout(500)
     shot(pg, 'profile.png')
     ctx.close()
 

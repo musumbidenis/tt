@@ -45,7 +45,7 @@
 
 <div id="installBanner" class="install-banner" hidden></div>
 
-<main>
+<main><h1 id="viewTitle" class="sr">Check-in</h1>
   <div id="warning" class="card warn-banner" hidden></div>
 
   <section id="googleGate" class="card" hidden aria-live="polite"></section>
@@ -102,7 +102,7 @@
 
   <div class="view-poe">
   <section id="poeCard" class="card" hidden>
-    <h2>Send POE(s)</h2>
+    <h2>Send evidence</h2>
     <p class="muted small" id="poeIntro">Scan your marked CAT or practical like a document. It is saved on this device first and goes to your own Google Drive when you have internet. Your trainer then approves it.</p>
     <div id="poeGoogle" class="google-row" hidden></div>
     <div id="poeAs" class="poe-as" hidden></div>
@@ -128,7 +128,7 @@
     <div id="poeList"></div>
   </details>
   <details id="historyCard" class="card fold-card" hidden>
-    <summary><h2>My scanned check-in(s)</h2><span id="historyCount" class="count-pill"></span></summary>
+    <summary><h2>My scanned check-ins</h2><span id="historyCount" class="count-pill"></span></summary>
     <div class="list-tools"><select id="histSort" aria-label="Sort my check-ins"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="unit">By unit</option><option value="status">By status</option></select></div>
     <ul id="history" class="history"></ul>
   </details>

@@ -70,7 +70,7 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `admin.js` | **Manage** tab: approvals, overview, term, loading, class lists, staff and PINs, Drive card, archive and delete. |
 | `poe-staff.js` | **POE** tab: evidence lists, preview (pdf.js), decisions, receiving, By student table. |
 | `alerts.js` | **Absences** tab. |
-| `marks.js` | **Report(s) → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
+| `marks.js` | **Reports → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
 | `report.js` | `TermReport`: builds the term register (12 weeks × 3 cells, hours, %), the strip and sheet views, the printable register and export data. |
 | `tables.js` | `Tables`: shared paging, sorting, Excel and PDF export of any table. |
 | `xlsx.js` | Excel reading and writing on JSZip: the class register and marksheet templates, and plain one-sheet workbooks. |
@@ -672,7 +672,7 @@ Keep to these on every screen, export and printout:
 - **Plain, friendly words** in sentence case; no jargon ("VAPID", "webhook").
 - **Little at a time.** A label says only what is needed to choose: *Week 6 - 12 Oct*, *Week 6 - CAT*, not every date of the week.
 - **A hyphen with spaces ( - ) separates pieces of information**: *FOP - Fundamentals of Programming*, *Lesson 2 - 9.00–10.30*, *CAT 1 - stream A*, *12 sat - 3 absent*. Not "·" and not "—". An en dash stays only inside a range (*9.00–10.30*); a dash inside a sentence is punctuation, not a separator.
-- **Short tab names**: ATT, Report(s), POE, Tools, Absences, Manage, Profile.
+- **Short, whole-word tab names**: Attendance, Reports, POE, Board, Tools, Manage, Practicals, Profile. Never "(s)": use `plural(n, 'register')` from `tables.js`.
 - **The department** is written *Department of Computing and Informatics* on documents (the marksheet's title block, in `templates/marksheet.xlsx` and the Drive copy).
 
 Registers saved before 4.25.2 keep "·" in their stored lesson label (for example *CAT 1 · Lesson 3 · 10.30–12.00*); code that reads a label accepts either.

@@ -377,7 +377,7 @@ const Verify = (() => {
         toast(`Deleted ${n}`, 'ok'); vPicked.clear(); vs.data = null; redraw();
       }
       if (act === 'del-panel') {
-        if (!confirm(`Delete ${a.dataset.name}${Number(a.dataset.n) ? ` and the ${a.dataset.n} class-unit(s) given to it, with their checks` : ''}? This cannot be undone.`)) return true;
+        if (!confirm(`Delete ${a.dataset.name}${Number(a.dataset.n) ? ` and the ${plural(a.dataset.n, 'class-unit')} given to it, with their checks` : ''}? This cannot be undone.`)) return true;
         await call('deletePanel', { id: a.dataset.id }, 'Panel deleted'); vs.data = null; redraw();
       }
       if (act === 'del-ver') {

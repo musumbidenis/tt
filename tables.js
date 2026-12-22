@@ -8,6 +8,9 @@
  * Needs app.js ($, esc, download, toast, todayISO) and Xlsx.simple (xlsx.js). */
 'use strict';
 
+/** "1 register", "3 registers": a count with its word, never "register(s)". */
+function plural(n, one, many = one + 's') { return `${n} ${Number(n) === 1 ? one : many}`; }
+
 const Tables = (() => {
   const SIZES = [10, 25, 30, 50, 100];
   const st = new Map(), redraw = new Map(), start = new Map([['marks', 30], ['register', 30], ['signoffs', 30]]);

@@ -70,7 +70,7 @@ const Marks = (() => {
   /** Sends one marksheet's unsent rows (or, with no arguments, every marksheet's) through the shared outbox. */
   async function sendMarks(only) {
     const out = await outbox({ registers: false, marks: true, ...(only ? { only } : {}) }).catch((e) => { wakeOutbox(); throw e; });
-    if (out.held) toast(`${out.held} mark(s) were entered in a term that has ended, so they were kept as they were. The HOD or MIS Officer can unlock them.`, 'err');
+    if (out.held) toast(`${plural(out.held, 'mark')} kept as before, because the term has ended. The HOD or MIS Officer can unlock them.`, 'err');
     return out.marks;
   }
   async function push(cls, unit) {
@@ -87,7 +87,7 @@ const Marks = (() => {
       const idx = await getLocal('marksIndex', { keys: [] });
       for (const key of idx.keys || []) { const [cls, unit] = key.slice(key.indexOf(':') + 1).split('|'); await load(cls, unit); }
       sent = await sendMarks();
-      if (sent && !quiet) toast(`Marks sent for ${sent} student(s)`, 'ok');
+      if (sent && !quiet) toast(`Marks sent for ${plural(sent, 'student')}`, 'ok');
     } catch (e) { if (!quiet) toast('Marks not sent yet: ' + e.message, 'err'); }
     finally { ms.sending = false; }
     if (state.reportMode === 'marks') status();

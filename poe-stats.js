@@ -114,8 +114,8 @@ const PoeStats = (() => {
           ${th('pct', '% done', 'num')}${th('not', 'Not submitted', 'num')}${th('pending', 'To check', 'num')}
           ${th('approved', 'Verified', 'num')}${th('returned', 'Returned', 'num')}</tr></thead>
           <tbody>${page.map((c) => `
-            <tr class="ps-row" data-cls="${esc(c.key)}" tabindex="0" aria-expanded="${S.open.has(c.key)}">
-              <td><span class="ps-caret">${S.open.has(c.key) ? '▾' : '▸'}</span> <b>${esc(rowLabel(c))}</b>${byUnit() && c.trainerName && S.data.byTrainer === 'all' ? `<small class="tadm">${esc(c.trainerName)}</small>` : ''}</td>
+            <tr class="ps-row" data-cls="${esc(c.key)}">
+              <td><button type="button" class="ps-open" aria-expanded="${S.open.has(c.key)}"><span class="ps-caret" aria-hidden="true">${S.open.has(c.key) ? '▾' : '▸'}</span> <b>${esc(rowLabel(c))}</b></button>${byUnit() && c.trainerName && S.data.byTrainer === 'all' ? `<small class="tadm">${esc(c.trainerName)}</small>` : ''}</td>
               <td class="num">${c.students}</td>
               <td class="num">${c.submitted} ${pctBar(c.pct)}</td>
               <td class="num">${c.pct}%</td>
@@ -171,15 +171,12 @@ const PoeStats = (() => {
   }
 
   /* ---------- events (bound once, scoped to #poestats) ---------- */
-  function toggle(key) { if (S.open.has(key)) S.open.delete(key); else S.open.add(key); draw(); }
+  function toggle(key) { if (S.open.has(key)) S.open.delete(key); else S.open.add(key); draw(); $$('#poestats .ps-row').find((r) => r.dataset.cls === key)?.querySelector('.ps-open').focus({ preventScroll: true }); }
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#poestats')) return;
     const a = e.target.closest('[data-act]');
     if (a) { if (a.dataset.act === 'stats-xlsx') exportXlsx(); else if (a.dataset.act === 'stats-pdf') exportPdf(); return; }
     const r = e.target.closest('.ps-row'); if (r) toggle(r.dataset.cls);
-  });
-  document.addEventListener('keydown', (e) => {
-    const r = e.target.closest?.('.ps-row'); if (r && e.target.closest('#poestats') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(r.dataset.cls); }
   });
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'statsQ') return;

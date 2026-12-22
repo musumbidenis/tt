@@ -574,14 +574,14 @@ const Admin = (() => {
       ${(() => {
         const arch = archivedGroups();
         return arch.length ? fold('archived', `Archived classes (${arch.length})`, `<ul class="mlist archived-list">${arch.map((g) => `<li><span><b>${esc(g.label)}</b>
-          <small>${g.students} student(s) - archived ${esc(fmtShort(g.at))}${g.by ? ' by ' + esc(g.by) : ''}</small></span>
+          <small>${plural(g.students, 'student')} - archived ${esc(fmtShort(g.at))}${g.by ? ' by ' + esc(g.by) : ''}</small></span>
           <span class="st-actions"><button type="button" class="btn small" data-restore="${esc(g.label)}">Bring back</button>
           <button type="button" class="btn small danger" data-delete="${esc(g.label)}">Delete…</button></span></li>`).join('')}</ul>`) : '';
       })()}
       ${(() => {
         const empty = state.classes.filter((c) => state.units.some((u) => u.classCode === c.code) && !/[,/]/.test(c.code) && !count(c.code)).map((c) => c.code).sort();
         return empty.length ? `<details class="mdone"><summary>${empty.length} classes in the loading have no students yet</summary><p class="small">${empty.map(esc).join(' - ')}</p>
-          <p class="muted small">Trainers see an empty register for these. Upload their class registers above and tick the matching stream(s).</p></details>` : '';
+          <p class="muted small">Trainers see an empty register for these. Upload their class registers above and tick the matching stream.</p></details>` : '';
       })()}`;
   }
 
@@ -599,7 +599,7 @@ const Admin = (() => {
       diff = `<div class="diff">
         <p class="d-add"><b>${d.added.length}</b> new student(s)${d.added.length ? ' → ' + Object.entries(d.added.reduce((m, a) => { m[a.classCode] = (m[a.classCode] || 0) + 1; return m; }, {})).map(([s, n]) => `${esc(s.split(' ').pop())} ${n}`).join(', ') : ''}</p>
         <p><b>${d.unchanged}</b> already on the list</p>
-        ${d.confirmed.length ? `<p class="d-add"><b>${d.confirmed.length}</b> student(s) added by trainers are confirmed by this list</p>` : ''}
+        ${d.confirmed.length ? `<p class="d-add"><b>${d.confirmed.length}</b> added by trainers and confirmed by this list</p>` : ''}
         ${d.moved.length ? `<p class="warn-text"><b>${d.moved.length}</b> moving from another class: ${d.moved.slice(0, 3).map((m) => `${esc(m.name)} (${esc(m.from)})`).join(', ')}${d.moved.length > 3 ? '…' : ''}</p>` : ''}
         ${d.renamed.length ? `<label class="check"><input type="checkbox" class="useNew" ${imp.useNewNames ? 'checked' : ''}>Use this list's spelling for ${d.renamed.length} name(s): ${d.renamed.slice(0, 2).map((r) => `${esc(r.old)} → ${esc(r.name)}`).join('; ')}${d.renamed.length > 2 ? '…' : ''}</label>` : ''}
         ${d.missing.length ? `<fieldset class="missing"><legend>${d.missing.length} on the app's list but not in this file. Tick anyone who has left:</legend>
@@ -666,7 +666,7 @@ const Admin = (() => {
     const imp = readImportCard(card);
     if (!imp.misClass) { toast('Enter the class code', 'err'); return; }
     const loadedClasses = state.classes.some((c) => state.units.some((u) => u.classCode === c.code));
-    if (!imp.streams.length && loadedClasses) { toast('Tick the class or stream(s) from the loading that this list belongs to; trainers mark by those names', 'err'); return; }
+    if (!imp.streams.length && loadedClasses) { toast('Tick the class or stream from the loading that this list belongs to; trainers mark by those names', 'err'); return; }
     if (!imp.streams.length && !confirm(`No streams ticked. Add all ${imp.students.length} students to a class called ${imp.misClass}?`)) return;
     const btn = card.querySelector(apply ? '[data-apply]' : '[data-preview]');
     busy(btn, true, apply ? 'Saving…' : 'Checking…');
@@ -739,7 +739,7 @@ const Admin = (() => {
   }
   function askDelete(g) {
     dialog(`<div class="scan-head"><strong>Delete ${esc(g.label)} for good</strong><button type="button" class="btn small ghost" data-close>Cancel</button></div>
-      <p>This removes ${esc(g.label)} from the database: its ${g.students} student(s), loading in every term, registers, QR check-ins, marks, sign-offs and evidence records.</p>
+      <p>This removes ${esc(g.label)} from the database: its ${plural(g.students, 'student')}, loading in every term, registers, QR check-ins, marks, sign-offs and evidence records.</p>
       <p><b>The Google Drive copies stay</b> (attendance sheets, marksheets and the students' evidence files). A file with everything being deleted is saved to this device first.</p>
       <label>Type <b>${esc(g.label)}</b> to confirm<input id="delConfirm" autocomplete="off"></label>
       <button type="button" class="btn danger solid" data-delete-go="${esc(g.label)}">Save a copy and delete</button>`);
@@ -899,7 +899,7 @@ const Admin = (() => {
       ${r.wrongAccount ? `<p class="err-text small">The Drive bridge runs as ${esc(r.email)}, but students share their files with ${esc(r.wrongAccount)}. Make them the same account (Manage - Google Drive - Backup account).</p>` : ''}
       ${r.lastError && !r.wrongAccount ? `<p class="err-text small">${esc(r.lastError)}</p>` : ''}
       ${last}
-      <p class="small">${b.waiting ? `<b>${b.waiting}</b> approved document(s) waiting for the next backup.` : 'Every approved document is backed up.'}</p>
+      <p class="small">${b.waiting ? `<b>${b.waiting}</b> approved and waiting for the next backup.` : 'Every approved document is backed up.'}</p>
       ${trainersBox}
       ${b.gaveUp.length ? fold('backupFailed', `${b.gaveUp.length} could not be copied`, `<ul class="mlist">${b.gaveUp.map((g) => `<li><span><b>${esc(g.name)}</b><small>${esc(g.admNo)} - ${esc(g.what)} - ${esc(g.error)}</small></span></li>`).join('')}</ul>
         <p class="muted small">Usually the student deleted the file or stopped sharing it.</p><button type="button" class="btn small" data-act="backupRetry">Try these again</button>`) : ''}
@@ -948,7 +948,7 @@ const Admin = (() => {
           <p class="muted small">${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}. Anyone without a PIN of their own signs in with it, then chooses their own.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p></div>
         <span class="dp-row"><input id="defaultPin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" aria-label="First-time PIN" autocomplete="off">
         <button class="btn small primary">${def ? 'Change' : 'Set'}</button>${def ? '<button type="button" class="btn small ghost" data-act="clearDefaultPin">Remove</button>' : ''}</span></form>`;
-      fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${noPin} staff member(s) can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
+      fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${plural(noPin, 'staff member')} can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
         ${fold('staff', `Show the staff (${cache.staff.length})`, `<div class="list-tools"><input type="search" id="staffSearch" placeholder="Search staff" aria-label="Search staff">
         <select id="staffSort" aria-label="Sort staff"><option value="name">By name</option><option value="code">By staff code</option><option value="role">By role</option><option value="pin">No PIN yet first</option></select></div>
         ${pickBar('staff', cache.staff.filter((s) => lower(s.code) !== lower(me()?.code || '')).length, [['staff-off', 'Switch off selected'], ['staff-delete', 'Delete selected', 'danger-text']])}
@@ -1002,7 +1002,7 @@ const Admin = (() => {
       }
       if (!pairs.size) throw new Error('No rows with both an admission number and a registration code (like 0320134P/CSC/6/2025/130) were found');
       const res = need(await api('importRegCodes', { rows: [...pairs].map(([admNo, regCode]) => ({ admNo, regCode })) }));
-      out.innerHTML = `<b class="ok-text">${res.updated} registration code${res.updated === 1 ? '' : 's'} saved.</b>${res.unknown.length ? ` ${res.unknown.length} admission number(s) are not on any class list: ${res.unknown.slice(0, 5).map(esc).join(', ')}${res.unknown.length > 5 ? '…' : ''}` : ''}`;
+      out.innerHTML = `<b class="ok-text">${res.updated} registration code${res.updated === 1 ? '' : 's'} saved.</b>${res.unknown.length ? ` Not on any class list, ${plural(res.unknown.length, 'admission number')}: ${res.unknown.slice(0, 5).map(esc).join(', ')}${res.unknown.length > 5 ? '…' : ''}` : ''}`;
       pullRoster({ silent: true });
     } catch (e) { out.innerHTML = `<span class="err-text">${esc(e.message)}</span>`; }
   }

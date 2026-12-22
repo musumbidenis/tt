@@ -28,6 +28,7 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9 4.5v15"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/></symbol>
   <symbol id="i-rows" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
@@ -74,15 +75,16 @@
   </div>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button data-tab="mark" class="active" role="tab"><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg>ATT</button>
-  <button data-tab="reports" role="tab"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Report(s)</button>
-  <button data-tab="poe" role="tab"><svg class="i" aria-hidden="true"><use href="#i-poe"/></svg>POE<span id="poeCount" class="dot" hidden></span></button>
-  <button data-tab="board" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Board</button>
-  <button data-tab="tools" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-tools"/></svg>Tools</button>
-  <button data-tab="manage" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-manage"/></svg>Manage<span id="manageCount" class="dot" hidden></span></button>
-  <button data-tab="sumprac" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Practicals</button>
-  <button data-tab="me" role="tab"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg>Profile</button>
+<nav class="tabs" aria-label="Main">
+  <button type="button" data-tab="mark" class="active"><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg>Attendance</button>
+  <button type="button" data-tab="reports"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Reports</button>
+  <button type="button" data-tab="poe"><svg class="i" aria-hidden="true"><use href="#i-poe"/></svg>POE<span id="poeCount" class="dot" hidden></span></button>
+  <button type="button" data-tab="board" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Board</button>
+  <button type="button" data-tab="tools" hidden><svg class="i" aria-hidden="true"><use href="#i-tools"/></svg>Tools</button>
+  <button type="button" data-tab="manage" hidden><svg class="i" aria-hidden="true"><use href="#i-manage"/></svg>Manage<span id="manageCount" class="dot" hidden></span></button>
+  <button type="button" data-tab="sumprac" hidden><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Practicals</button>
+  <button type="button" data-tab="me"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg>Profile</button>
+  <button type="button" id="moreBtn" aria-haspopup="dialog" hidden><svg class="i" aria-hidden="true"><use href="#i-more"/></svg>More</button>
 </nav>
 </div>
 
@@ -90,7 +92,7 @@
   <div id="boardBanner" hidden></div>
   <div id="syncWarn" class="card warn-banner" hidden></div>
   <!-- MARK -->
-  <section id="tab-mark" class="tab active">
+  <section id="tab-mark" class="tab active"><h1 class="sr">Attendance</h1>
     <div id="emptyRoster" class="card notice" hidden>
       <img class="crest-big" src="icons/rvnp-logo.png" alt="" width="72" height="72">
       <h2>No classes for you yet</h2>
@@ -115,7 +117,7 @@
       <label id="repeatBox" class="repeat-row" hidden><input type="checkbox" id="repeatOn"> <span id="repeatText">Repeat this slot every week</span></label>
       <input type="hidden" id="fDate"><input type="hidden" id="fPeriod"><input type="hidden" id="fSlots" value="1">
       <button type="submit" class="btn primary" id="openBtn" disabled>Choose a slot on the timetable</button>
-      <button type="button" class="btn ghost small danger del-regs" id="delRegsBtn">Delete registers</button>
+      <details class="more-opts"><summary>More options</summary><button type="button" class="btn ghost small danger del-regs" id="delRegsBtn">Delete registers</button></details>
     </form>
 
     <div id="register" class="card register" hidden>
@@ -160,7 +162,7 @@
   </section>
 
   <!-- REPORTS -->
-  <section id="tab-reports" class="tab">
+  <section id="tab-reports" class="tab"><h1 class="sr">Reports</h1>
     <div id="reportMode" class="view-tabs report-mode" role="group" aria-label="Show">
       <button type="button" data-rmode="attendance" aria-pressed="true">Attendance</button>
       <button type="button" data-rmode="marks" aria-pressed="false">Marks</button>
@@ -202,18 +204,18 @@
       <button class="btn ghost" id="printQR" disabled title="Not available right now">Print QR ID cards</button>
     </div>
 
-    <!-- ABSENCES (HOD and MIS Officer): its own Report(s) section - students who have missed more than the limit -->
+    <!-- ABSENCES (HOD and MIS Officer): its own Reports section - students who have missed more than the limit -->
     <div id="alerts"></div>
     <!-- ANALYSIS: how many trainees reached each competency level in every CAT, per unit loaded for the term -->
     <div id="analysis"></div>
   </section>
 
   <!-- POE: students' evidence. POE stats is hosted inside this tab as a section (see poe-staff.js). -->
-  <section id="tab-poe" class="tab"><div id="poe"></div></section>
-  <section id="tab-board" class="tab"><div id="board"></div></section>
+  <section id="tab-poe" class="tab"><h1 class="sr">POE</h1><div id="poe"></div></section>
+  <section id="tab-board" class="tab"><h1 class="sr">Board</h1><div id="board"></div></section>
 
   <!-- TOOLS (trainers and HODs): learning plans, session plans, assessment tools -->
-  <section id="tab-tools" class="tab">
+  <section id="tab-tools" class="tab"><h1 class="sr">Tools</h1>
     <div class="card">
       <div class="msec-head">
         <div>
@@ -284,13 +286,13 @@
 
 
   <!-- MANAGE (HOD and MIS Officer) -->
-  <section id="tab-manage" class="tab"><div id="manage"></div></section>
+  <section id="tab-manage" class="tab"><h1 class="sr">Manage</h1><div id="manage"></div></section>
 
   <!-- SUMMATIVE PRACTICALS (MIS, HOD, IAO, TRAINER, EAO) -->
-  <section id="tab-sumprac" class="tab"><div id="sumprac"></div></section>
+  <section id="tab-sumprac" class="tab"><h1 class="sr">Practicals</h1><div id="sumprac"></div></section>
 
   <!-- Profile -->
-  <section id="tab-me" class="tab">
+  <section id="tab-me" class="tab"><h1 class="sr">Profile</h1>
     <div class="card profile-card">
       <div>
         <h2 id="meName"></h2>
@@ -396,6 +398,7 @@
 </dialog>
 
 <dialog id="poeDialog" class="sheet-dialog wide poe-dialog" aria-label="Evidence"><div id="poeDialogBody"></div></dialog>
+<dialog id="moreDialog" class="sheet-dialog more-dialog" aria-labelledby="moreTitle"><div class="scan-head"><strong id="moreTitle">More</strong><button type="button" class="btn small ghost" data-moreclose>Close</button></div><div id="moreList" class="more-list"></div></dialog>
 <dialog id="delRegsDialog" class="sheet-dialog wide" aria-label="Delete registers"><div id="delRegsBody"></div></dialog>
 <dialog id="adminDialog" class="sheet-dialog wide" aria-label="Manage"><div id="adminDialogBody"></div></dialog>
 <dialog id="noticeDialog" class="sheet-dialog wide" aria-label="Messages"><div id="noticeBody"></div></dialog>

@@ -1,4 +1,4 @@
-/* Absences section (HOD and MIS Officer): the last section under Report(s) - students who have missed more lessons
+/* Absences section (HOD and MIS Officer): the last section under Reports - students who have missed more lessons
  * of a unit than the limit set here. The list can be searched, sorted, and saved as Excel or PDF.
  * Uses app.js (api, state, $, esc, toast, hasRole, me) and tables.js (Tables). */
 'use strict';

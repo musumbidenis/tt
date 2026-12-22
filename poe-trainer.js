@@ -184,7 +184,7 @@ const PoeTrainer = (() => {
       if (kind === 'pdf') { download(`${base} - index.pdf`, indexPdf); return; }
       const files = withFiles();
       if (!files.length) { toast('Nothing uploaded to bundle yet', 'err'); return; }
-      toast(`Building a bundle of ${files.length} file(s)…`);
+      toast(`Building a bundle of ${plural(files.length, 'file')}…`);
       const zip = new JSZip();
       zip.file('POE index.pdf', indexPdf);
       for (let i = 0; i < files.length; i++) {

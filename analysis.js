@@ -1,4 +1,4 @@
-/* Analysis section under Report(s): for the units loaded in a term, how many trainees reached each competency level
+/* Analysis section under Reports: for the units loaded in a term, how many trainees reached each competency level
  * in the assessments ticked (CAT 1-3, PRAC 1-3), per class and unit, and who has no mark yet. Levels: Mastery 80+,
  * Proficient 65–79, Competent 50–64, Not Yet Competent below 50. Counted on the server from the marks sent, so it
  * needs internet. A trainer sees their own units; the HOD, MIS Officer and Internal Assessment Officer see every unit.

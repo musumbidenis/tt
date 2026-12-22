@@ -179,7 +179,7 @@ const POE = (() => {
         <tbody>${page.map((r, i) => `<tr${r.local ? ` data-local="${esc(r.id)}"` : ''}><td class="num">${first + i + 1}</td>
           <td><b>${esc(r.item)}</b>${r.version ? ` v${r.version}` : ''}<span class="sub">${esc(r.unit)}</span></td>
           <td class="small">${esc(shortDate(r.at))}</td>
-          <td><span class="pill ${r.cls}">${esc(r.label)}</span>${r.note ? `<span class="sub">${r.local ? esc(r.note) : `<b>Comment(s):</b> ${esc(r.note)}`}</span>` : ''}
+          <td><span class="pill ${r.cls}">${esc(r.label)}</span>${r.note ? `<span class="sub">${r.local ? esc(r.note) : `<b>Comment:</b> ${esc(r.note)}`}</span>` : ''}
             <span class="acts">${r.retry ? `<button type="button" class="linkish" data-retry>${r.needGoogle ? 'Connect Google and send' : 'Try again'}</button>` : ''}${r.redo ? `<button type="button" class="linkish" data-redo="${esc(r.redo)}">Scan again</button>` : ''}${r.copy ? `<button type="button" class="linkish" data-copy data-id="${esc(r.copy)}">Save a copy</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>${Tables.bar('poeMine', shown)}`;
   }
 
@@ -528,10 +528,27 @@ const POE = (() => {
   }
 
   /* ---------- wiring ---------- */
+  let goingBack = false;
+  function onBack(e) {
+    const view = e.state?.view, now = document.body.dataset.view || 'checkin';
+    if (!view || $('#viewTabs').hidden) return;
+    const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
+    if (open.length) { open.forEach((d) => d.close()); history.pushState({ view: now }, ''); return; }
+    if (view === now) return;
+    goingBack = true;
+    try { $(`#viewTabs [data-view="${view}"]`)?.click(); } finally { goingBack = false; }
+  }
   function wire() {
+    window.addEventListener('popstate', onBack);
     $('#viewTabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]'); if (!b) return;
       document.body.dataset.view = b.dataset.view;
+      $('#viewTitle').textContent = b.textContent.replace(/\d+$/, '').trim();
+      // Each tab is a step in the browser's history, so the phone's Back button returns to the tab before.
+      if (!goingBack) {
+        if (!history.state?.view) history.replaceState({ view: 'checkin' }, '');
+        if (history.state.view !== b.dataset.view) history.pushState({ view: b.dataset.view }, '');
+      }
       $$('#viewTabs [data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       if (b.dataset.view === 'poe') { if (viaGoogle()) Google.preload(); loadUnits().then(render); sync(); }
       if (b.dataset.view === 'subs') { render(); sync(); window.syncAttendance?.({ force: true }); }

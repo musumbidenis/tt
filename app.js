@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.71.0';
+const APP_VERSION = '4.72.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -528,11 +528,11 @@ async function renderTimetable() {
       const c = countMarks(have.doc);
       const what = k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k]);
       return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register" aria-label="${esc(`${when}${gap}${what} ${c.P + c.L}/${c.P + c.L + c.A + c.E}, open this register`)}">
-        ${byDay ? `<span class="tt-when">${from} - ${to}</span>` : ''}<b>${have.first || byDay ? esc(what) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
+        ${byDay ? `<span class="tt-when">${from} - ${to}</span> ` : ''}<b>${have.first || byDay ? esc(what) : '←'}</b>${have.first ? ` <span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
     }
     const others = other ? other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', ') : '';
     return `<button type="button" class="tt-cell${picked ? ' picked' : ''}${picked && n > sel.slot ? ' cont' : ''}${future ? ' future' : ''}" data-date="${d.date}" data-slot="${n}" ${future ? 'disabled' : ''}
-      aria-pressed="${!!picked}" aria-label="${esc(`${when}${gap}${others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free')}`)}">${byDay ? `<span class="tt-when">${from} - ${to}</span><span class="other">${esc(others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free'))}</span>`
+      aria-pressed="${!!picked}" aria-label="${esc(`${when}${gap}${others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free')}`)}">${byDay ? `<span class="tt-when">${from} - ${to}</span> <span class="other">${esc(others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free'))}</span>`
       : others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
   };
   // Lunch: a thin break for lessons; for a CAT or extra attendance it is a slot that can be chosen.
@@ -644,7 +644,7 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   if (kind === 'lesson') {
     const used = sameWeek.filter((s) => kindOf(s) === 'lesson').reduce((a, s) => a + (Number(s.slots) === 2 ? 2 : 1), 0);
     if (used + slots > MAX_LESSONS_PER_WEEK) {
-      toast(`${who}${unitCode} already has ${used} lesson(s) in ${week ? 'week ' + week : 'this week'}. The register has room for ${MAX_LESSONS_PER_WEEK} a week${slots === 2 ? ' (a double counts as two)' : ''}; open one of those instead.`, 'err');
+      toast(`${who}${unitCode} already has ${plural(used, 'lesson')} in ${week ? 'week ' + week : 'this week'}. The register has room for ${MAX_LESSONS_PER_WEEK} a week${slots === 2 ? ' (a double counts as two)' : ''}; open one of those instead.`, 'err');
       return null;
     }
   }
@@ -880,7 +880,7 @@ function renderRegister() {
   renderCounts();
   const log = s.editLog || [];
   $('#editLogInfo').textContent = log.length
-    ? `Edited after locking ${log.length} time(s). Last: ${fmtTime(log[log.length - 1].at)} by ${log[log.length - 1].by} - "${log[log.length - 1].reason}"`
+    ? `Edited after locking ${plural(log.length, 'time')}. Last: ${fmtTime(log[log.length - 1].at)} by ${log[log.length - 1].by} - "${log[log.length - 1].reason}"`
     : '';
 }
 
@@ -1238,7 +1238,7 @@ async function reportSource(classCode, unitCode) {
 }
 
 async function renderReport() {
-  if (state.reportMode === 'absences') return window.Alerts?.render();   // Absences is its own Report(s) section
+  if (state.reportMode === 'absences') return window.Alerts?.render();   // Absences is its own Reports section
   if (state.reportMode === 'marks') return Marks.render();
   if (state.reportMode === 'analysis') return window.Analysis?.render();
   const codes = reportCodes(), unitCode = $('#rUnit').value;
@@ -1267,7 +1267,7 @@ async function renderReport() {
   const localCount = parts.reduce((a, p) => a + p.src.localCount, 0), servers = parts.map((p) => p.src.server);
   $('#reportSource').textContent = (servers.every(Boolean)
     ? (servers.some((s) => s.cached) ? `From the server as of ${fmtTime(servers.find((s) => s.cached).cached)}` : 'Up to date with the server')
-      + (localCount ? ` - includes this device's ${localCount} register(s)` : '')
+      + (localCount ? ` - includes this device's ${plural(localCount, 'register')}` : '')
     : localCount ? 'From the registers on this device (connect to include other devices)' : (p0.mine ? 'No lessons marked yet for this unit this term.' : 'Connect to the internet to load this report.'))
     + (one ? '' : ' - Choose one stream to submit or approve its register.');
   if (!r.list.length) {
@@ -1871,7 +1871,7 @@ async function refreshPending() {
   const warn = $('#syncWarn');
   if (days >= 2) {
     warn.hidden = false;
-    warn.textContent = `${pending.length} register(s) not sent for ${days} days${qr ? ` (${qr} with student QR check-ins waiting to be verified)` : ''}. They are safe on this device and will be sent when the device is online.`;
+    warn.textContent = `${plural(pending.length, 'register')} not sent for ${days} days${qr ? ` (${qr} with student QR check-ins waiting to be verified)` : ''}. They are safe on this device and will be sent when the device is online.`;
   } else if (state.storage === 'not-protected' && n) {
     warn.hidden = false;
     warn.textContent = 'Install this app (Browser menu → Add to Home screen) so the device keeps unsent registers safely.';
@@ -1949,7 +1949,7 @@ async function syncSheets({ silent = false, pull = true, force = !silent } = {})
     // Registers this trainer made on another device come down first, so nothing here is sent over them.
     const fromOthers = await pullMine({ force: !silent }).catch((e) => { console.warn('pull', e); return 0; });
     await pushPending();
-    if (locked) toast(`${locked} register(s) from a term that has ended were not changed: they are locked. The HOD or MIS Officer can unlock them.`, 'err');
+    if (locked) toast(`${plural(locked, 'register')} from a term that has ended not changed, because the term is locked. The HOD or MIS Officer can unlock it.`, 'err');
     await Marks.syncAll({ quiet: true }).catch(() => {});
     const reqs = await pushRequests();
     const qrUpdated = pull ? await pullCheckins() : 0; // uploads alone skip fetching; the live pulse handles that
@@ -1958,14 +1958,14 @@ async function syncSheets({ silent = false, pull = true, force = !silent } = {})
     renderSheetsStatus();
     if (!silent) {
       const parts = [];
-      if (sent) parts.push(`Sent ${sent} register(s)`);
-      if (fromOthers) parts.push(`${fromOthers} register(s) brought in from your other devices`);
-      if (reqs) parts.push(`${reqs} added student(s) sent to the MIS Officer`);
-      if (qrUpdated) parts.push(`QR check-ins added to ${qrUpdated} register(s)`);
+      if (sent) parts.push(`Sent ${plural(sent, 'register')}`);
+      if (fromOthers) parts.push(`${plural(fromOthers, 'register')} brought in from your other devices`);
+      if (reqs) parts.push(`${plural(reqs, 'added student')} sent to the MIS Officer`);
+      if (qrUpdated) parts.push(`QR check-ins added to ${plural(qrUpdated, 'register')}`);
       toast(parts.join(' - ') || 'Everything is already sent', 'ok');
     }
   } catch (e) {
-    showSyncStatus(`Sync stopped${sent ? ` after ${sent} register(s)` : ''}: ${e.message}`);
+    showSyncStatus(`Sync stopped${sent ? ` after ${plural(sent, 'register')}` : ''}: ${e.message}`);
     if (!silent) toast('Sync failed: ' + e.message, 'err');
   } finally {
     state.syncing = false;
@@ -2282,7 +2282,7 @@ async function pullCheckins() {
     // Ask again from 2 minutes earlier next time, so nothing written at the same moment is missed.
     await updateLocal('syncLog', (d) => { d.checkinsSince = new Date(new Date(res.serverTime).getTime() - 120000).toISOString(); d.checkinsServer = serverUrl(); });
   }
-  if (newOnOpen) { toast(`${newOnOpen} student(s) checked in by QR`, 'ok'); renderQrLive(); navigator.vibrate?.(40); }
+  if (newOnOpen) { toast(`${plural(newOnOpen, 'student')} checked in by QR`, 'ok'); renderQrLive(); navigator.vibrate?.(40); }
   return changed;
 }
 
@@ -2351,7 +2351,7 @@ async function afterSignIn() {
 }
 async function signOut() {
   const pending = (await pendingSessions()).length;
-  if (!confirm(pending ? `${pending} register(s) are not sent yet. They stay on this device and are sent after you sign in again. Sign out?` : 'Sign out of this device?')) return;
+  if (!confirm(pending ? `${plural(pending, 'register')} not sent yet. Unsent registers stay on this device and are sent after you sign in again. Sign out?` : 'Sign out of this device?')) return;
   await saveAuth(null);
   PoeStaff.reset();
   Notices.reset();
@@ -2385,7 +2385,7 @@ async function importBackup(file) {
 
 async function wipeData() {
   const pending = (await pendingSessions()).length;
-  const warn = pending ? `\n\n${pending} register(s) have NOT been synced and will be lost.` : '';
+  const warn = pending ? `\n\n${plural(pending, 'register')} NOT synced yet will be lost.` : '';
   if (!confirm('Erase all attendance data and settings from this device?' + warn)) return;
   if (pending && prompt('Type ERASE to confirm') !== 'ERASE') return;
   await db.destroy();
@@ -2400,12 +2400,18 @@ async function renderDbInfo() {
 }
 
 /* ---------------- tabs, roles, network, wiring ---------------- */
-function switchTab(name) {
+function switchTab(name, fromBack = false) {
   const btn = $(`.tabs button[data-tab="${name}"]`);
-  if (!btn || btn.hidden) name = !$('.tabs button[data-tab="reports"]').hidden ? 'reports' : ($$('.tabs button').find((b) => !b.hidden)?.dataset.tab || 'reports');
+  if (!btn || btn.hidden) name = !$('.tabs button[data-tab="reports"]').hidden ? 'reports' : ($$('.tabs [data-tab]').find((b) => !b.hidden)?.dataset.tab || 'reports');
   state.activeTab = name;
+  rememberTab(name, fromBack);
   state.tabSeq = (state.tabSeq || 0) + 1;
-  $$('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tabs [data-tab]').forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('#moreBtn').classList.toggle('active', !!$('.tabs .in-more.active'));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
   if (name === 'reports') renderReport();   // Absences moved to the POE tab (a section after Trainer POE)
   if (name === 'manage') window.Admin?.render();
@@ -2413,6 +2419,37 @@ function switchTab(name) {
   if (name === 'poe') PoeStaff.render();
   if (name === 'board') Notices.renderTab($('#board'));
   if (name === 'me') { renderDbInfo(); renderMe(); }
+}
+
+/** Each tab a person moves to is a step in the browser's history, so the phone's Back button returns to the tab before. */
+function rememberTab(name, fromBack) {
+  const at = history.state?.tab;
+  if (fromBack || !me()) return;
+  if (!at) history.replaceState({ tab: name }, '');
+  else if (at !== name) history.pushState({ tab: name }, '');
+}
+function onBack(e) {
+  const tab = e.state?.tab;
+  if (!tab || !me()) return;
+  const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
+  if (open.length) { open.forEach((d) => d.close()); history.pushState({ tab: state.activeTab }, ''); return; }
+  if (tab !== state.activeTab) { switchTab(tab, true); window.scrollTo(0, 0); }
+}
+
+/** A phone's bottom bar holds five buttons: with more tabs than that, four stay and the rest go under More. */
+const TAB_FIRST = ['mark', 'reports', 'poe', 'manage', 'board', 'sumprac', 'tools', 'me'];
+function fitTabs() {
+  const seen = $$('.tabs [data-tab]').filter((b) => !b.hidden);
+  const order = [...seen].sort((a, b) => TAB_FIRST.indexOf(a.dataset.tab) - TAB_FIRST.indexOf(b.dataset.tab));
+  const rest = seen.length > 5 ? order.slice(4) : [];
+  $$('.tabs [data-tab]').forEach((b) => b.classList.toggle('in-more', rest.includes(b)));
+  $('#moreBtn').hidden = !rest.length;
+  $('#moreBtn').classList.toggle('active', !!$('.tabs .in-more.active'));
+  $('.tabs').style.setProperty('--tabs', rest.length ? 5 : seen.length);
+}
+function openMore() {
+  $('#moreList').innerHTML = $$('.tabs .in-more').map((b) => `<button type="button" data-more="${b.dataset.tab}"${b.classList.contains('active') ? ' aria-current="page"' : ''}>${b.innerHTML.replace(/ id="[^"]*"/g, '')}</button>`).join('');
+  $('#moreDialog').showModal();
 }
 
 /** Shows only the sections this person's roles allow. */
@@ -2429,10 +2466,10 @@ function applyRoles() {
   $('.tabs button[data-tab="board"]').hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   // An External Assessment Officer (a visitor) sees only the POE tab's verification work and their Profile.
   $('.tabs button[data-tab="reports"]').hidden = (hasRole('EAO') || hasRole('GUEST')) && !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
-  // Absences is a Report(s) section for the HOD and MIS Officer only.
+  // Absences is a Reports section for the HOD and MIS Officer only.
   const absBtn = $('#reportMode [data-rmode="absences"]'); if (absBtn) absBtn.hidden = !(hasRole('HOD') || hasRole('MIS'));
   const anBtn = $('#reportMode [data-rmode="analysis"]'); if (anBtn) anBtn.hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
-  $('.tabs').style.setProperty('--tabs', $$('.tabs button').filter((b) => !b.hidden).length);
+  fitTabs();
   if ($(`.tabs button[data-tab="${state.activeTab}"]`)?.hidden) switchTab(marks ? 'mark' : guest ? 'sumprac' : $('.tabs button[data-tab="reports"]').hidden ? 'poe' : 'reports');
   renderIdentity();
   renderClassSelects();
@@ -2967,7 +3004,14 @@ function wire() {
   const measureBar = () => document.documentElement.style.setProperty('--top-h', bar.offsetHeight + 'px');
   measureBar(); window.addEventListener('resize', measureBar);
   if (window.ResizeObserver) new ResizeObserver(measureBar).observe(bar);
-  $$('.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('#moreBtn').addEventListener('click', openMore);
+  $('#moreDialog').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-more]');
+    if (b || e.target.id === 'moreDialog' || e.target.closest('[data-moreclose]')) $('#moreDialog').close();
+    if (b) { switchTab(b.dataset.more); window.scrollTo(0, 0); }
+  });
+  window.addEventListener('popstate', onBack);
   PoeStaff.wire();
   Notices.wire();
   Marks.wire();

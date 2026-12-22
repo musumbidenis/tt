@@ -400,7 +400,7 @@ async function renderAttendance() {
   const lessonsOnly = lessons.filter((l) => l.kind === 'lesson');
   const count = (st) => lessonsOnly.filter((l) => l.status === st).reduce((n, l) => n + (l.slots || 1), 0);
   const held = lessonsOnly.reduce((n, l) => n + (l.slots || 1), 0), came = count('Present') + count('Late');
-  $('#attendSum').textContent = `${held} lesson(s) marked: ${count('Present')} present, ${count('Late')} late, ${count('Absent')} absent, ${count('Excused')} excused`
+  $('#attendSum').textContent = `${plural(held, 'lesson')} marked: ${count('Present')} present, ${count('Late')} late, ${count('Absent')} absent, ${count('Excused')} excused`
     + (held ? ` - ${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '') + (d.at ? ` - updated ${fmtTime(d.at)}` : '');
   // The table: searchable, filtered by unit and mark, sorted by tapping a heading.
   const unitSel = $('#attUnit'), units = [...new Set(lessons.map((l) => l.unitName))].sort();
@@ -553,7 +553,7 @@ async function render() {
   const warn = $('#warning');
   if (days >= 3) {
     warn.hidden = false;
-    warn.textContent = `${unsent.length} check-in(s) not sent for ${days} days. They are safe on this device - connect to the internet and tap Send.`;
+    warn.textContent = `${plural(unsent.length, 'check-in')} not sent for ${days} days. They are safe on this device - connect to the internet and tap Send.`;
   } else if (st.storage === 'not-protected' && list.length) {
     warn.hidden = false;
     warn.textContent = 'Add this app to your home screen (browser menu → Add to Home screen) so your device keeps your check-ins safely.';
@@ -569,7 +569,7 @@ function updateNet() {
 async function consumeHash() {
   const h = location.hash;
   if (!h) return;
-  history.replaceState(null, '', location.pathname + location.search); // a reload must not record twice
+  history.replaceState({ view: document.body.dataset.view || 'checkin' }, '', location.pathname + location.search); // a reload must not record twice
   const u = /#u=([^&]+)/.exec(h);
   if (u) { await saveSheetsUrl(decodeURIComponent(u[1])); if (!st.profile) await openSetup(); return; }
   // Opened from a notification about evidence (student.html#poe), not from a scanned QR.
@@ -600,7 +600,7 @@ async function init() {
   st.sheetsUrl = [settings.sheetsUrl, ls.get('rvnp_sheets_url'), configUrl()].find((u) => u && !outdated(u)) || '';
   rememberIdentity();
   const restored = await restoreUnsent();
-  if (restored) toast(`Recovered ${restored} unsent check-in(s)`, 'ok');
+  if (restored) toast(`Recovered ${plural(restored, 'unsent check-in')}`, 'ok');
   updateNet();
 
   setGoogleServer();
