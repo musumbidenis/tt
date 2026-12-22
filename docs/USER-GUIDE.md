@@ -54,8 +54,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 
 ### 1.2 Sign in (staff)
 
-1. Open The ARK. The sign-in screen asks for your **staff code** (for example `ICT020`) and **PIN**.
-2. Use the PIN the MIS Officer gave you, or the department's **first-time PIN** if you have not chosen your own yet.
+1. Open The ARK. Tap your name if you have used this device before. If not, type at least 3 letters of it in **Search your name** and tap your profile.
+2. Enter your PIN on the number pad and tap **✓**. Use the PIN the MIS Officer gave you, or the department's **first-time PIN** if you have not chosen your own yet.
 3. The first time, the app asks you to **choose your own PIN**: 4 to 8 digits. Easy PINs such as `1234`, `0000` or `9876` are refused.
 4. Your classes and class lists download straight away. After that, marking works with or without network.
 
@@ -63,6 +63,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 |---|---|
 | Wrong PINs | Five wrong PINs in a row lock that staff code for 15 minutes. |
 | Signed out everywhere | If the MIS Officer resets your PIN or switches your account off, you are signed out on every device. Nothing saved on the device is lost: sign in again and it carries on. |
+| Your name does not show | Tap **Use staff code** and type your code, for example `ICT020`. |
+| Shared device | Your name stays on the sign-in screen after you sign out. To take it off, tap it, then **Remove from this device**. |
 | Changing your PIN | **Profile → Change PIN** at any time. |
 | Forgot your PIN | Only the **MIS Officer** can reset a PIN. |
 
@@ -529,7 +531,7 @@ To back up:
 
 ## 10. MIS Officer tasks
 
-Sign in with your staff code and PIN. Everything below is under **Manage**. The first time on a new system, sign in with staff code `MIS` and the set-up PIN, then choose your own PIN (see the Technical Documentation).
+Sign in with your name and PIN. Everything below is under **Manage**. The first time on a new system, tap **Use staff code** and sign in with `MIS` and the set-up PIN, then choose your own PIN (see the Technical Documentation).
 
 ### 10.1 Start of each term
 

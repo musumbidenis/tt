@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.72.1';
+const APP_VERSION = '4.73.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -2287,51 +2287,7 @@ async function pullCheckins() {
 }
 
 /* ---------------- sign-in ---------------- */
-function showSignin(message = '') {
-  $('#signin').hidden = false;
-  document.body.classList.add('locked');
-  $('#signinForm').hidden = false;
-  $('#pinForm').hidden = true;
-  $('#siMsg').textContent = message || (!navigator.onLine ? 'Connect to the internet to sign in.' : '');
-  if (state.auth?.staff?.code && !$('#siCode').value) $('#siCode').value = state.auth.staff.code;
-}
-function showPinForm() {
-  $('#signin').hidden = false;
-  document.body.classList.add('locked');
-  $('#signinForm').hidden = true;
-  $('#pinForm').hidden = false;
-  $('#pinMsg').textContent = '';
-  setTimeout(() => $('#newPin').focus(), 50);
-}
-function hideSignin() { $('#signin').hidden = true; document.body.classList.remove('locked'); }
-
-async function signIn(e) {
-  e.preventDefault();
-  const code = $('#siCode').value.trim(), pin = $('#siPin').value.trim();
-  const btn = $('#siBtn'); btn.disabled = true; $('#siMsg').textContent = 'Signing in…';
-  try {
-    const res = await callSheets('POST', { action: 'login', staff: code, pin });
-    if (!res.ok) throw new Error(res.error);
-    $('#siPin').value = '';
-    await saveAuth({ token: res.token, staff: res.staff, mustChange: res.mustChange });
-    if (res.mustChange) { showPinForm(); return; }
-    await afterSignIn();
-  } catch (err) { $('#siMsg').textContent = err.message; }
-  finally { btn.disabled = false; }
-}
-async function savePin(e) {
-  e.preventDefault();
-  const a = $('#newPin').value.trim(), b = $('#newPin2').value.trim();
-  if (a !== b) { $('#pinMsg').textContent = 'The two PINs are different.'; return; }
-  try {
-    const res = await callSheets('POST', { action: 'setPin', auth: state.auth.token, newPin: a });
-    if (!res.ok) throw new Error(res.error);
-    $('#newPin').value = ''; $('#newPin2').value = '';
-    await saveAuth({ token: res.token, staff: res.staff, mustChange: false });
-    toast('PIN saved', 'ok');
-    await afterSignIn();
-  } catch (err) { $('#pinMsg').textContent = err.message; }
-}
+// The sign-in screens (pick your profile, number pad, choosing a PIN) are in signin.js.
 function homeTab() {
   if (hasRole('GUEST') && !['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'].some(hasRole)) return 'sumprac';   // a guest only enters practical marks
   if (markableUnits().length) return 'mark';
@@ -3018,8 +2974,7 @@ function wire() {
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); switchTab(g.dataset.goto); } });
 
   // Sign-in
-  $('#signinForm').addEventListener('submit', signIn);
-  $('#pinForm').addEventListener('submit', savePin);
+  wireSignin();
   $('#signOut').addEventListener('click', signOut);
   $('#changePin').addEventListener('click', () => { if (!navigator.onLine) { toast('Changing your PIN needs internet', 'err'); return; } showPinForm(); });
 

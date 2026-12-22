@@ -37,26 +37,26 @@
 
 <!-- Sign in (once, online) -->
 <section id="signin" class="signin" hidden>
-  <div class="signin-card">
-    <img src="icons/rvnp-logo.png" alt="RVNP crest" width="88" height="88">
-    <h1>The ARK</h1>
-    <p class="signin-tag">Academic Records Keeper</p>
-    <p class="muted">Rift Valley National Polytechnic - ICT Department</p>
-    <form id="signinForm" autocomplete="on">
-      <label>Staff code<input id="siCode" autocomplete="username" autocapitalize="characters" placeholder="ICT020" required></label>
-      <label>PIN<input id="siPin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-      <p id="siMsg" class="err-text small" role="alert"></p>
-      <button class="btn primary big" id="siBtn">Sign in</button>
-    </form>
-    <form id="pinForm" hidden>
-      <h2>Choose your own PIN</h2>
-      <p class="muted">4 to 8 digits. You'll use it to sign in on any device.</p>
-      <label>New PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" required></label>
-      <label>Type it again<input id="newPin2" type="password" inputmode="numeric" autocomplete="new-password" required></label>
-      <p id="pinMsg" class="err-text small" role="alert"></p>
-      <button class="btn primary big">Save PIN</button>
-    </form>
-    <p class="muted small">Signing in needs internet once. After that, attendance registers, marks and reports work with no network.</p>
+  <div id="siPick" class="signin-card">
+    <img src="icons/rvnp-logo.png" alt="RVNP crest" width="72" height="72">
+    <p class="si-note">The ARK</p>
+    <h1>Who is signing in?</h1>
+    <input type="search" id="siSearch" placeholder="Search your name" aria-label="Search your name" autocomplete="off" spellcheck="false">
+    <p id="siPickMsg" class="err-text small" role="alert"></p>
+    <div id="siPeople" class="si-people" aria-live="polite"></div>
+    <button type="button" id="siUseCode" class="link-btn">Use staff code</button>
+    <form id="siCodeForm" hidden><input id="siCode" aria-label="Staff code" placeholder="ICT020" autocapitalize="characters" autocomplete="username" required><button class="btn primary">Next</button></form>
+  </div>
+  <div id="siPad" class="signin-card si-pad" tabindex="-1" role="group" aria-labelledby="siName siAsk" hidden>
+    <button type="button" id="siBack" class="link-btn si-back">‹ Back</button>
+    <span id="siAv" class="si-av big" aria-hidden="true"></span>
+    <h1 id="siName"></h1>
+    <p id="siAsk"></p>
+    <div id="siDots" class="si-dots" aria-hidden="true"></div>
+    <span id="siCount" class="sr" aria-live="polite"></span>
+    <p id="siMsg" class="err-text small" role="alert"></p>
+    <div id="siKeys" class="si-keys"><button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key="del" aria-label="Delete">⌫</button><button type="button" data-key="0">0</button><button type="button" data-key="ok" class="ok" aria-label="Done">✓</button></div>
+    <button type="button" id="siForget" class="link-btn" hidden>Remove from this device</button>
   </div>
 </section>
 
@@ -421,6 +421,7 @@
 <script src="google.js"></script>
 <script src="staff-outbox.js"></script>
 <script src="app.js"></script>
+<script src="signin.js"></script>
 <script src="admin.js"></script>
 <script src="candidates.js"></script>
 <script src="summative-practicals.js"></script>

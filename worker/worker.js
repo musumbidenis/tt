@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.37.0';
+export const VERSION = '7.38.0';
 const SCHEMA_VERSION = '31';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -408,6 +408,7 @@ async function handle(request, env, ctx, info) {
         if (p.action === 'check') return reply(await checkApproval(env, p.ref));
         if (p.action === 'classlist') return reply(await classList(env, p.class));
         if (p.action === 'units') return reply(await classUnits(env, p.class));
+        if (p.action === 'staffsearch') return reply(await staffSearch(env, p.q));
         if (p.action === 'ping') return reply({ ok: true, version: VERSION, server: 'cloudflare', time: nowIso(), push: !!env.VAPID_PRIVATE_KEY, googleConnect: googleReady(env), requireGoogle: await requireGoogle(env) });
         return reply({ ok: false, error: 'Unknown action' });
       }
@@ -751,6 +752,16 @@ export async function setStaffPin(env, code, pin, mustChange, create) {
 async function makeToken(env, row) {
   const payload = `${row.code}|${row.pin_version}|${Date.now()}`;
   return payload + '|' + (await hmacHex(payload, await authSecret(env))).slice(0, 32);
+}
+
+/** The sign-in screen's name search. Public, so it needs three letters and gives a few names and codes, nothing else. */
+async function staffSearch(env, q) {
+  q = String(q || '').trim().slice(0, 40);
+  const code = q;
+  q = q.replace(/^ict\b\s*/i, '');   // every name starts with "ICT", so that alone finds nobody
+  if ((q.match(/[\p{L}\d]/gu) || []).length < 3) fail('Type at least 3 letters');
+  const rows = await all(env, "SELECT code, name, roles, ends_on FROM staff WHERE active=1 AND (name LIKE ?1 ESCAPE '\\' OR code = ?2) ORDER BY name LIMIT 20", `%${q.replace(/[\\%_]/g, '\\$&')}%`, code);
+  return { ok: true, staff: rows.filter((r) => !accountEnded(r)).slice(0, 8).map((r) => ({ code: r.code, name: r.name || r.code })) };
 }
 
 async function login(env, b) {

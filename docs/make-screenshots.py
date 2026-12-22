@@ -30,6 +30,13 @@ STUDENTS_B = [{'admNo': f'L6CS/25S/3041{i + 1:02d}', 'name': n} for i, n in enum
 shots = []
 
 
+def sign_in(pg, name='Musumbi', pin='4826'):
+    """Search for the person, tap their profile, then enter the PIN on the number pad."""
+    pg.fill('#siSearch', name); pg.click('#siPeople [data-who]', timeout=15000)
+    for d in pin: pg.click(f'#siKeys [data-key="{d}"]')
+    pg.click('#siKeys [data-key=ok]')
+
+
 def free(port):
     with socket.socket() as s:
         return s.connect_ex(('127.0.0.1', port)) != 0
@@ -186,7 +193,7 @@ def staff(pw, browser, pdf64):
     pg.evaluate('(u) => saveSettings({serverUrl: u})', W)
     pg.wait_for_selector('#signin:not([hidden])')
     shot(pg, 'staff-signin.png')
-    pg.fill('#siCode', 'ICT020'); pg.fill('#siPin', '4826'); pg.click('#siBtn')
+    sign_in(pg)
     pg.wait_for_selector('#signin', state='hidden', timeout=20000)
     pg.wait_for_function("state.units.length > 0 && state.trainees.length >= 36", timeout=30000)
     pg.evaluate('syncSheets({silent: true})'); pg.wait_for_timeout(2500)
@@ -273,7 +280,7 @@ def desktop(browser):
     pg.goto(APP); pg.wait_for_function('typeof state === "object" && state.deviceId')
     pg.evaluate('(u) => saveSettings({serverUrl: u})', W)
     pg.wait_for_selector('#signin:not([hidden])')
-    pg.fill('#siCode', 'ICT020'); pg.fill('#siPin', '4826'); pg.click('#siBtn')
+    sign_in(pg)
     pg.wait_for_selector('#signin', state='hidden', timeout=30000)
     pg.wait_for_function("state.units.length > 0", timeout=30000)
     pg.click('.tabs button[data-tab=reports]')

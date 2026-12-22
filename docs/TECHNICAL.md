@@ -412,6 +412,7 @@ PouchDB database `rvnp_student`: check-ins, evidence drafts and saved PDFs (`ev:
 | `GET ?action=ping` | `{ok, version, server, time, push}` |
 | `GET ?action=classes` | Class groups for the student set-up list (cached until the roster changes). |
 | `GET ?action=classlist&class=<group>` | Names in one class group. |
+| `GET ?action=staffsearch&q=<3+ letters>` | The sign-in screen's name search: at most 8 active staff, name and code only. Public, so it never lists everyone. |
 | `GET ?action=units&class=<class>` | Every unit the class has had in any term (`current` marks this term's), evidence items, whether Drive and notifications are ready. |
 | `POST {action:"login", staff, pin}` | Returns `{token, staff, mustChange}`. |
 | `POST {action:"register", …}` | Ties a student device to a student. |
