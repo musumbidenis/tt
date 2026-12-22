@@ -1755,9 +1755,8 @@ tr.ps-no td { color: var(--muted); }
 /* ---------- The simple look: a title that is the menu, one line of choices, help behind "?" (simple.js) ---------- */
 .sx-src, .sx-tabs, .tab .help, body.student main .help, .poe-head > .msec-head, .alerts-head > .msec-head, #poestats .card-h { display: none !important; }
 .sx-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; margin-bottom: .5rem; }
-.sx-t { min-width: 0; }
+.sx-t { min-width: 0; flex: 1 1 auto; align-self: stretch; display: flex; align-items: center; }
 .sx-title { font: 600 1.5rem/1.2 var(--display); letter-spacing: -.01em; color: var(--ink); }
-button.sx-title { display: inline-flex; align-items: center; gap: .6rem; min-height: 48px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .sx-v { flex: none; width: .55em; height: .55em; margin-top: -.3em; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .sx-btns { display: flex; gap: .5rem; flex: none; }
 .sx-ic { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--ink-2); font: 600 1.0625rem var(--display); cursor: pointer; }
@@ -1841,3 +1840,28 @@ body.student[data-view]:not([data-view="checkin"]) #resetSetup { display: none; 
 .panel-form, .assign-form { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 760px) { .assign-form { grid-template-columns: 2fr 1fr auto; } }
 .panel-form .members { min-width: 0; }
+
+/* ---------- the tabs inside a screen: one clean row (4.77.0) ---------- */
+.sx-head:has(.sx-row) { border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.sx-row { display: flex; gap: 1.5rem; align-self: stretch; min-width: 0; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; position: relative; }
+.sx-row::-webkit-scrollbar { display: none; }
+.sx-row button { flex: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 48px; min-width: 44px; justify-content: center; padding: 3px 0 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: 500 1rem var(--display); white-space: nowrap; cursor: pointer; }
+.sx-row button:hover { color: var(--ink); }
+.sx-row button[aria-pressed="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--crest-green); }
+.sx-row button[aria-disabled="true"] { opacity: .55; cursor: default; }
+.sx-row button:focus-visible { outline-offset: -3px; }
+.sx-n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--sunk); color: var(--ink-2); font: 600 12px/18px var(--display); text-align: center; }
+.sx-short { display: none; }
+@media (max-width: 759px) {
+  .sx-long { display: none; }
+  .sx-short { display: inline; }
+  .sx-row { gap: .95rem; }
+  .sx-row button { font-size: .9375rem; }
+  .sx-head { gap: .5rem; }
+  .sx-head:has(.sx-row) .sx-btns { gap: 0; margin-right: -.5rem; }
+  .sx-head:has(.sx-row) .sx-ic { width: 40px; }
+  .sx-head .sx-ic { border: 0; background: none; }
+  #tab-manage .sx-row { gap: .65rem; }   /* five tabs; the bottom bar has the count */
+  #tab-manage .sx-n { display: none; }
+  #tab-mark:has(#register:not([hidden])) .sx-head { display: none; }
+}

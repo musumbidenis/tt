@@ -1,7 +1,7 @@
-/* The simple look of both apps: one title, one line, one "?".
+/* The simple look of both apps: one row of tabs, one line, one "?".
  *
  * Every screen still draws its own tabs, choice boxes and help text; this file only shows them another way:
- *   - the tabs inside a screen become its title ("Attendance v"), which opens a short list;
+ *   - the tabs inside a screen become one clean row, the same on every screen (a screen without tabs shows its name);
  *   - the choice boxes become one line ("L6CS-25S - FOP"), which opens a panel with all of them;
  *   - help text (class "help") is read by tapping "?".
  * The real tabs and boxes stay in the page, hidden. A choice in the panel is made on the real one, so each screen's own
@@ -11,12 +11,12 @@
 
 const Simple = (() => {
   const STUDENT = document.body.classList.contains('student');
-  /** Tabs inside a screen that become its title. `name` gives a clearer title than the tab's own label. */
+  /** The tabs inside each screen. `name` gives a clearer word than the tab's own label. */
   const TITLES = STUDENT ? [
     { tab: 'checkin', title: 'Check-in' }, { tab: 'poe', title: 'Send evidence' },
     { tab: 'subs', title: 'Submissions', items: '#subsMode button' }, { tab: 'msgs', title: 'Messages' },
   ] : [
-    { tab: 'mark', items: '#sessionForm input[name="fKind"]', name: { lesson: 'Lesson register', cat: 'CAT register' } },
+    { tab: 'mark', items: '#sessionForm input[name="fKind"]', name: { lesson: 'Lesson', cat: 'CAT', extra: 'Extra CAT' } },
     { tab: 'reports', items: '#reportMode button' },
     { tab: 'poe', items: '.poe-mode button' },
     { tab: 'manage', items: '#manageMode button' },
@@ -37,6 +37,8 @@ const Simple = (() => {
     { tab: 'manage', at: '.ms-pick', more: '#m-marksheets .chips' },
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },
   ];
+  /** Shorter words for a phone, so a row fits without sliding. */
+  const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance' };
   const REFRESH = '[data-act="reload"], [data-act="treload"], [data-vact="reload"], [data-act="reload-analysis"], [data-act="reload-alerts"]';
   const FEW = 6;   // up to this many choices are shown as buttons, more as a list to pick from
   let open = null, drawn = '';
@@ -60,13 +62,14 @@ const Simple = (() => {
     return true;
   }
 
-  /* ---------- the title ---------- */
+  /* ---------- the tabs ---------- */
   function titleItems(t) {
     if (!t.items) return [];
     return [...tabEl(t.tab).querySelectorAll(t.items)].filter((el) => !el.hidden).map((el) => {
       const radio = el.type === 'radio', label = radio ? el.closest('label') : el, copy = label.cloneNode(true);
-      copy.querySelectorAll('.mg-n, .dot').forEach((n) => n.remove());
-      return { el, label: t.name?.[el.value] || text(copy), full: t.name?.[el.value] || text(label),
+      const num = [...copy.querySelectorAll('.mg-n, .dot, .n')], n = num.filter((x) => !x.hidden).map(text).join('');
+      num.forEach((x) => x.remove());
+      return { el, n, label: t.name?.[el.value] || text(copy),
         on: radio ? el.checked : el.getAttribute('aria-pressed') === 'true', off: el.disabled, why: label.title };
     });
   }
@@ -81,13 +84,27 @@ const Simple = (() => {
       const h1 = tab.querySelector(':scope > h1');
       if (h1) h1.after(head); else tab.prepend(head);
     }
-    const items = titleItems(t), now = items.find((i) => i.on), slot = head.querySelector('.sx-t');
-    // While a screen loads its tabs are not there yet: the title it had stays.
+    const items = titleItems(t), slot = head.querySelector('.sx-t');
+    // While a screen loads its tabs are not there yet: the ones it had stay.
     if (items.length || !slot.innerHTML) {
-      const html = items.length > 1 && now
-        ? `<button type="button" class="sx-title" data-sx="title" aria-haspopup="dialog">${esc(now.label)}<span class="sx-v" aria-hidden="true"></span></button>`
-        : `<span class="sx-title"${now ? '' : ' aria-hidden="true"'}>${esc(now?.label || t.title || text(tab.querySelector(':scope > h1')))}</span>`;
-      if (slot.dataset.html !== html) { slot.dataset.html = html; slot.innerHTML = html; }
+      const words = (i) => { const s = SHORT[i.label]; return `${s ? `<span class="sx-long">${esc(i.label)}</span><span class="sx-short">${esc(s)}</span>` : esc(i.label)}${i.n ? ` <span class="sx-n">${esc(i.n)}</span>` : ''}`; };
+      const html = items.length > 1
+        ? `<div class="sx-row" role="group" aria-label="${esc(t.title || text(tab.querySelector(':scope > h1')) || 'Show')}">${items.map((i, n) => `<button type="button" data-sx="tab" data-n="${n}">${words(i)}</button>`).join('')}</div>`
+        : `<span class="sx-title">${esc(t.title || items[0]?.label || text(tab.querySelector(':scope > h1')))}</span>`;
+      if (slot.dataset.html !== html) {
+        const n = slot.contains(document.activeElement) ? document.activeElement.dataset.n : '';
+        slot.dataset.html = html; slot.innerHTML = html;
+        if (n) slot.querySelector(`[data-n="${n}"]`)?.focus({ preventScroll: true });
+      }
+      // The one that is on is marked in place, so the keyboard stays where it is.
+      slot.querySelectorAll('[data-n]').forEach((b) => {
+        const i = items[b.dataset.n], was = b.getAttribute('aria-pressed');
+        if (was !== String(i.on)) {
+          b.setAttribute('aria-pressed', i.on);
+          if (i.on) { const row = b.parentElement; row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; }
+        }
+        if (i.off) { b.setAttribute('aria-disabled', 'true'); b.title = i.why || ''; } else { b.removeAttribute('aria-disabled'); b.removeAttribute('title'); }
+      });
     }
     for (const i of items) (i.el.closest('.view-tabs, .kind-row') || i.el).classList.add('sx-tabs');
     hide(head.querySelector('[data-sx="refresh"]'), !refreshButton(t.tab));
@@ -163,7 +180,6 @@ const Simple = (() => {
   const atOf = (o) => [...tabEl(o.cfg.tab).querySelectorAll(o.cfg.at)][o.nth];
   const optBtn = (key, label, on, off, why) => `<button type="button" class="sx-opt" data-k="${key}" aria-pressed="${!!on}"${off ? ` disabled${why ? ` title="${esc(why)}"` : ''}` : ''}><span>${esc(label)}${off && why ? `<small>${esc(why)}</small>` : ''}</span></button>`;
   function panelHtml() {
-    if (open.kind === 'title') return `<div class="sx-list" role="group" aria-label="Show">${titleItems(open.t).map((i, n) => optBtn(`t.${n}`, i.full, i.on, i.off, i.why)).join('')}</div>`;
     if (open.kind === 'help') {
       let last = '';
       return open.items.map((h) => {
@@ -221,7 +237,6 @@ const Simple = (() => {
   /** A choice made in the panel is made on the real box. */
   function choose(key, value) {
     const [a, b] = key.split('.');
-    if (open.kind === 'title') { const i = titleItems(open.t)[b]; dlg().close(); if (i && !i.on) { i.el.click(); window.scrollTo(0, 0); } return; }
     const at = atOf(open), c = at && choices(open.cfg, at)[a];
     if (!c) return;
     if (c.type === 'select') {
@@ -259,7 +274,10 @@ const Simple = (() => {
       const b = e.target.closest('[data-sx]');
       if (!b) return later();
       const t = TITLES.find((x) => x.tab === activeTab());
-      if (b.dataset.sx === 'title') show({ kind: 'title', t }, t.title || text($(`.tabs [data-tab="${t.tab}"]`)?.firstChild?.nextSibling) || 'Show');
+      if (b.dataset.sx === 'tab') {
+        const i = titleItems(t)[b.dataset.n];
+        if (i?.off) { if (i.why) toast(i.why); } else if (i && !i.on) { i.el.click(); window.scrollTo(0, 0); later(); }
+      }
       else if (b.dataset.sx === 'help') show({ kind: 'help', items: helps(t.tab) }, 'Help');
       else if (b.dataset.sx === 'refresh') refreshButton(t.tab)?.click();
       else {

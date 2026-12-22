@@ -126,13 +126,13 @@ On a **phone** the tabs run along the bottom of the screen. If you have more tha
 
 
 
-The header shows **The ARK**, your name and your roles (for example *ICT MUSUMBI .D - HOD, MIS Officer, Trainer*), and whether the device is **Online** or **Offline**.
+The header shows **The ARK**, your name, and whether the device is **Online** or **Offline**.
 
-### 2.2 The title, the line and the "?"
+### 2.2 The tabs, the line and the "?"
 
 Every screen is laid out the same way:
 
-- **The title is a menu.** Where a screen has more than one view, its title has a small arrow, for example **Attendance ⌄** in Reports. Tap it to change to Marks, Analysis or Absences.
+- **Tabs at the top.** Where a screen has more than one view, they are in a row at the top, for example **Attendance**, **Marks**, **Analysis** and **Absences** in Reports. A green line marks the one you are on. On a phone some names are shorter: **Term** (Term and classes), **Trainers** (Trainer POE), **Stats** (POE stats) and **Verify** (Verification).
 - **One line says what you are looking at**, for example *L6CS-25S - FOP - All streams*. Tap it to change the class, unit, week, sorting and any other choices, then tap **Done**. A choice that is not the usual one, such as *Below 75%*, is added to the line.
 - **?** explains the screen. It shows only where there is something to explain.
 - **The round arrow** loads the screen again.
@@ -160,7 +160,7 @@ Tap the line at the top to choose these:
 
 1. **Class** and **Unit**: only the ones in your loading are offered.
 2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday). A CAT week says *Week 6 - CAT*.
-3. **The kind of register**: tap the title to change between **Lesson register**, **CAT register** and **Extra CAT attendance**.
+3. **The kind of register**: tap **Lesson**, **CAT** or **Extra CAT** at the top.
    - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson register** is switched off.
    - **Extra CAT attendance** can be taken in any week. Give it a title, for example *CAT 1 make-up*.
 4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top. On a phone it shows **one day at a time**: tap a day at the top, morning lessons are on the left and afternoon ones on the right. A green dot marks a day that already has a register.
@@ -287,11 +287,11 @@ Every student's QR ID is shown in their Student-POE app (on their profile).
 
 ## 5. Reports: the term register
 
-Open **Reports**. The title says **Attendance**; tap it to change to another report.
+Open **Reports**. It starts on the **Attendance** tab; tap another tab for another report.
 
 ### 5.1 Choose what to see
 
-Tap the line under the title:
+Tap the line under the tabs:
 
 - **Term**: the current term is chosen. Earlier terms can be chosen to look back (this needs internet).
 - **Class** and **Unit**: trainers see their own units; the HOD and MIS Officer see every class.
@@ -721,7 +721,7 @@ Files can be up to 20 MB. If the camera inside the app cannot start on a device,
 
 ### 12.4 Submissions
 
-The **Submissions** tab has three lists. Tap the title to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: type in **Search**, tap the line above it to narrow them down (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. In **My check-ins**, the line sets the order.
+The **Submissions** tab has three lists. Tap a tab to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: type in **Search**, tap the line above it to narrow them down (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. In **My check-ins**, the line sets the order.
 
 | List | What it shows |
 |---|---|

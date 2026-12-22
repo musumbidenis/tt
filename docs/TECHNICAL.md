@@ -70,7 +70,7 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `admin.js` | **Manage** tab: approvals, overview, term, loading, class lists, staff and PINs, Drive card, archive and delete. |
 | `poe-staff.js` | **POE** tab: evidence lists, preview (pdf.js), decisions, receiving, By student table. |
 | `alerts.js` | **Absences** tab. |
-| `simple.js` | The simple look of every staff and student screen: the tabs inside a screen become its title, its choice boxes one line with a panel, and its help text (class `help`) goes behind "?". The real tabs and boxes stay in the page, hidden, and a choice is made on them. Loaded last. |
+| `simple.js` | The simple look of every staff and student screen: the tabs inside a screen become one row, the same everywhere, its choice boxes one line with a panel, and its help text (class `help`) goes behind "?". The real tabs and boxes stay in the page, hidden, and a choice is made on them. Loaded last. |
 | `marks.js` | **Reports → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
 | `report.js` | `TermReport`: builds the term register (12 weeks × 3 cells, hours, %), the strip and sheet views, the printable register and export data. |
 | `tables.js` | `Tables`: shared paging, sorting, Excel and PDF export of any table. |
@@ -672,8 +672,8 @@ The Playwright suites, mocks (Drive bridge, Apps Script, push service) and fixtu
 Keep to these on every screen, export and printout:
 
 - **Plain, friendly words** in sentence case; no jargon ("VAPID", "webhook").
-- **One title, one line, one "?".** Write a screen's inner tabs, choice boxes and help as plain HTML, then list them in `TITLES` and `LINES` in `simple.js`, which shows them the simple way. Give a paragraph that only explains the class `help`. Never give it to an error, a warning, what a delete removes, or why something is switched off: those stay in view.
-- **Say it once.** Before adding text, check what the title, the line and the headings already say. A figure or name appears in one place on a screen; a list of five or fewer has no filter box; long tables and rare actions stay folded; the same error is one row with a count.
+- **One row of tabs, one line, one "?".** Write a screen's inner tabs, choice boxes and help as plain HTML, then list them in `TITLES` and `LINES` in `simple.js`, which shows them the simple way. Give a paragraph that only explains the class `help`. Never give it to an error, a warning, what a delete removes, or why something is switched off: those stay in view.
+- **Say it once.** Before adding text, check what the tabs, the line and the headings already say. A figure or name appears in one place on a screen; a list of five or fewer has no filter box; long tables and rare actions stay folded; the same error is one row with a count.
 - **Little at a time.** A label says only what is needed to choose: *Week 6 - 12 Oct*, *Week 6 - CAT*, not every date of the week.
 - **A hyphen with spaces ( - ) separates pieces of information**: *FOP - Fundamentals of Programming*, *Lesson 2 - 9.00–10.30*, *CAT 1 - stream A*, *12 sat - 3 absent*. Not "·" and not "—". An en dash stays only inside a range (*9.00–10.30*); a dash inside a sentence is punctuation, not a separator.
 - **Short, whole-word tab names**: Attendance, Reports, POE, Board, Tools, Manage, Practicals, Profile. Never "(s)": use `plural(n, 'register')` from `tables.js`.

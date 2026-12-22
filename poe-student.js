@@ -539,7 +539,7 @@ const POE = (() => {
     goingBack = true;
     try { $(`#viewTabs [data-view="${view}"]`)?.click(); } finally { goingBack = false; }
   }
-  /** Submissions shows one list at a time, chosen from its title (simple.js). A list with nothing in it is not offered. */
+  /** Submissions shows one list at a time, chosen from its tabs (simple.js). A list with nothing in it is not offered. */
   function showList(pick) {
     const bs = $$('#subsMode [data-sub]'), has = (b) => !$('#' + b.dataset.sub).hidden;
     const now = bs.find((b) => b.dataset.sub === pick && has(b)) || bs.find(has) || bs[0];
