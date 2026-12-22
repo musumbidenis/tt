@@ -9,7 +9,7 @@ a class, registers, marks and evidence, then opens both apps at phone size (and 
 The student's camera is Chromium's fake camera, so the in-app camera and the multi-page flow are exercised too.
 Run it again after any change to a screen, so the guides always show the app as it is.
 """
-import base64, datetime, io, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request, uuid
+import base64, datetime, io, json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / 'docs' / 'images'
@@ -169,7 +169,8 @@ def camera_feed(folder):
 def shot(page, name, what=None, full=False):
     try:
         page.wait_for_timeout(400)
-        (page.locator(what).first.screenshot(path=str(OUT / name)) if what else page.screenshot(path=str(OUT / name), full_page=full))
+        # one section: without the app's fixed bars, which would cover part of it
+        (page.locator(what).first.screenshot(path=str(OUT / name), style='.chrome, .tabs { visibility: hidden !important }') if what else page.screenshot(path=str(OUT / name), full_page=full))
         shots.append(name); print('  ✓', name)
     except Exception as e:
         print('  ✗', name, '-', str(e).splitlines()[0])
@@ -222,34 +223,40 @@ def staff(pw, browser, pdf64):
     shot(pg, 'marks.png')
     pg.click('#reportMode [data-rmode=attendance]')
     # POE
-    pg.click('.tabs button[data-tab=poe]'); pg.wait_for_selector('#poe .poe-unit-table tbody tr', timeout=15000)
-    pg.click('#poe [data-status=""]'); pg.wait_for_timeout(500)
+    pg.click('.tabs button[data-tab=poe]')
+    pg.select_option('#poeClass', 'ICT L6CS-25SA')
+    pg.wait_for_selector('#poeUnitF:not([disabled]) option[value=FOP]', state='attached', timeout=15000)
+    pg.select_option('#poeUnitF', 'FOP'); pg.select_option('#poeStatus', 'submitted')
+    pg.wait_for_selector('#poe .poe-stu-table [data-open]', timeout=15000)
     shot(pg, 'poe-list.png')
-    pg.locator('#poe [data-open]').first.click(); pg.wait_for_selector('#poePages canvas', timeout=20000)
+    pg.locator('#poe [data-open]').first.click(); pg.wait_for_selector('#poeDialog [id^="poePages-"] canvas', timeout=20000)
     shot(pg, 'poe-preview.png')
     pg.click('#poeDialog [data-act=close]')
+    # every student of the class, whatever they have sent
+    pg.select_option('#poeStatus', ''); pg.wait_for_selector('#poe .poe-item-chip.not-submitted', timeout=15000)
+    pg.evaluate("window.scrollTo(0, document.querySelector('#poeStatus').getBoundingClientRect().top + window.scrollY - document.querySelector('.chrome').offsetHeight - 12)")
+    shot(pg, 'poe-by-student.png')
+    pg.evaluate('window.scrollTo(0, 0)')
     pg.click('#poe [data-mode=verify]'); pg.wait_for_selector('#poe .panel', timeout=15000)
     shot(pg, 'poe-verify.png')
-    pg.click('#poe [data-mode=student]'); pg.wait_for_selector('#poeStudents table.poe-table', timeout=15000)
-    pg.locator('#poeStudents tr.stu-row').first.click()
-    shot(pg, 'poe-by-student.png')
-    # Absences
-    pg.click('.tabs button[data-tab=alerts]'); pg.wait_for_selector('#alerts table, #alerts .empty-state', timeout=15000)
+    # Absences: a section of Report(s)
+    pg.click('.tabs button[data-tab=reports]'); pg.click('#reportMode [data-rmode=absences]')
+    pg.wait_for_selector('#alerts table, #alerts .empty-state', timeout=15000)
     shot(pg, 'absences.png')
-    # Manage
-    pg.click('.tabs button[data-tab=manage]'); pg.wait_for_selector('#m-overview details.fold', timeout=20000)
+    # Manage: its sections are in groups, one shown at a time
+    group = lambda g: pg.click(f'#manageMode [data-mgroup={g}]')
+    pg.click('.tabs button[data-tab=manage]'); pg.wait_for_selector('#m-signoffs .msec-head', timeout=20000)
+    pg.wait_for_function("!document.querySelector('#manage').innerText.includes('Loading…')", timeout=20000)
     shot(pg, 'manage.png')
-    pg.locator('#m-term').scroll_into_view_if_needed(); shot(pg, 'manage-term.png', '#m-term')
-    pg.wait_for_selector('#m-phones details.fold', timeout=15000)
+    group('setup'); shot(pg, 'manage-term.png', '#m-term')
+    group('people')
     pg.click('details.fold[data-sec=phones] > summary')
     pg.wait_for_selector('#phoneList table, #phoneList p', timeout=5000)
     shot(pg, 'manage-phones.png', '#m-phones')
-    pg.wait_for_selector('#m-backup .gauge', timeout=15000)
-    pg.locator('#m-backup').scroll_into_view_if_needed()
-    shot(pg, 'manage-backup.png', '#m-backup')
-    pg.wait_for_selector('#m-staff details.fold', timeout=15000)
     pg.click('details.fold[data-sec=staff] > summary')
     shot(pg, 'manage-staff.png', '#m-staff')
+    group('system'); pg.wait_for_selector('#m-backup .gauge', timeout=15000)
+    shot(pg, 'manage-backup.png', '#m-backup')
     # Tools (coming soon)
     pg.click('.tabs button[data-tab=tools]'); pg.wait_for_timeout(400)
     shot(pg, 'tools.png')
@@ -307,7 +314,9 @@ def student(browser):
     pg.wait_for_function("document.querySelector('#docCamVideo').videoWidth > 0", timeout=15000)
     title = pg.inner_text('#docCamTitle')
     pg.click('#docCamShot'); pg.wait_for_selector('#cropDialog[open]', timeout=20000)
-    pg.click('#cropKeep'); pg.wait_for_selector('#cropDialog', state='hidden', timeout=20000)
+    pg.click('#cropNext')                                               # keeping a page always reopens the camera
+    pg.wait_for_selector('#docCamDialog[open]', timeout=20000)
+    pg.click('#docCamDone'); pg.wait_for_selector('#docCamDialog', state='hidden', timeout=20000)
     pg.wait_for_function("document.querySelectorAll('[data-doc=CAT2] .poe-pages li').length === 2", timeout=15000)
     pg.wait_for_timeout(4500)   # let the "Page added" message fade
     shot(pg, 'student-evidence.png')
@@ -329,8 +338,8 @@ def main():
     npx = 'npx.cmd' if os.name == 'nt' else 'npx'
     worker = subprocess.Popen([npx, 'wrangler', 'dev', '--config', str(ROOT / 'worker' / 'wrangler.test.toml'), '--local', '--port', str(WPORT), '--ip', '127.0.0.1',
                                '--persist-to', str(tmp / 'd1'), '--var', 'BRIDGE_SECRET:demo-bridge-secret-for-screenshots'],
-                              cwd=str(ROOT), stdout=open(tmp / 'wrangler.log', 'w'), stderr=subprocess.STDOUT)
-    site = subprocess.Popen([sys.executable, '-m', 'http.server', str(SPORT), '--bind', '127.0.0.1'], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                              cwd=str(ROOT), stdout=open(tmp / 'wrangler.log', 'w'), stderr=subprocess.STDOUT, start_new_session=True)
+    site = subprocess.Popen([sys.executable, '-m', 'http.server', str(SPORT), '--bind', '127.0.0.1'], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         for _ in range(180):
             try: urllib.request.urlopen(W + '?action=ping', timeout=3); break
@@ -346,9 +355,11 @@ def main():
             print('staff app'); staff(pw, browser, demo_pdf())
             browser.close()
     finally:
-        for proc in (worker, site):           # on Windows npx starts the Worker in a child process: stop the whole tree
+        for proc in (worker, site):           # npx starts the Worker in a child process: stop the whole tree
             if os.name == 'nt': subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
-            else: proc.terminate()
+            else:
+                try: os.killpg(proc.pid, signal.SIGTERM)
+                except ProcessLookupError: pass
         time.sleep(1); shutil.rmtree(tmp, ignore_errors=True)
     print(f'{len(shots)} screenshots in {OUT}')
 
