@@ -340,9 +340,8 @@ def student(browser):
     pg.wait_for_timeout(4500)   # let the "Page added" message fade
     shot(pg, 'student-evidence.png')
     print(f'    camera came back for "{title}"; pages now', pg.locator('[data-doc=CAT2] .poe-pages li').count(), '; save button:', pg.inner_text('#poeSave'))
-    # submissions, with all three blocks open
+    # submissions: one list at a time, the student's evidence first
     pg.click('#viewTabs [data-view=subs]'); pg.wait_for_timeout(2500)
-    pg.evaluate("document.querySelectorAll('.view-subs details').forEach(d => { d.open = true; })"); pg.wait_for_timeout(400)
     shot(pg, 'student-submissions.png', full=True)
     if errors: print('    page errors:', errors[:3])
     ctx.close()

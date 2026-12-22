@@ -1,4 +1,4 @@
-/* The simple look of the staff app: one title, one line, one "?".
+/* The simple look of both apps: one title, one line, one "?".
  *
  * Every screen still draws its own tabs, choice boxes and help text; this file only shows them another way:
  *   - the tabs inside a screen become its title ("Attendance v"), which opens a short list;
@@ -6,12 +6,16 @@
  *   - help text (class "help") is read by tapping "?".
  * The real tabs and boxes stay in the page, hidden. A choice in the panel is made on the real one, so each screen's own
  * code runs exactly as before. Search boxes are left where they are.
- * Uses app.js ($, $$, esc, state). Loaded last. */
+ * Uses $ and esc, and in the staff app `state` (app.js). Loaded last. The student app has its own lists below. */
 'use strict';
 
 const Simple = (() => {
+  const STUDENT = document.body.classList.contains('student');
   /** Tabs inside a screen that become its title. `name` gives a clearer title than the tab's own label. */
-  const TITLES = [
+  const TITLES = STUDENT ? [
+    { tab: 'checkin', title: 'Check-in' }, { tab: 'poe', title: 'Send evidence' },
+    { tab: 'subs', title: 'Submissions', items: '#subsMode button' }, { tab: 'msgs', title: 'Messages' },
+  ] : [
     { tab: 'mark', items: '#sessionForm input[name="fKind"]', name: { lesson: 'Lesson register', cat: 'CAT register' } },
     { tab: 'reports', items: '#reportMode button' },
     { tab: 'poe', items: '.poe-mode button' },
@@ -21,7 +25,7 @@ const Simple = (() => {
     { tab: 'tools' }, { tab: 'me' },
   ];
   /** Choice boxes that become one line: the line goes before `at`, and also covers the boxes in `more`. */
-  const LINES = [
+  const LINES = STUDENT ? [{ tab: 'subs', at: '.list-tools' }] : [
     { tab: 'mark', at: '#sessionForm .sf-row' },
     { tab: 'reports', at: '.report-filters', more: '#reportControls' },
     { tab: 'reports', at: '#analysis .poe-filters', more: '#analysis .an-filters' },
@@ -36,7 +40,8 @@ const Simple = (() => {
   const FEW = 6;   // up to this many choices are shown as buttons, more as a list to pick from
   let open = null, drawn = '';
 
-  const tabEl = (tab) => $('#tab-' + tab);
+  const tabEl = (tab) => $(STUDENT ? `.view-${tab}` : `#tab-${tab}`);
+  const activeTab = () => (STUDENT ? document.body.dataset.view || 'checkin' : state.activeTab);
   const seen = (el) => !!el && el.getClientRects().length > 0;
   const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   /** Only when it changes: this file watches `hidden`, so setting it again each time would never end. */
@@ -72,14 +77,15 @@ const Simple = (() => {
       head.className = 'sx-head sx';
       head.innerHTML = `<span class="sx-t"></span><span class="sx-btns"><button type="button" class="sx-ic" data-sx="refresh" aria-label="Refresh" title="Refresh" hidden><svg class="i" aria-hidden="true"><use href="#i-reload"/></svg></button>
         <button type="button" class="sx-ic" data-sx="help" aria-label="Help for this screen" title="Help" aria-haspopup="dialog" hidden>?</button></span>`;
-      tab.querySelector(':scope > h1').after(head);
+      const h1 = tab.querySelector(':scope > h1');
+      if (h1) h1.after(head); else tab.prepend(head);
     }
     const items = titleItems(t), now = items.find((i) => i.on), slot = head.querySelector('.sx-t');
     // While a screen loads its tabs are not there yet: the title it had stays.
     if (items.length || !slot.innerHTML) {
       const html = items.length > 1 && now
         ? `<button type="button" class="sx-title" data-sx="title" aria-haspopup="dialog">${esc(now.label)}<span class="sx-v" aria-hidden="true"></span></button>`
-        : `<span class="sx-title"${now ? '' : ' aria-hidden="true"'}>${esc(now?.label || text(tab.querySelector(':scope > h1')))}</span>`;
+        : `<span class="sx-title"${now ? '' : ' aria-hidden="true"'}>${esc(now?.label || t.title || text(tab.querySelector(':scope > h1')))}</span>`;
       if (slot.dataset.html !== html) { slot.dataset.html = html; slot.innerHTML = html; }
     }
     for (const i of items) (i.el.closest('.view-tabs, .kind-row') || i.el).classList.add('sx-tabs');
@@ -152,7 +158,7 @@ const Simple = (() => {
 
   /* ---------- the panel ---------- */
   const dlg = () => $('#sxDialog');
-  const cfgOf = (line) => LINES.find((c) => line.closest('#tab-' + c.tab) && line.nextElementSibling?.matches(c.at) && [...tabEl(c.tab).querySelectorAll(c.at)].includes(line.nextElementSibling));
+  const cfgOf = (line) => LINES.find((c) => tabEl(c.tab)?.contains(line) && line.nextElementSibling?.matches(c.at) && [...tabEl(c.tab).querySelectorAll(c.at)].includes(line.nextElementSibling));
   const atOf = (o) => [...tabEl(o.cfg.tab).querySelectorAll(o.cfg.at)][o.nth];
   const optBtn = (key, label, on, off, why) => `<button type="button" class="sx-opt" data-k="${key}" aria-pressed="${!!on}"${off ? ` disabled${why ? ` title="${esc(why)}"` : ''}` : ''}><span>${esc(label)}${off && why ? `<small>${esc(why)}</small>` : ''}</span></button>`;
   function panelHtml() {
@@ -200,6 +206,11 @@ const Simple = (() => {
     $('#sxTitle').textContent = title;
     $('#sxDone').hidden = what.kind !== 'line';
     $('#sxBody').innerHTML = '';
+    // The phone's Back button closes an open panel (onBack in both apps). On the first screen there is no step to go back
+    // from yet, so one is added; otherwise Back would leave the app.
+    const here = STUDENT ? { view: activeTab() } : { tab: activeTab() };
+    if (!history.state) history.replaceState({ ...here, first: true }, '');
+    if (history.state.first) history.pushState(here, '');
     dlg().showModal();
     drawPanel();
     $('#sxBody').scrollTop = 0;
@@ -226,8 +237,8 @@ const Simple = (() => {
 
   /* ---------- keeping it up to date ---------- */
   function refresh() {
-    const t = TITLES.find((x) => x.tab === state.activeTab);
-    if (!t || !tabEl(t.tab)) return;
+    const t = TITLES.find((x) => x.tab === activeTab());
+    if (!t || !tabEl(t.tab) || (STUDENT && $('#viewTabs').hidden)) return;
     for (const cfg of LINES) if (cfg.tab === t.tab) tabEl(cfg.tab).querySelectorAll(cfg.at).forEach((at) => drawLine(cfg, at));
     drawTitle(t);
     drawPanel();
@@ -246,8 +257,8 @@ const Simple = (() => {
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-sx]');
       if (!b) return later();
-      const t = TITLES.find((x) => x.tab === state.activeTab);
-      if (b.dataset.sx === 'title') show({ kind: 'title', t }, text($(`.tabs [data-tab="${t.tab}"]`)?.firstChild?.nextSibling) || 'Show');
+      const t = TITLES.find((x) => x.tab === activeTab());
+      if (b.dataset.sx === 'title') show({ kind: 'title', t }, t.title || text($(`.tabs [data-tab="${t.tab}"]`)?.firstChild?.nextSibling) || 'Show');
       else if (b.dataset.sx === 'help') show({ kind: 'help', items: helps(t.tab) }, 'Help');
       else if (b.dataset.sx === 'refresh') refreshButton(t.tab)?.click();
       else {

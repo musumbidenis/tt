@@ -569,7 +569,7 @@ function updateNet() {
 async function consumeHash() {
   const h = location.hash;
   if (!h) return;
-  history.replaceState({ view: document.body.dataset.view || 'checkin' }, '', location.pathname + location.search); // a reload must not record twice
+  history.replaceState({ view: document.body.dataset.view || 'checkin', first: true }, '', location.pathname + location.search); // a reload must not record twice
   const u = /#u=([^&]+)/.exec(h);
   if (u) { await saveSheetsUrl(decodeURIComponent(u[1])); if (!st.profile) await openSetup(); return; }
   // Opened from a notification about evidence (student.html#poe), not from a scanned QR.

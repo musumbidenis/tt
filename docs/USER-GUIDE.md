@@ -663,7 +663,7 @@ Your device is now **registered to you**: it checks in only you, and you check i
 
 The header shows **Student-POE**, your name and class (for example *Adaki Bwire Ryan - ICT L6CS-24M*), whether you are online, and **Send** with the number of check-ins waiting.
 
-The tabs are at the top: **Check-in**, **Evidence (POE)**, **Submissions** and **Messages**. **Check-in** has the **Scan lesson QR** button, and under it your name, admission number, the college crest and your **Student QR ID**: your trainer can scan it to mark your attendance.
+The four screens are along the bottom of the phone (at the top on a computer): **Check-in**, **Evidence**, **Submissions** and **Messages**. Tap **?** on a screen for help with it. **Check-in** has the **Scan lesson QR** button, and under it your name, admission number, the college crest and your **Student QR ID**: your trainer can scan it to mark your attendance.
 
 <p align="center">
 <img src="images/student-setup.png" width="280" alt="Setting up a student device">
@@ -688,7 +688,7 @@ If a check-in is refused, the app says why:
 
 ### 12.3 Send POE evidence
 
-On the **Evidence (POE)** tab:
+On the **Evidence** tab:
 
 **Connect Google Drive (once).** Your documents are saved in your own college Google Drive, in a folder called **The ARK - POE**, and shared (view only) with your trainer. Tap **Connect Google Drive** and sign in with your **college Google account** (@rvnp.ac.ke), then allow what Google asks. The app can only see the files it saves there. A personal Gmail account is not accepted.
 
@@ -721,12 +721,12 @@ Files can be up to 20 MB. If the camera inside the app cannot start on a device,
 
 ### 12.4 Submissions
 
-The **Submissions** tab has three blocks. Tap a heading to open or close it. **My POE submissions** and **My attendance** are tables: type in **Search**, narrow them down with the choices beside it (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. **My scanned check-ins** has its own **Sort**.
+The **Submissions** tab has three lists. Tap the title to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: type in **Search**, tap the line above it to narrow them down (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. In **My check-ins**, the line sets the order.
 
-| Block | What it shows |
+| List | What it shows |
 |---|---|
-| **My POE submissions** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment:** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
-| **My scanned check-ins** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
+| **My evidence** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment:** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
+| **My check-ins** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
 | **My attendance** | Every lesson your trainers marked, with your mark, and a summary of lessons present, late, absent and excused with your percentage. It is updated whenever you are online, and kept on your device as your own copy. |
 
 <p align="center">

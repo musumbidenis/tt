@@ -485,7 +485,7 @@ const POE = (() => {
       const why = onIphone() && !installed() && vapidKey()
         ? 'To be told about your evidence on an iPhone, first add this app to your Home Screen (tap Share, then “Add to Home Screen”) and open it from there.' : '';
       row.hidden = !why;
-      if (why) { box.closest('label').hidden = true; hint.textContent = why; }
+      if (why) { box.closest('label').hidden = true; hint.classList.remove('help'); hint.textContent = why; }
       return;
     }
     box.closest('label').hidden = false;
@@ -493,6 +493,7 @@ const POE = (() => {
     const sub = await subscription();
     box.checked = !!sub && Notification.permission === 'granted';
     if (box.checked) await rememberIdentity();   // keeps the server address and the device's details in step
+    hint.classList.toggle('help', Notification.permission !== 'denied');   // a reason it is off stays in view
     hint.textContent = box.checked ? 'Your device will tell you when your trainer approves your work or sends it back.'
       : Notification.permission === 'denied' ? 'Notifications are switched off for this app in your device settings. Turn them on there first.'
       : 'Your device tells you when your trainer approves your work or sends it back.';
@@ -538,7 +539,25 @@ const POE = (() => {
     goingBack = true;
     try { $(`#viewTabs [data-view="${view}"]`)?.click(); } finally { goingBack = false; }
   }
+  /** Submissions shows one list at a time, chosen from its title (simple.js). A list with nothing in it is not offered. */
+  function showList(pick) {
+    const bs = $$('#subsMode [data-sub]'), has = (b) => !$('#' + b.dataset.sub).hidden;
+    const now = bs.find((b) => b.dataset.sub === pick && has(b)) || bs.find(has) || bs[0];
+    for (const b of bs) {
+      if (b.hidden !== !has(b)) b.hidden = !has(b);
+      b.setAttribute('aria-pressed', String(b === now));
+      $('#' + b.dataset.sub).classList.toggle('sub-off', b !== now);
+      const n = $('#' + b.dataset.sub + ' .count-pill').textContent, el = $('.mg-n', b);
+      if (el.textContent !== n) el.textContent = n;
+    }
+  }
   function wire() {
+    let picked = 'poeListCard';   // the list the student chose: kept while another one is shown because theirs is still empty
+    $('#subsMode').addEventListener('click', (e) => { const b = e.target.closest('[data-sub]'); if (b) { picked = b.dataset.sub; showList(picked); } });
+    const watch = new MutationObserver(() => showList(picked));
+    for (const b of $$('#subsMode [data-sub]')) watch.observe($('#' + b.dataset.sub), { attributes: true, attributeFilter: ['hidden'] });
+    for (const n of $$('.view-subs .count-pill')) watch.observe(n, { childList: true });
+    showList(picked);
     window.addEventListener('popstate', onBack);
     $('#viewTabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]'); if (!b) return;
@@ -546,7 +565,7 @@ const POE = (() => {
       $('#viewTitle').textContent = b.textContent.replace(/\d+$/, '').trim();
       // Each tab is a step in the browser's history, so the phone's Back button returns to the tab before.
       if (!goingBack) {
-        if (!history.state?.view) history.replaceState({ view: 'checkin' }, '');
+        if (!history.state?.view) history.replaceState({ view: 'checkin', first: true }, '');
         if (history.state.view !== b.dataset.view) history.pushState({ view: b.dataset.view }, '');
       }
       $$('#viewTabs [data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

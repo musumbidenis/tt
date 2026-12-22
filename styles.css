@@ -1753,7 +1753,7 @@ tr.ps-no td { color: var(--muted); }
 .tabs button:focus-visible { outline-offset: -4px; }   /* the bar clips anything drawn outside a button */
 
 /* ---------- The simple look: a title that is the menu, one line of choices, help behind "?" (simple.js) ---------- */
-.sx-src, .sx-tabs, .tab .help, .poe-head > .msec-head, .alerts-head > .msec-head, #poestats .card-h { display: none !important; }
+.sx-src, .sx-tabs, .tab .help, body.student main .help, .poe-head > .msec-head, .alerts-head > .msec-head, #poestats .card-h { display: none !important; }
 .sx-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; margin-bottom: .5rem; }
 .sx-t { min-width: 0; }
 .sx-title { font: 600 1.5rem/1.2 var(--display); letter-spacing: -.01em; color: var(--ink); }
@@ -1802,3 +1802,20 @@ button.sx-title { display: inline-flex; align-items: center; gap: .6rem; min-hei
 #poestats .sx-line { margin-top: .75rem; }
 #board .nt-top .scan-head { display: none; }
 #board .nt-top { background: none; border: 0; padding: 0; }
+
+/* ---------- Student app, the simple look: the four screens sit in a bar along the bottom of a phone, as in the staff app ---------- */
+body.student .fold-card > summary, body.student .sub-off, body.student #poeCard > h2, body.student .view-msgs .card > h2 { display: none; }
+body.student[data-view]:not([data-view="checkin"]) #resetSetup { display: none; }
+#viewTabs button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+#viewTabs svg.i { width: 20px; height: 20px; flex: none; }
+@media (max-width: 759px) {
+  #viewTabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); overflow: visible; }
+  #viewTabs button { position: relative; flex-direction: column; gap: 2px; height: var(--nav-h); margin: -1px 0 0; padding: 0 2px; border-top: 3px solid transparent; border-radius: 0; color: var(--ink-2); font: 500 12px/1.15 var(--text); }
+  #viewTabs button[aria-pressed="true"] { border-top-color: var(--crest-green); background: none; box-shadow: none; color: var(--ink); font-weight: 600; }
+  #viewTabs button[aria-pressed="true"] svg.i { color: var(--link); }
+  #viewTabs button:focus-visible { outline-offset: -4px; }
+  #viewTabs svg.i { width: 22px; height: 22px; }
+  #viewTabs .dot { position: absolute; top: 6px; right: auto; left: calc(50% + 6px); }
+  body.student:has(#viewTabs:not([hidden])) main { padding-bottom: calc(var(--nav-h) + 1.5rem + env(safe-area-inset-bottom)); }
+  body.student:has(#viewTabs:not([hidden])) #toast { bottom: calc(var(--nav-h) + .75rem + env(safe-area-inset-bottom)); }
+}

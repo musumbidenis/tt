@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.74.0';
+const APP_VERSION = '4.75.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -2387,7 +2387,7 @@ function switchTab(name, fromBack = false) {
 function rememberTab(name, fromBack) {
   const at = history.state?.tab;
   if (fromBack || !me()) return;
-  if (!at) history.replaceState({ tab: name }, '');
+  if (!at) history.replaceState({ tab: name, first: true }, '');
   else if (at !== name) history.pushState({ tab: name }, '');
 }
 function onBack(e) {
