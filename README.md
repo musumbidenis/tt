@@ -576,3 +576,4 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - Adding a paper asks **one question at a time**. The phone's Back button goes back one question. On a computer the cover changes as you type.
 - Each CAT and practical shows its steps, from the first upload to the approval. A paper sent too early can be **taken back**.
 - The Assessment Officer goes from one paper to the next, with both parts side by side on a computer.
+- 4.80.1 (server 7.40.1): the parts of a CAT are called **Candidate Tool** and **Assessor Guide** (they were Question paper and Marking scheme).

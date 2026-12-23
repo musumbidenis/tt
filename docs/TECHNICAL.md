@@ -600,7 +600,7 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 - **The screens** (from 4.80, server 7.40.0). `todos()` works out the trainer's next jobs from the files and checks; nothing about it is stored. `docHtml()` draws one paper as steps. The window keeps the answers in `tl.wz`, one question for each of `steps`, and `stepBack()` lets the phone's Back button (`onBack` in `app.js`) go back one question.
 - **Covers** are made in `build()`. Their words come from `coverOf()`, which also draws the live cover on a computer, so change the template there. Photos become pages; Word files are converted by Google. An observation checklist gets a details page before the trainer's items and an outcome page after. The number of pages added is saved, so `ownPages()` can change a cover without a new upload.
 - **Opening for the office** needs the trainer's kept Google sign-in, so the Worker needs `GOOGLE_CLIENT_SECRET`. Without it a trainer can still save and open their own.
-- **Approval** is for a pair (question paper with marking scheme, practical with checklist). Saving or removing either part clears it.
+- **Approval** is for a pair (Candidate Tool with Assessor Guide, practical with checklist). Saving or removing either part clears it.
 - **Trainer POE**: `toolSlot()` shows the learning plan as the scheme of work, session plans as lesson plans and complete pairs as papers. A file uploaded in Trainer POE itself wins.
 - **Backup**: the bridge copies each trainer's `The Ark` folder to `The ARK - Archive / Trainers / <trainer>`, keeping the folders and copying only what changed. Registers and marksheets are left out (they are backed up already). A file the trainer removes keeps its last copy.
 

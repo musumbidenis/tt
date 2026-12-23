@@ -1,7 +1,7 @@
 /* POE tab → Trainer POE: a trainer's own portfolio of evidence.
  *  - The attendance registers, marksheets and student evidence are gathered automatically from what the app holds.
  *  - The trainer uploads the documents the app cannot know about, one per fixed checklist item: per unit (scheme of
- *    work, lesson plans, lesson notes, CAT/exam papers with marking schemes, moderation form, record of work) and per
+ *    work, lesson plans, lesson notes, CAT/exam papers with Assessor Guides, moderation form, record of work) and per
  *    term (industrial attachment visit reports, CPD certificates). Files go to the trainer's own Drive folder.
  *  - A trainer sees and fills only their own; the HOD, MIS Officer and IAO pick any trainer and view the files.
  * (HOD sign-off and time-limited assessor access come next.) Uses app.js (api, $, esc, toast, hasRole, me, fmtTime, lower). */

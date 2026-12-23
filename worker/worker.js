@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.40.0';
+export const VERSION = '7.40.1';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -3132,7 +3132,7 @@ async function bulkTicket(env, b, me) {
  * term. Files go into the trainer's own Drive folder under POE / <term> / <unit>. The HOD, MIS Officer and IAO can
  * view any trainer's portfolio; a trainer sees and fills only their own. (HOD sign-off and assessor access are later.) */
 const TPOE_UNIT_SLOTS = [['scheme', 'Scheme of work'], ['plans', 'Lesson plans'], ['notes', 'Lesson notes'],
-  ['papers', 'CAT / exam papers and marking schemes'], ['moderation', 'Moderation / validation form'], ['record', 'Record of work covered']];
+  ['papers', 'CAT / exam papers and Assessor Guides'], ['moderation', 'Moderation / validation form'], ['record', 'Record of work covered']];
 const TPOE_TERM_SLOTS = [['attachment', 'Industrial attachment visit reports'], ['cpd', 'CPD certificates']];
 const TPOE_SLOT_NAME = new Map([...TPOE_UNIT_SLOTS, ...TPOE_TERM_SLOTS]);
 const tpoeExt = (name) => (String(name || '').match(/\.[A-Za-z0-9]{1,5}$/) || ['.pdf'])[0];
@@ -3344,7 +3344,8 @@ async function tpoeDelete(env, b, me) {
 const TOOL_KINDS = new Map([['lp', 'Learning plan'], ['sp', 'Session plan'], ['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'],
   ['p1', 'Practical 1'], ['p2', 'Practical 2'], ['p3', 'Practical 3']]);
 const isPaper = (kind) => /^[cp]\d$/.test(kind);
-const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Question paper' : 'Marking scheme') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
+const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
+const partWords = (kind, part) => (kind[0] === 'c' ? toolPart(kind, part) : lower(toolPart(kind, part)));   // in the middle of a sentence
 const toolLabel = (r) => (r.kind === 'sp' ? `Session plan - Week ${r.week}` : TOOL_KINDS.get(r.kind) + (isPaper(r.kind) ? ' - ' + toolPart(r.kind, r.part) : ''));
 const unitKey = (code, name) => lower(`${String(code || '').trim()}|${String(name || code || '').replace(/\s+/g, ' ').trim()}`);
 const sameUnit = (r, code, name) => unitKey(r.unit_code, r.unit_name) === unitKey(code, name);
@@ -3469,9 +3470,9 @@ async function toolSend(env, b, me) {
   const id = checkId(term.id, me.code, u.key, kind);
   const [rows, had] = await many(env, ['SELECT * FROM tools WHERE id IN (?,?)', `${id}|t|0`, `${id}|g|0`], ['SELECT status FROM tool_checks WHERE id=?', id]);
   const t = rows.find((r) => r.part === 't'), g = rows.find((r) => r.part === 'g');
-  if (!t || !g) fail(`Upload the ${lower(toolPart(kind, t ? 'g' : 't'))} first`);
+  if (!t || !g) fail(`Upload the ${partWords(kind, t ? 'g' : 't')} first`);
   const odd = readJson(t.classes, []).filter((c) => !readJson(g.classes, []).includes(c)), odd2 = readJson(g.classes, []).filter((c) => !readJson(t.classes, []).includes(c));
-  if (odd.length || odd2.length) fail(`The ${lower(toolPart(kind, odd.length ? 'g' : 't'))} is not for ${(odd.length ? odd : odd2).join(', ')} yet. Tick the same classes on both.`);
+  if (odd.length || odd2.length) fail(`The ${partWords(kind, odd.length ? 'g' : 't')} is not for ${(odd.length ? odd : odd2).join(', ')} yet. Tick the same classes on both.`);
   if (had[0]?.status === 'approved') fail('This is approved already');
   await run(env, `INSERT INTO tool_checks (id,term_id,trainer_code,unit_code,unit_name,kind,status,note,sent_at) VALUES (?,?,?,?,?,?,'sent','',?)
     ON CONFLICT(id) DO UPDATE SET status='sent', note='', sent_at=excluded.sent_at, by_code=NULL, by_name=NULL, at=NULL`, id, term.id, me.code, u.code, u.name, kind, nowIso());
