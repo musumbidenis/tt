@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.39.1';
+export const VERSION = '7.40.0';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -542,6 +542,7 @@ const ACTIONS = {
   toolSave: { role: ['TRAINER'], fn: (env, b, me) => toolSave(env, b, me) },
   toolRemove: { role: ['TRAINER'], fn: (env, b, me) => toolRemove(env, b, me) },
   toolSend: { role: ['TRAINER'], fn: (env, b, me) => toolSend(env, b, me) },
+  toolUnsend: { role: ['TRAINER'], fn: (env, b, me) => toolUnsend(env, b, me) },
   toolsQueue: { role: ['IAO'], fn: (env) => toolsQueue(env) },
   toolDecide: { role: ['IAO'], fn: (env, b, me) => toolDecide(env, b, me) },
   toolOpen: { role: ['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'], fn: (env, b, me) => toolOpen(env, b, me) },
@@ -3476,6 +3477,14 @@ async function toolSend(env, b, me) {
     ON CONFLICT(id) DO UPDATE SET status='sent', note='', sent_at=excluded.sent_at, by_code=NULL, by_name=NULL, at=NULL`, id, term.id, me.code, u.code, u.name, kind, nowIso());
   await audit(env, me, 'tools sent for approval', `${u.code} ${TOOL_KINDS.get(kind)}`);
   return { ok: true, check: toolCheckOut(await one(env, 'SELECT * FROM tool_checks WHERE id=?', id)) };
+}
+/** Takes a paper back from the officer, while it has not been decided. */
+async function toolUnsend(env, b, me) {
+  const { term, u } = await myToolUnit(env, me, b), kind = String(b.kind || '');
+  const done = await run(env, "DELETE FROM tool_checks WHERE id=? AND status='sent'", checkId(term.id, me.code, u.key, kind));
+  if (!done.meta?.changes) fail('The officer has decided on this already. Refresh to see it.');
+  await audit(env, me, 'tools taken back', `${u.code} ${TOOL_KINDS.get(kind)}`);
+  return { ok: true };
 }
 /** What waits for the Internal Assessment Officer, oldest first. */
 async function toolsQueue(env) {

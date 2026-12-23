@@ -491,6 +491,7 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `driveStatus` | MIS, HOD | The bridge's last report. |
 | `marksPull`, `marksPush` | Any reads; Trainer, HOD write | The lifetime marksheet; `locked` cells and `lockedTerms` per row; `held` counts edits refused by the lock. |
 | `toolsList` | Trainer, HOD, MIS, IAO | Own plans and papers; `trainer` or `all` for the office roles. |
+| `toolUnsend` | Trainer (own units) | Takes a pair back while it waits. Refused once it is approved or returned. |
 | `toolSave`, `toolRemove`, `toolSend` | Trainer, HOD (own units) | Record files saved in the trainer's Drive (each checked with Google: own file, college account, 20 MB at most); remove one; send a pair for approval. |
 | `toolsQueue`, `toolDecide` | IAO | Pairs waiting; approve or return. Refused if the pair was sent again since it was opened (`sentAt`). |
 | `toolsCount` | Any | The number on the Tools tab. |
@@ -596,7 +597,8 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 ### 9.6e Tools: plans and papers (from 4.78, server 7.39.0, bridge 1.16.0)
 
 - **The device files, the Worker checks.** `tools.js` builds the finished PDF (pdf-lib) and saves it with the trainer's own Google sign-in to `The Ark / Teaching Tools / <term> / <CODE - Unit> / 1 Plans, 2 CATs or 3 Practicals`. The demo uses `The Ark (demo)`. A new version replaces the same Drive file. `toolSave` then checks each file with Google and records it.
-- **Covers** are made in `build()`. Photos become pages; Word files are converted by Google. An observation checklist gets a details page before the trainer's items and an outcome page after. The number of pages added is saved, so `ownPages()` can change a cover without a new upload.
+- **The screens** (from 4.80, server 7.40.0). `todos()` works out the trainer's next jobs from the files and checks; nothing about it is stored. `docHtml()` draws one paper as steps. The window keeps the answers in `tl.wz`, one question for each of `steps`, and `stepBack()` lets the phone's Back button (`onBack` in `app.js`) go back one question.
+- **Covers** are made in `build()`. Their words come from `coverOf()`, which also draws the live cover on a computer, so change the template there. Photos become pages; Word files are converted by Google. An observation checklist gets a details page before the trainer's items and an outcome page after. The number of pages added is saved, so `ownPages()` can change a cover without a new upload.
 - **Opening for the office** needs the trainer's kept Google sign-in, so the Worker needs `GOOGLE_CLIENT_SECRET`. Without it a trainer can still save and open their own.
 - **Approval** is for a pair (question paper with marking scheme, practical with checklist). Saving or removing either part clears it.
 - **Trainer POE**: `toolSlot()` shows the learning plan as the scheme of work, session plans as lesson plans and complete pairs as papers. A file uploaded in Trainer POE itself wins.

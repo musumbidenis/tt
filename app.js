@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.79.0';
+const APP_VERSION = '4.80.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -2378,6 +2378,7 @@ function onBack(e) {
   const tab = e.state?.tab;
   if (!tab || !me()) return;
   const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
+  if (open.some((d) => d.id === 'toolsDialog') && Tools.stepBack()) { history.pushState({ tab: state.activeTab }, ''); return; }   // one question back
   if (open.length) { open.forEach((d) => d.close()); history.pushState({ tab: state.activeTab }, ''); return; }
   // On a phone the open register fills the screen, so Back returns to the lesson times first.
   if (state.activeTab === 'mark' && state.current && regFills()) { closeRegister(); history.pushState({ tab: 'mark' }, ''); return; }

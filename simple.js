@@ -37,7 +37,7 @@ const Simple = (() => {
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },
   ];
   /** Shorter words for a phone, so a row fits without sliding. */
-  const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance', 'All trainers': 'Trainers' };
+  const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance', 'All trainers': 'Trainers', 'All units': 'Units' };
   const REFRESH = '[data-act="reload"], [data-act="treload"], [data-vact="reload"], [data-act="reload-analysis"], [data-act="reload-alerts"]';
   const FEW = 6;   // up to this many choices are shown as buttons, more as a list to pick from
   let open = null, drawn = '';

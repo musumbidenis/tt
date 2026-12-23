@@ -569,3 +569,10 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Change the details** keeps the file you chose. A finished paper fills the height of the screen, with its page numbers.
 - The Supplementary CAT no longer counts as missing.
 - The Assessment Officer sees which files they have opened, and is asked before approving a pair they have not.
+
+## Changes in 4.80 (server 7.40.0)
+
+- **Tools opens on what to do next**: papers to fix, to send and to add, each on one line. **Waiting** shows what is with the Assessment Officer.
+- Adding a paper asks **one question at a time**. The phone's Back button goes back one question. On a computer the cover changes as you type.
+- Each CAT and practical shows its steps, from the first upload to the approval. A paper sent too early can be **taken back**.
+- The Assessment Officer goes from one paper to the next, with both parts side by side on a computer.
