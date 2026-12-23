@@ -17,7 +17,7 @@ const Tools = (() => {
   const WEEKS = 12, MAX = 20 * 1024 * 1024, PER_UNIT = 14;   // learning plan, session plans, and two parts for each paper; the Supplementary CAT is only for when it is needed
   const isCat = (k) => k[0] === 'c', isPaper = (k) => /^[cp]\d$/.test(k);
   const kindName = (k) => (k === 'lp' ? 'Learning plan' : k === 'sp' ? 'Session plan' : PAPERS.find((p) => p[0] === k)[1]);
-  const partName = (k, part) => (isCat(k) ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
+  const partName = (k, part) => (isCat(k) ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical Assessment Tool' : 'Observation checklist'));
   const cls = (code) => String(code || '').replace(/^ICT\s+(?=\S*\d)/i, '');   // "ICT L6CS-25SA" is "L6CS-25SA" on a paper
   const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100);
 
@@ -33,8 +33,8 @@ const Tools = (() => {
   const weeksIn = (u) => u.files.filter((f) => f.kind === 'sp').length;
   const need = (r) => { if (!r?.ok) throw new Error(r?.error || 'The server did not answer'); return r; };
   const googleOn = () => typeof Google !== 'undefined' && Google.on();
-  /** For the middle of a sentence. Candidate Tool and Assessor Guide are names, so they keep their capitals. */
-  const low = (s) => (/^(Candidate Tool|Assessor Guide)$/.test(s) ? s : s[0].toLowerCase() + s.slice(1));
+  /** For the middle of a sentence. Candidate Tool, Assessor Guide and Practical Assessment Tool are names, so they keep their capitals. */
+  const low = (s) => (/^(Candidate Tool|Assessor Guide|Practical Assessment Tool)$/.test(s) ? s : s[0].toLowerCase() + s.slice(1));
   const names = (list) => list.map(cls).join(', ');
 
   /* ---------- the screens ---------- */

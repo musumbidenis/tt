@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.40.2';
+export const VERSION = '7.40.3';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -3344,8 +3344,8 @@ async function tpoeDelete(env, b, me) {
 const TOOL_KINDS = new Map([['lp', 'Learning plan'], ['sp', 'Session plan'], ['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'],
   ['p1', 'Practical Assessment 1'], ['p2', 'Practical Assessment 2'], ['p3', 'Practical Assessment 3']]);
 const isPaper = (kind) => /^[cp]\d$/.test(kind);
-const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
-const partWords = (kind, part) => (kind[0] === 'c' ? toolPart(kind, part) : lower(toolPart(kind, part)));   // in the middle of a sentence
+const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical Assessment Tool' : 'Observation checklist'));
+const partWords = (kind, part) => (kind[0] === 'c' || part === 't' ? toolPart(kind, part) : lower(toolPart(kind, part)));   // in the middle of a sentence
 const toolLabel = (r) => (r.kind === 'sp' ? `Session plan - Week ${r.week}` : TOOL_KINDS.get(r.kind) + (isPaper(r.kind) ? ' - ' + toolPart(r.kind, r.part) : ''));
 const unitKey = (code, name) => lower(`${String(code || '').trim()}|${String(name || code || '').replace(/\s+/g, ' ').trim()}`);
 const sameUnit = (r, code, name) => unitKey(r.unit_code, r.unit_name) === unitKey(code, name);

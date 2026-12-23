@@ -116,7 +116,7 @@ To add something, tap a line in To do, or **Add a document**:
 - **Learning plan**: choose the file. It is saved straight away.
 - **Session plans**: tap a week and choose its file. Weeks with a tick are in. Plans need no approval.
 - **CATs**: CAT 1, CAT 2, CAT 3 and, only if needed, the Supplementary CAT, each made of a **Candidate Tool** (the questions) and an **Assessor Guide** (the answers and marks).
-- **Practical Assessments**: Practical Assessment 1, 2 and 3, each with its **observation checklist**.
+- **Practical Assessments**: Practical Assessment 1, 2 and 3, each made of a **Practical Assessment Tool** (the tasks) and an **observation checklist**.
 
 For a paper, the app asks one question at a time: the classes that sit it, the file, the time allowed, the resources (practical assessments) and any extra instructions. Upload **only the questions** (PDF, Word or photos, up to 20 MB): the app makes the cover page, and each class gets its own finished file. Look through the finished paper, then **Save**. The arrow at the top **downloads** it to print.
 
