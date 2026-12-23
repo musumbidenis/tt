@@ -2,7 +2,7 @@
  *  - Trainers upload the questions (or answers, tasks, items) only. The cover page is made here, on the device, from the
  *    department's template, once for each class the paper is for.
  *  - The finished file goes into the trainer's own Google Drive: The Ark / Teaching Tools / <term> / <unit> /
- *    1 Plans, 2 CATs or 3 Practicals. The backup account copies it from there (the Drive bridge).
+ *    1 Plans, 2 CATs or 3 Practical Assessments. The backup account copies it from there (the Drive bridge).
  *  - A CAT or practical with both its parts goes to the Internal Assessment Officer, who approves or returns it.
  *  - A trainer opens on what to do next: returned papers, papers to send, missing parts, plans. Adding a paper asks one
  *    question at a time.
@@ -12,7 +12,7 @@
 'use strict';
 
 const Tools = (() => {
-  const PAPERS = [['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'], ['p1', 'Practical 1'], ['p2', 'Practical 2'], ['p3', 'Practical 3']];
+  const PAPERS = [['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'], ['p1', 'Practical Assessment 1'], ['p2', 'Practical Assessment 2'], ['p3', 'Practical Assessment 3']];
   const TIMES = ['30 MINUTES', '45 MINUTES', '1 HOUR', '1 HOUR 30 MINUTES', '2 HOURS', '2 HOURS 30 MINUTES', '3 HOURS', '4 HOURS'];
   const WEEKS = 12, MAX = 20 * 1024 * 1024, PER_UNIT = 14;   // learning plan, session plans, and two parts for each paper; the Supplementary CAT is only for when it is needed
   const isCat = (k) => k[0] === 'c', isPaper = (k) => /^[cp]\d$/.test(k);
@@ -144,7 +144,7 @@ const Tools = (() => {
       ? [line(lp ? (can ? 'lpopts' : 'lpopen') : can ? 'lp' : '', 'lp', 'Learning plan', lp ? ['ok', 'check', 'Saved'] : ['todo', 'warn', 'Not in yet']),
         line('doc', 'sp', 'Session plans', n === WEEKS ? ['ok', 'check', 'All 12 weeks'] : ['todo', 'warn', `${n} of ${WEEKS} weeks`])]
       : PAPERS.filter(([k]) => isCat(k) === (tl.tab === 'cats')).map(([k, name]) => line('doc', k, name, paperState(u, k)));
-    return topBar(tl.mode === 'all' ? tl.data.trainer.name : 'all units', u.name, `${u.code} - ${names(u.classes)}`) + tabRow('data-tt', [['plans', 'Plans'], ['cats', 'CATs'], ['pracs', 'Practicals']], tl.tab) + list(rows);
+    return topBar(tl.mode === 'all' ? tl.data.trainer.name : 'all units', u.name, `${u.code} - ${names(u.classes)}`) + tabRow('data-tt', [['plans', 'Plans'], ['cats', 'CATs'], ['pracs', 'Practical Assessments']], tl.tab) + list(rows);
   }
   /** The weeks of the term in one block: a tick for the plans that are in, and the gaps to tap. */
   function weeksHtml(u) {
@@ -239,7 +239,7 @@ const Tools = (() => {
   let crestBytes = null;
   /** The words on a cover, from the department's template. The PDF and the live cover are both drawn from this. */
   function coverOf({ kind, part, unitName, series, details: d }, className) {
-    const no = kindName(kind).toUpperCase(), cat = isCat(kind), check = !cat && part === 'g';
+    const cat = isCat(kind), no = cat ? kindName(kind).toUpperCase() : 'PRACTICAL ' + kind[1], check = !cat && part === 'g';
     return { check,
       top: ['RIFT VALLEY NATIONAL POLYTECHNIC', 'COMPUTING AND INFORMATICS DEPARTMENT', cls(className).toUpperCase(), unitName.toUpperCase(),
         cat ? (part === 't' ? 'WRITTEN ASSESSMENT - ' : 'ASSESSOR\u2019S GUIDE - ') + no : 'PRACTICAL ASSESSMENT - ' + no, String(series || '').toUpperCase(), check && 'OBSERVATION CHECKLIST'].filter(Boolean),
@@ -321,7 +321,7 @@ const Tools = (() => {
   async function folderFor(u, kind) {
     const root = window.ATTENDANCE_CONFIG?.demo ? 'The Ark (demo)' : 'The Ark';   // trying the demo leaves the real folder alone
     let at = '', path = '';
-    for (const n of [root, 'Teaching Tools', clean(tl.data.term.name), clean(`${u.code} - ${u.name}`), isPaper(kind) ? (isCat(kind) ? '2 CATs' : '3 Practicals') : '1 Plans']) {
+    for (const n of [root, 'Teaching Tools', clean(tl.data.term.name), clean(`${u.code} - ${u.name}`), isPaper(kind) ? (isCat(kind) ? '2 CATs' : '3 Practical Assessments') : '1 Plans']) {
       path += '/' + n;
       if (!folders.has(path)) folders.set(path, await Google.folder('staff', n, at || undefined));
       at = folders.get(path);

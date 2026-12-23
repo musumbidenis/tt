@@ -104,21 +104,21 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 | **Attendance** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
 | **Reports** | Everyone | Term registers (Attendance) and marksheets (Marks). |
 | **POE** | Everyone | Students' evidence: review, approve or return (By unit, By student), and the panels' **Verification**. |
-| **Tools** | Trainers, HODs, the MIS Officer and the Internal Assessment Officer | Learning plans, session plans, CATs and practicals: upload, check and approve. |
+| **Tools** | Trainers, HODs, the MIS Officer and the Internal Assessment Officer | Learning plans, session plans, CATs and practical assessments: upload, check and approve. |
 | **Absences** | HOD and MIS Officer | Students who have missed more lessons than the limit you set. |
 | **Manage** | HOD and MIS Officer | Approvals, the department overview, term, loading, class lists, staff and Google Drive. |
 | **Profile** | Everyone | Your PIN, how attendance is counted, class lists, backups. |
 
-The **Tools** tab keeps a trainer's plans and papers. It opens on **To do**: papers returned to you, papers ready to send, and what is still missing. **Waiting** shows what is with the Assessment Officer, and **All units** shows each unit with its **Plans**, **CATs** and **Practicals**. If you have other roles, your own work is under **My work**.
+The **Tools** tab keeps a trainer's plans and papers. It opens on **To do**: papers returned to you, papers ready to send, and what is still missing. **Waiting** shows what is with the Assessment Officer, and **All units** shows each unit with its **Plans**, **CATs** and **Practical Assessments**. If you have other roles, your own work is under **My work**.
 
 To add something, tap a line in To do, or **Add a document**:
 
 - **Learning plan**: choose the file. It is saved straight away.
 - **Session plans**: tap a week and choose its file. Weeks with a tick are in. Plans need no approval.
 - **CATs**: CAT 1, CAT 2, CAT 3 and, only if needed, the Supplementary CAT, each made of a **Candidate Tool** (the questions) and an **Assessor Guide** (the answers and marks).
-- **Practicals**: Practical 1, 2 and 3, each with its **observation checklist**.
+- **Practical Assessments**: Practical Assessment 1, 2 and 3, each with its **observation checklist**.
 
-For a paper, the app asks one question at a time: the classes that sit it, the file, the time allowed, the resources (practicals) and any extra instructions. Upload **only the questions** (PDF, Word or photos, up to 20 MB): the app makes the cover page, and each class gets its own finished file. Look through the finished paper, then **Save**. The arrow at the top **downloads** it to print.
+For a paper, the app asks one question at a time: the classes that sit it, the file, the time allowed, the resources (practical assessments) and any extra instructions. Upload **only the questions** (PDF, Word or photos, up to 20 MB): the app makes the cover page, and each class gets its own finished file. Look through the finished paper, then **Save**. The arrow at the top **downloads** it to print.
 
 The first time, tap **Connect Google** and choose your college account. Files are kept in your own Drive, in **The Ark / Teaching Tools / the term / the unit**.
 

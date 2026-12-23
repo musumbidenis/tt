@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.40.1';
+export const VERSION = '7.40.2';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -3342,7 +3342,7 @@ async function tpoeDelete(env, b, me) {
  * has one file for each class. Only the trainer, the HOD, the MIS Officer, the Internal Assessment Officer and an
  * External Assessment Officer with access can open them. */
 const TOOL_KINDS = new Map([['lp', 'Learning plan'], ['sp', 'Session plan'], ['c1', 'CAT 1'], ['c2', 'CAT 2'], ['c3', 'CAT 3'], ['c4', 'Supplementary CAT'],
-  ['p1', 'Practical 1'], ['p2', 'Practical 2'], ['p3', 'Practical 3']]);
+  ['p1', 'Practical Assessment 1'], ['p2', 'Practical Assessment 2'], ['p3', 'Practical Assessment 3']]);
 const isPaper = (kind) => /^[cp]\d$/.test(kind);
 const toolPart = (kind, part) => (kind[0] === 'c' ? (part === 't' ? 'Candidate Tool' : 'Assessor Guide') : (part === 't' ? 'Practical paper' : 'Observation checklist'));
 const partWords = (kind, part) => (kind[0] === 'c' ? toolPart(kind, part) : lower(toolPart(kind, part)));   // in the middle of a sentence
@@ -3466,7 +3466,7 @@ async function toolRemove(env, b, me) {
 /** Sends one CAT or practical, with its marking part, to the Internal Assessment Officer. */
 async function toolSend(env, b, me) {
   const { term, u } = await myToolUnit(env, me, b), kind = String(b.kind || '');
-  if (!isPaper(kind)) fail('Only CATs and practicals are sent for approval');
+  if (!isPaper(kind)) fail('Only CATs and practical assessments are sent for approval');
   const id = checkId(term.id, me.code, u.key, kind);
   const [rows, had] = await many(env, ['SELECT * FROM tools WHERE id IN (?,?)', `${id}|t|0`, `${id}|g|0`], ['SELECT status FROM tool_checks WHERE id=?', id]);
   const t = rows.find((r) => r.part === 't'), g = rows.find((r) => r.part === 'g');
