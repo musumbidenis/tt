@@ -96,6 +96,24 @@ svg.i { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentCo
 .badge.offline::before { background: #ff8a8f; }
 /* staff header: shrink "Online" to a dot on very small screens; "Offline" keeps its word. The student app keeps the word, a bare coloured dot is not readable for everyone. */
 @media (max-width: 400px) { body:not(.student) .badge:not(.offline) { font-size: 0; padding: .45rem; gap: 0; } }
+/* Trainer | Admin, for trainers who also hold an office role. The buttons are 44px tall to touch; the coloured part is smaller. */
+.view-switch { display: flex; position: relative; z-index: 0; }
+.view-switch::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: 10px; background: rgba(255,255,255,.16); }
+.view-switch[hidden] { display: none; }
+.view-switch button { min-height: 44px; min-width: 44px; padding: 0 .7rem; position: relative; z-index: 0; border: 0; background: none; color: #fff; cursor: pointer; font: 600 .8125rem/1 var(--text); }
+.view-switch button::after { content: ""; position: absolute; z-index: -1; inset: 8px 3px; border-radius: 7px; }
+.view-switch button[aria-pressed=true] { color: #0b3d24; }
+.view-switch button[aria-pressed=true]::after { background: #fff; }
+.view-switch button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; border-radius: 10px; }
+.view-switch button:disabled { opacity: .7; cursor: default; }
+@media (max-width: 520px) {   /* the name is in Profile: the switch needs its place here */
+  .two-views #trainerLabel { display: none; }
+  .two-views .brand { gap: .5rem; }
+  .two-views .brand strong { white-space: normal; }
+  .two-views .topbar { gap: .4rem; }
+  .two-views .status { gap: .3rem; }
+  .two-views .view-switch button { padding-inline: .55rem; }
+}
 
 /* ---------- tabs: bottom bar on phones, a row under the header on wide screens ---------- */
 .tabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); padding: 0 .5rem; }

@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.80.4';
+const APP_VERSION = '4.81.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -82,7 +82,14 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const lower = (s) => String(s ?? '').trim().toLowerCase();
 const me = () => state.auth?.staff || null;
-const hasRole = (r) => !!me()?.roles?.includes(r);
+/* A trainer who also holds an office role sees the app one way at a time, with the switch at the top. As a trainer they have only
+ * the Trainer role; as an admin, the rest. The server narrows the lists the same way (VIEW_ACTIONS in worker.js). Work already
+ * saved is always sent with everything they hold (holds), so changing the view never leaves it refused. */
+const OFFICE_ROLES = ['HOD', 'MIS', 'IAO'];
+const holds = (r) => !!me()?.roles?.includes(r);
+const twoViews = () => !!state.teaches && holds('TRAINER') && OFFICE_ROLES.some(holds);
+const asTrainer = () => twoViews() && state.settings.views?.[me().code] === 'trainer';
+const hasRole = (r) => holds(r) && (!twoViews() || (asTrainer() ? r === 'TRAINER' : r !== 'TRAINER'));
 const trainerLabel = () => me()?.name || 'Unknown trainer';
 /* The server: the address in config.js, unless this device was given another one. An old Google Apps Script
  * address saved on the device gives way once config.js points at the new database. */
@@ -177,23 +184,36 @@ async function loadRoster() {
   state.units = (await byPrefix('unit:')).sort((a, b) => a.code.localeCompare(b.code));
   state.trainees = (await byPrefix('trainee:')).sort((a, b) => a.name.localeCompare(b.name));
   state.addreqs = await byPrefix('addreq:');
+  noteTeaching();
   const { _id, _rev, ...meta } = await getLocal('meta', { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {} });
   state.meta = { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [], ...meta };
+  if (asTrainer()) ownStudentsOnly();
   renderClassSelects();
   $('#emptyRoster').hidden = markableUnits().length > 0;
   $('#rosterInfo').textContent = state.classes.length
-    ? `On this device: ${markClasses().length} classes, ${markableUnits().length} units${state.meta.term ? ` - ${state.meta.term.name}` : ''}.`
+    ? `On this device: ${markClasses(ownUnits()).length} classes, ${ownUnits().length} units${state.meta.term ? ` - ${state.meta.term.name}` : ''}.`
     : 'No class lists on this device yet.';
   renderWeekSelect();
 }
 
-/** Units this person marks: their own loading, or every unit when no loading has been uploaded. */
-function markableUnits() {
-  if (!(hasRole('TRAINER') || hasRole('HOD'))) return [];
+/** Whether the person signed in has units in this term's loading. */
+function noteTeaching() { const code = lower(me()?.code); state.teaches = !!code && state.units.some((u) => lower(u.trainerCode) === code); }
+/** As a trainer: the students of their own classes, and the other streams of those classes, as the server sends them to a trainer. */
+function ownStudentsOnly() {
+  const base = (code) => /^(.*\d{2}-?[A-Z])-?[A-H]$/.exec(String(code || ''))?.[1].replace(/-$/, '') || '';
+  const mine = new Set(ownUnits().flatMap((u) => classParts(u.classCode))), bases = new Set([...mine].map(base).filter(Boolean)), all = state.trainees;
+  state.trainees = all.filter((t) => mine.has(t.classCode));
+  state.meta.streamMates = all.filter((t) => !mine.has(t.classCode) && t.active !== false && bases.has(base(t.classCode))).map((t) => ({ admNo: t.admNo, name: t.name, classCode: t.classCode }));
+}
+/** Units this person marks: none while they look at the app as an admin. */
+const markableUnits = () => (hasRole('TRAINER') || (hasRole('HOD') && !twoViews()) ? ownUnits() : []);
+/** Their own loading, or every unit when no loading has been uploaded. */
+function ownUnits() {
+  if (!(holds('TRAINER') || holds('HOD'))) return [];
   const loaded = state.units.some((u) => u.trainerCode);
   return loaded ? state.units.filter((u) => lower(u.trainerCode) === lower(me()?.code)) : state.units;
 }
-const markClasses = () => { const set = new Set(markableUnits().map((u) => u.classCode)); return state.classes.filter((c) => set.has(c.code)); };
+const markClasses = (units = markableUnits()) => { const set = new Set(units.map((u) => u.classCode)); return state.classes.filter((c) => set.has(c.code)); };
 /** Units whose reports this person may open: their own, or all for the HOD and MIS Officer. */
 function reportUnits() { return hasRole('HOD') || hasRole('MIS') || hasRole('IAO') ? state.units : markableUnits(); }
 /** The units the Reports choices offer: this term's, or (looking back) the chosen earlier term's. */
@@ -1609,7 +1629,7 @@ function googleMessage(html) {
 async function api(action, body = {}) {
   if (!state.auth?.token) { showSignin(); throw new Error('Sign in first'); }
   const used = state.auth.token;
-  const res = await callSheets('POST', { action, auth: used, ...body });
+  const res = await callSheets('POST', { action, auth: used, ...(asTrainer() ? { as: 'trainer' } : {}), ...body });
   // A reply to a request sent before a PIN change carries the old sign-in: ignore it rather than sign out.
   if (res && res.authError) { if (state.auth?.token === used) showSignin(res.error); throw new Error(res.error); }
   if (res && res.mustChange) { showSignin(); showPinForm(); throw new Error(res.error); }
@@ -1721,7 +1741,7 @@ async function takeServerCopy(x) {
 }
 /** The trainer's registers that reached the server from their other devices since the last time. */
 async function pullMine({ force = false } = {}) {
-  if (!state.auth || state.auth.mustChange || !navigator.onLine || !(hasRole('TRAINER') || hasRole('HOD'))) return 0;
+  if (!state.auth || state.auth.mustChange || !navigator.onLine || !(holds('TRAINER') || holds('HOD'))) return 0;
   if (!force && Date.now() - (pullMine.at || 0) < 2 * 60e3) return 0;
   pullMine.at = Date.now();
   const key = `${serverUrl()}|${me()?.code || ''}`;
@@ -2023,7 +2043,7 @@ async function pullRoster({ silent = false } = {}) {
     // Manage drawn before the lists arrived: its class and unit choices fill in now.
     if ($('#cdClass') && !$('#cdClass').value) window.Admin?.redrawCandidates?.();
     if ($('#m-bulk') && !$('#m-bulk [data-bkpick]')) window.Bulk?.redraw();
-    if (!silent) toast(`Class lists saved: ${markClasses().length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
+    if (!silent) toast(`Class lists saved: ${markClasses(ownUnits()).length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
   } catch (e) {
     showSyncStatus('Class list download failed: ' + e.message);
     if (!silent) toast(e.message, 'err');
@@ -2404,7 +2424,9 @@ function openMore() {
 
 /** Shows only the sections this person's roles allow. */
 function applyRoles() {
-  const marks = hasRole('TRAINER') || hasRole('HOD');
+  noteTeaching();
+  showViews();
+  const marks = hasRole('TRAINER') || (hasRole('HOD') && !twoViews());   // a HOD who teaches takes attendance in the Trainer view
   $('.tabs button[data-tab="mark"]').hidden = !marks;
   $('.tabs button[data-tab="tools"]').hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   $('.tabs button[data-tab="manage"]').hidden = !(hasRole('HOD') || hasRole('MIS') || hasRole('IAO'));
@@ -2427,6 +2449,25 @@ function applyRoles() {
   if (me() && !guest) PoeStaff.refreshBadge();
   Notices.show();
   if (me()) Notices.tick();
+}
+
+/** The Trainer | Admin switch, for trainers in the loading who also hold an office role. */
+function showViews() {
+  const on = twoViews(), now = asTrainer() ? 'trainer' : 'admin';
+  $('#viewSwitch').hidden = !on;
+  document.body.classList.toggle('two-views', on);
+  $$('#viewSwitch [data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === now)));
+}
+/** Remembered on this device for each person. The page starts again, so nothing from the other view stays on the screen. */
+async function setView(view) {
+  if (!twoViews() || (view === 'trainer') === asTrainer()) return;
+  $$('#viewSwitch button').forEach((b) => { b.disabled = true; });
+  document.activeElement?.blur?.();
+  if (state.dirty) await saveCurrent();
+  await Marks.state.saving;
+  await updateLocal('settings', (d) => { d.views = { ...(d.views || {}), [me().code]: view }; });
+  history.replaceState(null, '');
+  location.reload();
 }
 
 function updateNet() {
@@ -2663,6 +2704,7 @@ function wire() {
   $('#syncBtn')?.addEventListener('click', () => syncSheets());
   window.addEventListener('online', () => { updateNet(); syncSheets({ silent: true }); maybeRefreshRoster(); });
   window.addEventListener('offline', updateNet);
+  $('#viewSwitch').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
   // Automatic checks run only during a live lesson (students scanning). Otherwise a single check on open,
   // on return to the screen, on coming online, and when the device is picked up after a rest — nothing in between.
   liveTimer = setTimeout(liveTick, 1500);

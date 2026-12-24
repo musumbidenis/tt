@@ -109,7 +109,14 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 | **Manage** | HOD and MIS Officer | Approvals, the department overview, term, loading, class lists, staff and Google Drive. |
 | **Profile** | Everyone | Your PIN, how attendance is counted, class lists, backups. |
 
-The **Tools** tab keeps a trainer's plans and papers. It opens on **To do**: papers returned to you, papers ready to send, and what is still missing. **Waiting** shows what is with the Assessment Officer, and **All units** shows each unit with its **Plans**, **CATs** and **Practical Assessments**. If you have other roles, your own work is under **My work**.
+**If you teach and also hold another role** (HOD, MIS Officer or Internal Assessment Officer), a **Trainer / Admin** switch is at the top, beside Online. It shows only when you have units in this term's loading.
+
+- **Trainer**: only your own units, students, evidence, marks and Tools, as any trainer sees them. Take attendance here.
+- **Admin**: the whole department, with Manage and approvals.
+
+The app remembers your choice on each device. Switching works without internet, and nothing you saved is lost.
+
+The **Tools** tab keeps a trainer's plans and papers. It opens on **To do**: papers returned to you, papers ready to send, and what is still missing. **Waiting** shows what is with the Assessment Officer, and **All units** shows each unit with its **Plans**, **CATs** and **Practical Assessments**. If you also hold another role, your own work is in the **Trainer** view (the switch at the top).
 
 To add something, tap a line in To do, or **Add a document**:
 

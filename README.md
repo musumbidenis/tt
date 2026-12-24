@@ -580,3 +580,7 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - 4.80.2 (server 7.40.2): in Tools, Practicals are called **Practical Assessments** (Practical Assessment 1, 2 and 3), also in file names and the Drive folder.
 - 4.80.3 (server 7.40.3): the Practical paper is called **Practical Assessment Tool**.
 - 4.80.4: the **Add a document** button is only on To do, not on Waiting.
+
+## Changes in 4.81 (server 7.41.0)
+
+- **Trainer / Admin switch** at the top, beside Online, for trainers in the loading who also hold the HOD, MIS Officer or Internal Assessment Officer role. **Trainer** shows only their own units and work; **Admin** shows the department. Taking attendance and their own Tools are in the Trainer view.

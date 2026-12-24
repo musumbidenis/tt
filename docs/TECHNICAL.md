@@ -524,6 +524,12 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 - **First-time PIN**: when `meta.default_pin` exists, an active account with no PIN of its own can sign in with it and is forced to choose its own (`mustChange`). A reset to the first-time PIN clears the person's hash.
 - **First MIS account**: signing in as `MIS` on a database with no active MIS account creates it from `ADMIN_PIN`.
 
+### 9.1a Trainer and Admin views (from 4.81, server 7.41.0)
+
+- **Who gets the switch.** `twoViews()` in `app.js`: the TRAINER role, one of HOD, MIS or IAO, and units in the active loading. Everyone else is unchanged. The choice is kept per person in the device's settings (`views`), and Admin is the first view.
+- **On the device** every screen asks `hasRole()`, which answers TRAINER only in the Trainer view and everything but TRAINER in the Admin view. Use `holds()` for what the person really has (background sync). `setView()` saves the open register, then reloads the page, so nothing from the other view stays in memory.
+- **On the server** the Trainer view sends `as: 'trainer'`. For the actions in `VIEW_ACTIONS` the request then runs with only the TRAINER role. It can only take roles away. Saves are not in the list, so work queued in one view is never refused in the other. `roster` is not either: the device keeps the full lists and `ownStudentsOnly()` narrows them, so switching works offline.
+
 ### 9.2 Registers: offline, sync and merge
 
 1. Every tap is saved to the device's register document, and each mark gets the time it was set (`marksAt`).

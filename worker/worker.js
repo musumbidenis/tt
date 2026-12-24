@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.40.3';
+export const VERSION = '7.41.0';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -433,6 +433,7 @@ async function handle(request, env, ctx, info) {
       // The sign-in check and the action's first reads go to the database together, in one trip.
       const [me, pre] = await auth(env, b.auth, h && h.pre ? h.pre(b) : []);
       info.who = me?.code || '';
+      if (b.as === 'trainer' && VIEW_ACTIONS.has(b.action) && me.roles.includes('TRAINER')) me.roles = ['TRAINER'];
       if (!h) return reply({ ok: false, error: 'Unknown action' });
       if (h.role && !me.roles.some((r) => h.role.includes(r))) fail(`This needs the ${h.role.join(' or ')} role. Ask the MIS Officer.`);
       if (guestOnly(me) && !GUEST_ACTIONS.has(b.action)) fail('A guest account is only for entering summative practical marks.');
@@ -471,6 +472,9 @@ async function handle(request, env, ctx, info) {
   }
 }
 
+/** The lists that follow the Trainer | Admin switch: asked for `as: 'trainer'`, someone who also holds office roles gets what a trainer
+ * gets. It can only take roles away. Saves are left out, so work queued in one view is not refused in the other. */
+const VIEW_ACTIONS = new Set(['report', 'signoffs', 'termUnits', 'marksAnalysis', 'poeList', 'poeStats', 'tpoeList', 'toolsList', 'toolsCount', 'verifyData', 'msList', 'noticeOptions', 'sendNotice']);
 /** A guest (GUEST role only) can sign in, keep their PIN and see messages, and work on summative practicals - nothing else. */
 const guestOnly = (me) => me.roles.length > 0 && me.roles.every((r) => r === 'GUEST');
 const GUEST_ACTIONS = new Set(['setPin', 'me', 'roster', 'pulse', 'myNotices', 'noticeAck', 'mySettings', 'spCourses', 'spMarks', 'spSave', 'spUnitSave', 'spSheet']);
