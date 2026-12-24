@@ -126,7 +126,7 @@ const Tools = (() => {
     if (!tl.data.units.length) return '<div class="card notice"><h2>No units this term</h2><p>Units in the loading show here.</p></div>';
     if (tl.sub === 'units') return tabs + connectCard() + unitRows();
     const rows = tl.sub === 'todo' ? todos() : waiting();
-    return tabs + connectCard() + (rows.length ? list(rows.map((r) => row(...r))) : tl.sub === 'todo' ? empty('You are up to date', 'Nothing is waiting for you.') : empty('Nothing is waiting', 'Papers you send show here until they are checked.')) + addButton();
+    return tabs + connectCard() + (rows.length ? list(rows.map((r) => row(...r))) : tl.sub === 'todo' ? empty('You are up to date', 'Nothing is waiting for you.') : empty('Nothing is waiting', 'Papers you send show here until they are checked.')) + (tl.sub === 'todo' ? addButton() : '');
   }
   const unitRows = () => list(tl.data.units.map((u) => row('unit', u.key, u.name, `${u.code} - ${names(u.classes)}`, { right: say(`${inUnit(u)} of ${PER_UNIT}`) })));
   const unitsHtml = () => topBar('all trainers', tl.data.trainer.name, 'View only') + (tl.data.units.length ? unitRows() : '<div class="card notice"><h2>No units this term</h2></div>');

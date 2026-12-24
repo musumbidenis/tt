@@ -579,3 +579,4 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - 4.80.1 (server 7.40.1): the parts of a CAT are called **Candidate Tool** and **Assessor Guide** (they were Question paper and Marking scheme).
 - 4.80.2 (server 7.40.2): in Tools, Practicals are called **Practical Assessments** (Practical Assessment 1, 2 and 3), also in file names and the Drive folder.
 - 4.80.3 (server 7.40.3): the Practical paper is called **Practical Assessment Tool**.
+- 4.80.4: the **Add a document** button is only on To do, not on Waiting.
