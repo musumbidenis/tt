@@ -579,7 +579,7 @@ To back up:
 
 **Manage → Units** lists every unit in the trainer loading. **Not set** shows those still to do.
 
-- **Several at once**: tick the units, choose what to set them to, then **Save**. **The suggestions** saves what is written under each ticked unit, worked out from the marks so far and the CDACC nominal roll. Read them first.
+- **Several at once**: tick the units, choose what to set them to, then **Save**. **The suggestions** saves what is written under each ticked unit, worked out from the marks so far and the CDACC nominal roll. Read them first: **Theory only** is suggested when no practical marks are in yet, so check that the unit really has no practicals.
 - **One unit**: tap it. Choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, choose it beside that course. The **CDACC code** goes here too; common units are not on the nominal roll, so type theirs.
 
 The type decides the columns in Marks and on the marksheet, the CAT Attendances titles, the POE items, the papers in Tools, and what counts as missing. Marks are never deleted, and uploading the loading again keeps what you set.

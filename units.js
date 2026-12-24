@@ -48,7 +48,7 @@ const Units = (() => {
   function drawList() {
     const list = shown(), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
     const line = (u) => {
-      const s = suggestion(u), hint = s.any ? dash([typeLine(s.type, s.courses), codeLine(s.courses)]) : '';
+      const s = suggestion(u), hint = s.any ? dash([typeLine(s.type, s.courses).replace(/Theory only( in \w+)?/g, '$& (no practical marks yet)'), codeLine(s.courses)]) : '';
       return `<li class="un-row"><input type="checkbox" class="bpick" data-upick="${esc(u.code)}"${us.picked.has(u.code) ? ' checked' : ''} aria-label="Select ${esc(u.name)}">
         <button type="button" data-uopen="${esc(u.code)}"><b>${esc(u.name)}</b><small>${esc(dash([u.code, typeLine(u.type, u.courses) || 'Not set', codeLine(u.courses)]))}</small>${hint ? `<small class="un-hint">Suggested: ${esc(hint)}</small>` : ''}</button></li>`;
     };
@@ -96,7 +96,7 @@ const Units = (() => {
         ${hasLevel(c.course) ? `<label>CDACC code<input type="text" data-ucode maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(c.cdacc || of(c).cdacc || '')}"${c.codes.length ? ` list="unCodes${i}"` : ''}></label>
         ${c.codes.length ? `<datalist id="unCodes${i}">${c.codes.map((x) => `<option value="${esc(x.code)}">${esc(x.name)}</option>`).join('')}</datalist>` : ''}` : ''}</div>`).join('');
     $('#adminDialogBody').innerHTML = `<div class="msec-head"><h2>${esc(u.name)}</h2><button type="button" class="btn small ghost" data-close>Close</button></div>
-      ${s.any ? '<p class="small">Filled in from the marks and the CDACC nominal roll. Check it, then save.</p>' : ''}
+      ${s.any ? `<p class="small">Filled in from the marks and the CDACC nominal roll.${s.type === 'T' || s.courses.some((c) => c.type === 'T') ? ' Theory only is a guess because there are no practical marks yet.' : ''} Check it, then save.</p>` : ''}
       <fieldset class="cd-rule"><legend>How ${esc(u.code)} is assessed</legend><div class="chips">${[...Object.entries(UNIT_TYPES), ['', 'Not set']].map(([k, l]) => `<label class="kchip"><input type="radio" name="unType" value="${k}"${k === type ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
       ${u.courses.length > 6 ? `<details class="fold"><summary>Courses (${u.courses.length})</summary>${rows}</details>` : rows}
       <div class="row-actions"><button type="button" class="btn primary" id="unitSaveOne">Save</button></div>`;
