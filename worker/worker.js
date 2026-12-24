@@ -20,7 +20,7 @@ export const VERSION = '7.43.0';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
-const TERM_WEEKS = 12;       // every term has 12 teaching weeks 
+const TERM_WEEKS = 12;       // every term has 12 teaching weeks
 const PER_WEEK = 5, SHOWN_WEEK = 2;   // lessons a week in the term register: the most, and the columns a marked week always has (report.js)
 const STATUS_CODE = { Present: 'P', Absent: 'A', Late: 'L', Excused: 'E' };
 // IAO: Internal Assessment Officer (reads all evidence and registers; panels). EAO: External Assessment Officer (a visitor
