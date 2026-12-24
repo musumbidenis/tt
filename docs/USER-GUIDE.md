@@ -210,7 +210,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 - What you tick is remembered for those classes and that unit on this device.
 - Opening that slot again from either stream opens the combined register.
 - **Add student** asks which stream the student belongs to.
-- If one of the streams already has a register in that slot, or already has 3 lessons that week, the app tells you which stream; untick it or choose another slot.
+- If one of the streams already has a register in that slot, or already has 5 lessons that week, the app tells you which stream; untick it or choose another slot.
 
 <p align="center">
 <img src="images/mark-timetable.png" width="280" alt="Choosing a lesson on the weekly timetable">
@@ -220,7 +220,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 
 **Rules the timetable follows**
 
-- A unit can have up to **3 lessons a week**; a double counts as two. This matches the register's 3 cells per week.
+- A unit can have up to **5 lessons a week**; a double counts as two.
 - Only the term's **12 teaching weeks** can be marked (break weeks are skipped).
 
 **Repeat a slot every week.** After choosing a lesson slot, tick **Repeat every Wednesday at 7:30** (for example). From then on, whenever you reach a week where that slot has no register yet, it is already chosen: just tap **Open register**. Untick it to stop. This is kept on the device you set it on.
@@ -333,9 +333,10 @@ Tap the line under the tabs:
 ### 5.2 What it shows
 
 - **Four figures**: lessons recorded, number of trainees, average attendance, and how many are below the minimum.
-- **List view** (phones): one row per student with a strip of the 12 weeks × 3 lessons (green present, amber late, red absent, blue excused), their percentage and their Actual/Possible hours. A CAT week is one striped bar.
+- **List view** (phones): one row per student with a strip of the weeks marked, the latest first (green present, amber late, red absent, blue excused; a wide cell is a CAT or practical), their percentage and their Actual/Possible hours.
 - **Sheet view** (on by itself on a computer; on a phone, tap the line and then **Sheet view**): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
-- **CAT weeks**: a CAT week has no lessons, so its three cells are joined into one column down the whole register, reading **CAT 1** (or CAT 2) upwards, as on the paper register. The CAT's date is at the top. If lessons were marked in a CAT week anyway, that week shows them instead.
+- **Weeks**: only the weeks with something marked are shown, headed with their dates (*5 - 9 Oct*), the latest week first. A week has 2 lesson columns, or up to 5 when more were taught.
+- **CATs and practicals**: each one taken in **CAT Attendances** is a column in its week, headed **CAT 1** or **PRAC 3**, with each student's mark (*Ab* for absent). They do not count in the hours or the percentage.
 - **Trainees** (tap the line): **All**, **Below 75%**, **Pending**.
 - **Sort** (tap the line): by admission number (the default), by name, or lowest % first.
 - **Legend** (tap **?**): the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
@@ -360,7 +361,7 @@ A student who missed a CAT and sat it later shows, under the CAT, as **Ab (Suppl
 
 | Button | Result |
 |---|---|
-| **Export Excel register** | RVNP's General Class Register template, filled in: crest and title block, lecturer, class, level, duration, subject, WK1–WK12 (CAT weeks as one merged **CAT 1** column with the date in the heading), Possible and Actual hours, the % formula, and the lecturer's and HOD's comments. Pending students are tagged *(pending)*. A second sheet, **CATs**, has the CAT attendance ([5.3](#53-cat-registers)). |
+| **Export Excel register** | RVNP's General Class Register template, filled in: crest and title block, lecturer, class, level, duration, subject, the weeks marked with their CATs and practicals, Possible and Actual hours, the % formula, and the lecturer's and HOD's comments. Pending students are tagged *(pending)*. A second sheet, **CATs**, has the CAT attendance ([5.3](#53-cat-registers)). |
 | **Print or save PDF** | The same layout, to print or save as a PDF from the print dialog, with the CAT attendance on a page of its own. |
 
 ### 5.5 Submit to the HOD
@@ -581,11 +582,10 @@ Sign in with your name and PIN. Everything below is under **Manage**. The first 
 **Term**
 1. Enter the **name** (for example *Term 3 2026*), the **code** (*2026-T3*), the **duration** as printed on registers (*SEP-DEC 2026*) and the **first teaching day**.
 2. Add any **break weeks** (any day in each break week).
-3. Tick the **CAT weeks** (for example weeks 6 and 11). In the term register each CAT week is one **CAT** column. Trainers can take CAT attendance in any week.
-4. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
-5. Tap **Save term**.
+3. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
+4. Tap **Save term**.
 
-The app makes the **12 teaching weeks** and skips the breaks. The card then reads, for example, *Current term: SEP-DEC 2026*, with the weeks listed and CAT weeks marked *- CAT(s)*.
+The app makes the **12 teaching weeks** and skips the breaks. The card then reads, for example, *Current term: SEP-DEC 2026*, with the weeks listed.
 
 <p align="center">
 <img src="images/manage-term.png" width="280" alt="The current term in Manage">
@@ -788,7 +788,7 @@ The **Submissions** tab has three lists. Tap a tab to change from one to another
 | **Locked out after wrong PINs** | Wait 15 minutes, or ask the MIS Officer to reset your PIN. |
 | **A register will not change** | It is locked: give a reason when asked, or, for an earlier term, ask the HOD or MIS Officer to unlock it. |
 | **"That day has not come yet"** | Future days cannot be marked. |
-| **A slot cannot be chosen** | It is a future day, lunch for a lesson, or outside the teaching weeks; or the unit already has 3 lessons that week. |
+| **A slot cannot be chosen** | It is a future day, lunch for a lesson, or outside the teaching weeks; or the unit already has 5 lessons that week. |
 | **The app looks old after an update** | Close the app completely and open it again while online. It updates itself. |
 | **A student's check-in says "waiting for trainer to sync"** | It is confirmed once the trainer's device has sent the lesson. |
 | **A student changed phones, or wants another browser** | The HOD or MIS Officer taps **Reset phone** for them in **Manage → Student phones** ([9.4](#94-student-phones-hod-and-mis-officer)). |

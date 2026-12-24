@@ -28,8 +28,8 @@
  * Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
  */
 
-var BRIDGE_VERSION = '1.16.0';
-var WEEKS = 12, CELLS = WEEKS * 3;
+var BRIDGE_VERSION = '1.17.0';
+var WEEKS = 12;
 var TIME_BUDGET_MS = 4.5 * 60 * 1000;   // stop and carry on next run before Apps Script's 6-minute limit
 
 // Option 2: Trainer personal Drive "The Ark" folder (OAuth handoff via worker)
@@ -961,30 +961,37 @@ function tabName_(u, suffix) {
 }
 function colName_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 
-/** Writes one class register in RVNP's layout. Rows 1–8 are the heading, then one row per student, then the comments. */
+/** Writes one class register in RVNP's layout. Rows 1–8 are the heading, then one row per student, then the comments.
+ * From server 7.43.0 the columns come from the server (u.weekCols): the weeks marked, latest first, with their CATs and practicals. */
 function writeRegister_(ss, u) {
   var name = tabName_(u), sh = ss.getSheetByName(name), fresh = !sh;
   if (!sh) sh = ss.insertSheet(name);
-  var W = 3 + CELLS + 3, n = Math.max(1, u.rows.length), last = 8 + n + 2;
+  var groups = u.weekCols;
+  if (!groups) {   // an older server: 12 weeks of 3 lessons
+    groups = [];
+    for (var g = 0; g < WEEKS; g++) groups.push({ label: 'WK' + (g + 1), cols: [{ label: '1' }, { label: '2' }, { label: '3' }] });
+  } else if (!groups.length) groups = [{ label: '', cols: [{ label: '1' }, { label: '2' }] }];
+  var cols = groups.reduce(function (a, g) { return a.concat(g.cols); }, []), N = cols.length;
+  // The heading's fields share the width: the lecturer and class, then DURATION / LEVEL (at p) and its value (at q).
+  var p = 3 + Math.max(1, Math.round(N * 0.5)), q = p + Math.max(1, Math.round(N * 0.17));
+  var W = 3 + N + 3, n = Math.max(1, u.rows.length), last = 8 + n + 2;
   var blank = function () { var r = []; for (var i = 0; i < W; i++) r.push(''); return r; };
   var v = [];
   for (var i = 0; i < last; i++) v.push(blank());
   v[0][2] = 'RIFT VALLEY NATIONAL POLYTECHNIC';
-  v[1][2] = 'NAME OF LECTURER'; v[1][3] = u.trainerName; v[1][21] = 'DURATION'; v[1][27] = u.duration;
-  v[2][2] = 'CLASS'; v[2][3] = u.misClass + (u.misClass !== u.classCode ? ' (' + u.classCode + ')' : ''); v[2][21] = 'LEVEL'; v[2][27] = u.level;
+  v[1][2] = 'NAME OF LECTURER'; v[1][3] = u.trainerName; v[1][p] = 'DURATION'; v[1][q] = u.duration;
+  v[2][2] = 'CLASS'; v[2][3] = u.misClass + (u.misClass !== u.classCode ? ' (' + u.classCode + ')' : ''); v[2][p] = 'LEVEL'; v[2][q] = u.level;
   v[3][2] = 'SUBJECT'; v[3][3] = u.unitCode + ' - ' + u.unitName;
   v[4][0] = 'GENERAL CLASS REGISTER';
   v[5][0] = 'FILTERED BY: {Class: ' + u.misClass + '}   -   ' + u.termName + '   -   updated ' + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'd MMM yyyy HH:mm');
   v[6][0] = '#'; v[6][1] = 'ADMISSION NO'; v[6][2] = 'NAMES';
-  // A CAT week (server 6.9.0): its three columns are one cell down the register, reading "CAT 1" upwards.
-  var cats = (u.catCols || []).filter(function (c) { return c.merge && u.rows.length; });
-  for (var w = 0; w < WEEKS; w++) { v[6][3 + w * 3] = 'WK' + (w + 1); for (var k = 0; k < 3; k++) v[7][3 + w * 3 + k] = k + 1; }
-  cats.forEach(function (c) { if (c.date) v[6][3 + c.w * 3] = 'WK' + (c.w + 1) + '\n' + c.date; v[7][3 + c.w * 3] = ''; v[7][4 + c.w * 3] = ''; v[7][5 + c.w * 3] = ''; }); 
+  var at = 3;
+  groups.forEach(function (g) { v[6][at] = g.label; g.cols.forEach(function (c) { v[7][at++] = c.label; }); });
   v[6][W - 3] = 'Possible Hrs'; v[6][W - 2] = 'Actual Hrs'; v[6][W - 1] = 'Actual Attendance %';
   u.rows.forEach(function (r, i) {
     var row = v[8 + i];
     row[0] = i + 1; row[1] = r.admNo; row[2] = r.name + (r.pending ? ' (pending)' : '');
-    for (var c = 0; c < CELLS; c++) row[3 + c] = r.cells[c] || '';
+    for (var c = 0; c < N; c++) row[3 + c] = (r.vals || r.cells)[c] || '';
     row[W - 3] = r.possible || ''; row[W - 2] = r.actual || ''; row[W - 1] = r.pct === null ? '-' : r.pct;
   });
   v[last - 2][0] = "Lecturer's Comment"; v[last - 2][3] = u.lecturerComment || '';
@@ -993,17 +1000,17 @@ function writeRegister_(ss, u) {
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
   if (sh.getMaxColumns() < W) sh.insertColumnsAfter(sh.getMaxColumns(), W - sh.getMaxColumns());
   if (sh.getMaxRows() < last) sh.insertRowsAfter(sh.getMaxRows(), last - sh.getMaxRows());
-  cats.forEach(function (c) { v[8][3 + c.w * 3] = c.label; });
   sh.getRange(1, 1, last, W).setValues(v);
   var L = colName_(W);
-  ['C1:' + L + '1', 'D2:U2', 'V2:AA2', 'AB2:' + L + '2', 'D3:U3', 'V3:AA3', 'AB3:' + L + '3', 'D4:' + L + '4', 'A5:' + L + '5', 'A6:' + L + '6',
+  ['C1:' + L + '1', 'D2:' + colName_(p) + '2', colName_(p + 1) + '2:' + colName_(q) + '2', colName_(q + 1) + '2:' + L + '2', 'D3:' + colName_(p) + '3', colName_(p + 1) + '3:' + colName_(q) + '3', colName_(q + 1) + '3:' + L + '3', 'D4:' + L + '4', 'A5:' + L + '5', 'A6:' + L + '6',
     'A' + (last - 1) + ':C' + (last - 1), 'D' + (last - 1) + ':' + L + (last - 1), 'A' + last + ':C' + last, 'D' + last + ':' + L + last]
     .forEach(function (a) { sh.getRange(a).merge(); });
-  for (w = 0; w < WEEKS; w++) sh.getRange(7, 4 + w * 3, 1, 3).merge();
+  at = 4;
+  groups.forEach(function (g) { if (g.cols.length > 1) sh.getRange(7, at, 1, g.cols.length).merge(); at += g.cols.length; });
   ['A7:A8', 'B7:B8', 'C7:C8', colName_(W - 2) + '7:' + colName_(W - 2) + '8', colName_(W - 1) + '7:' + colName_(W - 1) + '8', L + '7:' + L + '8'].forEach(function (a) { sh.getRange(a).merge(); });
   sh.getRange(1, 1, 8, W).setFontWeight('bold').setVerticalAlignment('middle');
-  sh.getRange(7, 4, 1, CELLS).setWrap(true);
-  sh.getRange(9, 4, n, CELLS).setBackground(null).setTextRotation(0);
+  sh.getRange(7, 4, 2, N).setWrap(true);
+  sh.getRange(9, 4, n, N).setBackground(null).setTextRotation(0);
   sh.getRange('C1').setFontSize(14).setHorizontalAlignment('center');
   sh.getRange('A5:A6').setHorizontalAlignment('center');
   sh.getRange(7, 1, 2 + n, W).setBorder(true, true, true, true, true, true).setHorizontalAlignment('center');
@@ -1011,17 +1018,16 @@ function writeRegister_(ss, u) {
   sh.getRange(9, W, n, 1).setNumberFormat('0.0%');
   sh.getRange(last - 1, 1, 2, W).setBorder(true, true, true, true, true, true).setVerticalAlignment('top').setWrap(true);
   sh.getRange(last - 1, 1, 2, 3).setFontWeight('bold');
-  cats.forEach(function (c) {
-    sh.getRange(9, 4 + c.w * 3, n, 3).merge().setTextRotation(90).setVerticalAlignment('middle').setHorizontalAlignment('center').setFontWeight('bold').setBackground('#f1f1ee');
-    sh.getRange(8, 4 + c.w * 3, 1, 3).merge();
-  });
+  // The number of columns changes as weeks are marked, so their widths are set each time.
+  var unit = Math.max(30, Math.floor(800 / cols.reduce(function (a, c) { return a + (c.cat ? 2 : 1); }, 0)));
+  cols.forEach(function (c, k) { sh.setColumnWidth(4 + k, unit * (c.cat ? 2 : 1)); });
+  sh.setColumnWidths(W - 2, 2, 70); sh.setColumnWidth(W, 90);
   if (fresh) {
     sh.setColumnWidth(1, 32); sh.setColumnWidth(2, 150); sh.setColumnWidth(3, 230);
-    sh.setColumnWidths(4, CELLS, 22); sh.setColumnWidths(W - 2, 2, 70); sh.setColumnWidth(W, 90);
     sh.setFrozenRows(8);   // columns are not frozen: the heading rows are merged across them, which Sheets refuses
   }
-  var cells = sh.getRange(9, 4, n, CELLS), rules = [];
-  [['P', '#e0f2e7', '#10773c'], ['L', '#fcefd8', '#a35f00'], ['A', '#fbe4e5', '#c42830'], ['E', '#e2eaf5', '#33598a']].forEach(function (x) {
+  var cells = sh.getRange(9, 4, n, N), rules = [];
+  [['P', '#e0f2e7', '#10773c'], ['L', '#fcefd8', '#a35f00'], ['A', '#fbe4e5', '#c42830'], ['Ab', '#fbe4e5', '#c42830'], ['E', '#e2eaf5', '#33598a']].forEach(function (x) {
     rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([cells]).build());
   });
   sh.setConditionalFormatRules(rules);

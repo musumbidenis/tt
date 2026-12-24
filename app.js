@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.82.0';
+const APP_VERSION = '4.83.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -21,7 +21,7 @@ const IDLE_AFTER_MS = window.__idleAfterMs || 10 * 60000;
 // While the QR is shown, the register (whose QR record grows every 20 s) is uploaded at most every 2 minutes,
 // and again when the QR is closed. The server accepts genuine codes for "right now" without waiting for it.
 const QR_UPLOAD_MS = window.__qrUploadMs || 120000;
-const MAX_LESSONS_PER_WEEK = 3; // the register has 3 lesson cells per week
+const MAX_LESSONS_PER_WEEK = 5; // the register has room for 5 lessons a week (PER in report.js and worker.js)
 // The college timetable: six slots a day. Two slots back to back make a double lesson (two cells in the register).
 const SLOTS = [['7.30', '9.00'], ['9.00', '10.30'], ['10.30', '12.00'], ['13.00', '14.30'], ['14.30', '16.00'], ['16.00', '17.30']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -1301,7 +1301,7 @@ async function renderReport() {
   $('#chipPending').hidden = !pendingN;
   $$('.chipbtn').forEach((b) => b.classList.toggle('on', b.dataset.filter === state.reportFilter));
   $('#legendHours').textContent = `Late counts - ${r.latePct}%, Excused counts - ${r.excusedPct}%`;
-  $('#legendCat').hidden = !TermReport.catMap(r).size;
+  $('#legendCat').hidden = !r.cats.length;
   $('#reportLegend').hidden = false;
   drawReportBody();
   if (one) renderSignoff();
@@ -1324,8 +1324,6 @@ async function reportPart(classCode, unitCode) {
     roster: rosterFor(classCode), aliases, rejected,
     lessonHours: src.server?.term?.lessonHours || (!state.reportTerm && state.meta.term?.lessonHours) || (unit.hoursPerWeek || 3) / (unit.lessonsPerWeek || 2),
     latePct: trainer.latePct, excusedPct: trainer.excusedPct, threshold,
-    // CAT weeks have no lessons: the register shows each as one "CAT 1" column, dated from the CAT registers.
-    catWeeks: (state.reportTerm ? src.server?.term?.catWeeks : src.server?.term?.catWeeks || state.meta.term?.catWeeks) || [],
     assessments: src.assessments,
   });
   return { classCode, letter: streamLetter(classCode) || classCode, src, unit, mine, r };
@@ -1334,12 +1332,10 @@ async function reportPart(classCode, unitCode) {
 function mergeReports(parts) {
   const list = parts.flatMap((p) => p.r.list.map((x) => ({ ...x, stream: p.letter })));
   const withPct = list.filter((x) => x.pct !== null);
-  // A CAT week is one column only if no stream had lessons in it; its dates are every stream's.
-  const cats = parts[0].r.cats.map((c) => {
-    const all = parts.map((p) => p.r.cats.find((x) => x.w === c.w)).filter(Boolean);
-    return { ...c, merge: all.length === parts.length && all.every((x) => x.merge), dates: [...new Set(all.flatMap((x) => x.dates))].sort() };
-  });
-  return { ...parts[0].r, list, cats, overflow: parts.flatMap((p) => p.r.overflow), lessonsHeld: Math.max(...parts.map((p) => p.r.lessonsHeld)),
+  // A week has as many columns as the stream with the most lessons; the same CAT in the same week is one column for all.
+  const cats = [...new Map(parts.flatMap((p) => p.r.cats).map((c) => [c.key, c])).values()];
+  const used = parts[0].r.used.map((_, w) => Math.max(...parts.map((p) => p.r.used[w] || 0)));
+  return { ...parts[0].r, list, cats, used, overflow: parts.flatMap((p) => p.r.overflow), lessonsHeld: Math.max(...parts.map((p) => p.r.lessonsHeld)),
     avg: withPct.length ? Math.round(withPct.reduce((a, x) => a + x.pct, 0) / withPct.length) : 0, below: list.filter((x) => x.below).length };
 }
 
@@ -1394,12 +1390,12 @@ function drawReportBody() {
   list.forEach((x, i) => { x.sn = i + 1; });
   const ord = Tables.sortState('report', 'adm');
   $('#rSort').value = ord.dir === 1 && { adm: 'list', name: 'name', pct: 'pct' }[ord.col] || 'custom';
-  const view = reportView(), cats = TermReport.catMap(r);
+  const view = reportView(), weeks = TermReport.columns(r);
   const tgl = $('#viewToggle');
   tgl.querySelector('use').setAttribute('href', view === 'sheet' ? '#i-rows' : '#i-grid');
   tgl.querySelector('span').textContent = view === 'sheet' ? 'List view' : 'Sheet view';
   const warn = r.overflow.length
-    ? `<p class="card warn-banner">${r.overflow.length} lesson(s) are not on the register: ${r.overflow.slice(0, 3).map((l) => esc(fmtShort(l.date) + ' ' + l.period)).join(', ')}${r.overflow.length > 3 ? '…' : ''}. They fall outside the term's 12 weeks or go past 3 lessons in one week (a double counts as two).</p>` : '';
+    ? `<p class="card warn-banner">${r.overflow.length} lesson(s) are not on the register: ${r.overflow.slice(0, 3).map((l) => esc(fmtShort(l.date) + ' ' + l.period)).join(', ')}${r.overflow.length > 3 ? '…' : ''}. They fall outside the term's 12 weeks or go past 5 lessons in one week (a double counts as two).</p>` : '';
   if (view === 'sheet') {
     const th = (col, label, cls, extra) => Tables.th('report', col, label, cls, extra);
     $('#reportBody').innerHTML = warn + `<div class="card sheet-wrap">${TermReport.sheetTable({ ...r, list: Tables.slice('report', list) }, esc, th)}</div>${Tables.bar('report', list)}`;
@@ -1408,7 +1404,7 @@ function drawReportBody() {
   $('#reportBody').innerHTML = warn + (list.length ? `<ul class="card rlist">${Tables.slice('report', list).map((x) => `
     <li class="rrow${x.below ? ' below' : ''}">
       <div class="rinfo"><b>${esc(x.name)}${x.stream ? ` <span class="stag" title="Stream">${esc(x.stream)}</span>` : ''}${x.pending ? ' <span class="ptag">Pending</span>' : ''}</b>
-        <span class="tadm">${esc(x.admNo)}</span>${TermReport.strip(x.cells, cats)}</div>
+        <span class="tadm">${esc(x.admNo)}</span>${TermReport.strip(x, weeks)}</div>
       <div class="rpct"><b>${x.pct === null ? '–' : x.pct + '%'}</b><span>${x.actual}/${x.possible} h</span></div>
     </li>`).join('')}</ul>${Tables.bar('report', list)}` : '<p class="empty">Nobody matches this filter.</p>');
 }

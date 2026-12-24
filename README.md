@@ -29,7 +29,7 @@ Phone (works offline) ──when online──▶ Cloudflare Worker ──▶ D1 
 |---|---|---|
 | **Trainer** | staff code + PIN | Mark registers for the classes and units in their loading (offline). Add a student who isn't on the list (pending). Show a lesson QR. See and export their units' term registers. Submit them to the HOD. Preview, approve or return the POE evidence students send for their units. |
 | **HOD** | staff code + PIN | Everything a trainer can for their own units. Plus: approve or return submitted term registers, see every class's register, and see the department overview (which units are behind on marking). |
-| **MIS Officer** | staff code + PIN | Set up the term (12 teaching weeks, the breaks and the CAT weeks). Upload the trainer loading workbook and the class register PDFs. Approve students added by trainers. Issue PINs and give roles. Receive the POE evidence trainers approved. |
+| **MIS Officer** | staff code + PIN | Set up the term (12 teaching weeks and the breaks). Upload the trainer loading workbook and the class register PDFs. Approve students added by trainers. Issue PINs and give roles. Receive the POE evidence trainers approved. |
 
 One person can have several roles; for example, an HOD who also teaches. Roles are set under **Manage → Staff and roles**.
 
@@ -77,7 +77,7 @@ This puts a Google Sheet of each trainer's attendance in their Drive folder, and
    If **Anyone** is not offered, the school's Workspace administrator has to allow sharing outside the school domain for Drive and Apps Script in the Admin console. Students upload without signing in to Google, so the web app must be open; every upload and preview still needs a ticket signed by the database.
 7. Within a few minutes the sheets appear and **Manage → Google Drive** shows *Connected*, with any trainer whose folder was not found by name. Pick their folder there.
 
-Each trainer's folder gets **Attendance register - <term>** and **Marksheets - <term>**. The attendance sheet has one tab per class and unit in the class register layout (WK1–WK12, hours and %), plus a CATs tab when CATs were taken. It is rewritten from the database, so edits made in the sheet are replaced on the next update. Evidence is stored as **POE / Class / Adm No - Name / Unit - CAT1 - v1.pdf**, and the sheet **POE - Evidence index** in the POE folder lists every file with its status.
+Each trainer's folder gets **Attendance register - <term>** and **Marksheets - <term>**. The attendance sheet has one tab per class and unit in the class register layout (the weeks marked, latest first, with their CATs and practicals, then hours and %), plus a CATs tab when CATs were taken. It is rewritten from the database, so edits made in the sheet are replaced on the next update. Evidence is stored as **POE / Class / Adm No - Name / Unit - CAT1 - v1.pdf**, and the sheet **POE - Evidence index** in the POE folder lists every file with its status.
 
 **When the sheets are updated.** The bridge no longer asks the database every 10 minutes. The database tells it whenever something changes — a register marked, marks entered, evidence approved, a class list or the loading uploaded — and the bridge updates the sheets about two minutes later. A burst of changes still makes one update, and an **hourly** run catches anything a missed message would have left behind. So nothing happens at night or at the weekend, and a register reaches Drive within a few minutes instead of up to ten.
 
@@ -128,7 +128,6 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 1. **Term**:
    - enter the name (for example *Term 3 2026*), the code (*2026-T3*), the duration as printed on registers (*Sep - Dec 2026*) and the first teaching day;
    - add any break weeks;
-   - tick the **CAT weeks** (for example weeks 6 and 11). Each is one CAT column in the term register.
 
    The app makes the **12 teaching weeks** and skips the breaks. Saving a new code starts a new term and closes the old one.
 2. **Trainer loading**: choose the department loading workbook (`.xlsm` or `.xlsx`). The app reads only three tabs:
@@ -161,7 +160,7 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
    - a timetable for that week appears: the five days run down the side and the six lessons (7.30–9.00, 9.00–10.30, 10.30–12.00, then lunch, then 13.00–14.30, 14.30–16.00, 16.00–17.30) run across the top. Tap the slot where the class was. For a **double**, tap the next slot too. Registers already taken show in their slots; tap one to open it again;
    - tap **Open register**, then **P / A / L / E** for each student. Every tap is saved on the phone instantly, even offline.
 
-   A unit can have up to **3 lessons a week**, matching the register's 3 cells per week; a double counts as two and fills two cells. Future days and dates outside the term's teaching weeks can't be chosen.
+   A unit can have up to **5 lessons a week**; a double counts as two and fills two cells of the register. Future days and dates outside the term's teaching weeks can't be chosen.
    - **CAT Attendances**: a tab of its own. Choose the title (*CAT 1 Attendance*, *Practical 3 Attendance* and so on) and the date it was done.
 
    CAT attendance is kept separately: it is listed under the term register in Reports and doesn't count in its hours or percentage.
@@ -169,12 +168,12 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 4. **Sync** happens automatically whenever the phone is online. The number on the Sync button counts what's still waiting.
 5. **Reports → class and unit** shows the **term register**:
    - **The four cards**: lessons recorded, trainees, average attendance, and how many are below the minimum.
-   - **On a phone**: one row per student, with a strip of the 12 weeks × 3 lessons (green present, amber late, red absent, blue excused). It also shows the student's percentage and Actual/Possible hours. You can filter (*Below 75%*, *Pending*) and sort.
+   - **On a phone**: one row per student, with a strip of the weeks marked, the latest first (green present, amber late, red absent, blue excused; a wide cell is a CAT or practical). It also shows the student's percentage and Actual/Possible hours. You can filter (*Below 75%*, *Pending*) and sort.
    - **Sheet view** shows the full grid like the Excel register. It's for tablets, computers, or turning the phone sideways.
    - **Export Excel register** fills RVNP's General Class Register template exactly:
      - the crest and title block;
      - lecturer, class, level, duration and subject;
-     - WK1–WK12 with 3 lessons each;
+     - the weeks marked, headed with their dates, latest first, each with its lessons, CATs and practicals;
      - Possible hours, Actual hours and the % formula;
      - the lecturer's and HOD's comments.
 
@@ -589,3 +588,10 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **CAT Attendances** in Attendance replaces the **CAT** and **Extra CAT** tabs. Choose the title (CAT 1 to 3, Supplementary CAT, Practical 1 to 3) and the date it was done; those already taken are listed below.
 - CAT weeks no longer switch lessons off or limit when a CAT can be marked. They only make the CAT column in the term register.
 - The CATs sheet has a column for each title. The same title on a later date counts as the make-up. Older CAT and Extra CAT registers are kept.
+
+## Changes in 4.83 (server 7.43.0, bridge 1.17.0)
+
+- **The term register shows only the weeks marked**, headed with their dates (*5 - 9 Oct*) in place of WK numbers, the latest week first. The same on screen, in print, in Excel and in the Drive copy.
+- **CAT and practical columns come from CAT Attendances.** Each is a column in the week it was done, headed *CAT 1* or *PRAC 3*, with each student's mark. They do not count in the hours or the percentage. There are no CAT weeks to tick in the term settings any more.
+- **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
+- The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.

@@ -1,17 +1,14 @@
-/* Term register: one class, one unit, 12 teaching weeks × up to 3 lessons a week — the same layout
- * as RVNP's General Class Register. Used for the Reports screen, the Excel export and the print view.
- *
- * Hours: a lesson's length comes from the loading (hours per week ÷ lessons per week, usually 1.5 h).
- * Possible hours count only lessons the student was on the register for, so students who join
- * mid-term are not penalised for lessons before they joined.
- * Actual hours: Present = full lesson, Late and Excused = the trainer's chosen share of the lesson.
- * A double lesson fills two cells of its week. CAT and other assessment registers are not part of it: a CAT week has no
- * lessons, so its three cells are merged into one column reading "CAT 1" (with the CAT's date), as on the paper register.
+/* Term register: one class, one unit, over the term's 12 teaching weeks, up to 5 lessons a week.
+ * Only the weeks with something marked are shown, headed with their dates, the latest first. Such a week has 2 lesson columns,
+ * or as many as were taught, then a column for each CAT and practical done in it (from CAT Attendances).
+ * Possible hours count only lessons the student was on the register for, so students who join late are not marked down.
+ * A double lesson fills two cells of its week. CATs and practicals do not count in the hours or the percentage.
+ * columns() is the one plan of the columns: the screen, the printed copy, the Excel file and (in worker.js) the Drive copy use it.
  * catTable() gives CAT attendance as its own table (the Excel file's CATs sheet). */
 'use strict';
 
 const TermReport = (() => {
-  const WEEKS = 12, CELLS = WEEKS * 3;
+  const WEEKS = 12, PER = 5, SHOWN = 2;   // lessons a week: the most there is room for, and the columns a marked week always has
   const mondayOf = (iso) => {
     const d = new Date(iso + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -21,12 +18,22 @@ const TermReport = (() => {
   const PERIOD_ORDER = (p) => { const m = /(\d+)/.exec(p || ''); return m ? Number(m[1]) : /ev/i.test(p || '') ? 9 : 0; };
   const dshort = (iso) => (iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 
+  /** What a CAT register's column is headed: "CAT 1", "PRAC 3", "SUPP CAT". */
+  const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : 'CAT'} ${m[2]}` : /^Supplementary/i.test(t) ? 'SUPP CAT' : 'CAT'; };
+  /** "5 - 9 Oct", or "30 Nov - 4 Dec". */
+  const weekSpan = (monday) => {
+    const f = new Date(monday + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() + 4);
+    const to = f.toISOString().slice(0, 10);
+    return `${monday.slice(5, 7) === to.slice(5, 7) ? Number(monday.slice(8)) : dshort(monday)} - ${dshort(to)}`;
+  };
+
   /**
    * input = { weeks: [Monday ISO × 12], lessons: [{ id, date, period, slots (1, or 2 for a double), marks: {adm: 'P'|'A'|'L'|'E'}, names }],
    *           roster: [{ admNo, name, pending }], aliases: { fromAdm: toAdm }, rejected: Set(adm),
    *           lessonHours, latePct, excusedPct, threshold,
-   *           catWeeks: [week numbers, 1-12], assessments: [{ date, kind: 'cat'|'extra' }] }
-   * cats in the result: [{ w (0-11), label: 'CAT 1', dates, merge }]; merge is false if lessons were marked in that week anyway.
+   *           assessments: [{ date, title, kind: 'cat'|'extra', marks }] }
+   * In the result: a row's cells are PER a week, used is how many each week has, cats is [{ w (0-11), key, label: 'CAT 1' }] and a
+   * row's cat is { key: mark }.
    */
   function build(input) {
     const h = Number(input.lessonHours) || 1.5;
@@ -36,24 +43,21 @@ const TermReport = (() => {
       || String(a.date + a.period).localeCompare(b.date + b.period));
     let weeks = (input.weeks || []).slice(0, WEEKS);
     if (!weeks.length) weeks = [...new Set(lessons.map((l) => mondayOf(l.date)))].sort().slice(0, WEEKS);
-    const slots = new Map(); // lesson id -> cell indexes (0..35); a double has two
+    const slots = new Map(); // lesson id -> cell indexes; a double has two
     const used = weeks.map(() => 0);
     const overflow = [];
     for (const l of lessons) {
       const w = weeks.indexOf(mondayOf(l.date));
-      if (w === -1 || used[w] >= 3) { overflow.push(l); continue; }
-      const n = Math.min(Number(l.slots) === 2 ? 2 : 1, 3 - used[w]);
-      slots.set(l.id, Array.from({ length: n }, (_, k) => w * 3 + used[w] + k));
+      if (w === -1 || used[w] >= PER) { overflow.push(l); continue; }
+      const n = Math.min(Number(l.slots) === 2 ? 2 : 1, PER - used[w]);
+      slots.set(l.id, Array.from({ length: n }, (_, k) => w * PER + used[w] + k));
       used[w] += n;
     }
-    const catDates = (w) => [...new Set((input.assessments || []).filter((a) => a.kind === 'cat' && !/^Practical/i.test(a.title || '') && mondayOf(a.date) === weeks[w]).map((a) => a.date))].sort();
-    const cats = (input.catWeeks || []).map(Number).filter((n) => n >= 1 && n <= weeks.length)
-      .map((n, i) => ({ w: n - 1, label: `CAT ${i + 1}`, dates: catDates(n - 1), merge: !used[n - 1] }));
     const alias = input.aliases || {};
     const rejected = input.rejected || new Set();
     const rows = new Map();
     const ensure = (adm, name, extra = {}) => {
-      if (!rows.has(adm)) rows.set(adm, { admNo: adm, name: name || adm, cells: Array(CELLS).fill(''), P: 0, A: 0, L: 0, E: 0, held: 0, ...extra });
+      if (!rows.has(adm)) rows.set(adm, { admNo: adm, name: name || adm, cells: Array(WEEKS * PER).fill(''), cat: {}, P: 0, A: 0, L: 0, E: 0, held: 0, ...extra });
       return rows.get(adm);
     };
     for (const t of input.roster || []) if (!rejected.has(t.admNo)) ensure(t.admNo, t.name, { pending: !!t.pending });
@@ -72,6 +76,16 @@ const TermReport = (() => {
         for (const cell of cells) { r.cells[cell] = st; r[st]++; r.held++; }
       }
     }
+    const cats = [];
+    for (const a of [...(input.assessments || [])].sort((x, y) => x.date.localeCompare(y.date))) {
+      const w = weeks.indexOf(mondayOf(a.date)); if (w === -1) continue;
+      const label = catShort(a), key = `${w}|${label}|${cats.filter((c) => c.w === w && c.label === label).length}`;   // the same CAT twice in one week: two columns
+      cats.push({ w, key, label });
+      for (const [adm, st] of Object.entries(a.marks || {})) {
+        const r = rows.get(alias[adm] || adm);
+        if (r && 'PALE'.includes(st) && !(r.cat[key] && alias[adm])) r.cat[key] = st;
+      }
+    }
     const list = [...rows.values()].map((r) => {
       const possible = round2(r.held * h);
       const actual = round2((r.P + r.L * late + r.E * exc) * h);
@@ -80,50 +94,40 @@ const TermReport = (() => {
     });
     const withPct = list.filter((r) => r.pct !== null);
     return {
-      weeks, list, overflow, cats, lessonsHeld: placed.reduce((a, l) => a + slots.get(l.id).length, 0), lessonHours: h, threshold,
+      weeks, list, overflow, used, cats, lessonsHeld: placed.reduce((a, l) => a + slots.get(l.id).length, 0), lessonHours: h, threshold,
       avg: withPct.length ? Math.round(withPct.reduce((a, r) => a + r.pct, 0) / withPct.length) : 0,
       below: list.filter((r) => r.below).length,
       latePct: Math.round(late * 100), excusedPct: Math.round(exc * 100),
     };
   }
 
-  /** The CAT weeks shown as one merged column: week index → { label, dates }. */
-  const catMap = (r) => new Map((r.cats || []).filter((c) => c.merge).map((c) => [c.w, c]));
+  /** The columns to show: [{ label: '5 - 9 Oct', cols: [{ label: '1', i: cell } | { label: 'CAT 1', key }] }], the latest week first. */
+  const columns = (r) => r.weeks.map((monday, w) => ({ label: weekSpan(monday), cols: [
+    ...Array.from({ length: r.used[w] ? Math.max(SHOWN, r.used[w]) : 0 }, (_, k) => ({ label: String(k + 1), i: w * PER + k })),
+    ...r.cats.filter((c) => c.w === w)] })).filter((g) => g.cols.length).reverse();
+  const markIn = (x, c) => (c.key ? x.cat?.[c.key] : x.cells[c.i]) || '';
+  /** How a mark is written: absent from a CAT is Ab, as on the CATs sheet. */
+  const written = (x, c) => { const v = markIn(x, c); return c.key && v === 'A' ? 'Ab' : v; };
 
-  /** The register's 36 cells as a strip of 12 week groups (phones). A CAT week is one bar. */
-  function strip(cells, cats) {
-    let s = '<span class="strip" aria-hidden="true">';
-    for (let w = 0; w < WEEKS; w++) {
-      if (cats?.has(w)) { s += '<span class="wk"><i class="cat"></i></span>'; continue; }
-      s += '<span class="wk">';
-      for (let k = 0; k < 3; k++) { const v = cells[w * 3 + k]; s += `<i class="${v || 'n'}"></i>`; }
-      s += '</span>';
-    }
-    return s + '</span>';
-  }
+  /** The register as a strip (phones): a group of cells for each week marked. A CAT or practical is a wider cell. */
+  const strip = (x, groups) => `<span class="strip" aria-hidden="true">${groups.map((g) => `<span class="wk">${g.cols.map((c) => `<i class="${markIn(x, c) || 'n'}${c.key ? ' cat' : ''}"></i>`).join('')}</span>`).join('')}</span>`;
 
   /** Grid like the Excel register (tablets, computers, and phones turned sideways). */
   function sheetTable(r, esc, th) {
     // th(col, label, cls, extra): a heading that sorts the table when tapped (plain headings when not given).
     const h = th || ((col, label, cls, extra) => `<th${extra} class="${cls}">${label}</th>`);
-    const cats = catMap(r);
+    const groups = columns(r), end = (g, k) => (k === g.cols.length - 1 ? ' end' : '');
     const head1 = '<tr>' + h('adm', '#', 'sticky n', ' rowspan="2"') + h('adm', 'Admission no', 'sticky adm', ' rowspan="2"') + h('name', 'Name', 'sticky nm', ' rowspan="2"')
-      + Array.from({ length: WEEKS }, (_, w) => `<th colspan="3" class="wkh${cats.has(w) ? ' cat' : ''}">WK${w + 1}</th>`).join('')
+      + groups.map((g) => `<th colspan="${g.cols.length}" class="wkh">${esc(g.label)}</th>`).join('')
       + h('possible', 'Possible hrs', 'num', ' rowspan="2"') + h('actual', 'Actual hrs', 'num', ' rowspan="2"') + h('pct', '%', 'num', ' rowspan="2"') + '</tr>';
-    const head2 = '<tr>' + Array.from({ length: WEEKS }, (_, w) => (cats.has(w)
-      ? `<th colspan="3" class="sub end cat">${esc(cats.get(w).dates.map(dshort).join(', '))}</th>`
-      : [0, 1, 2].map((k) => `<th class="sub${k === 2 ? ' end' : ''}">${k + 1}</th>`).join(''))).join('') + '</tr>';
-    const n = r.list.length;
-    const cellsOf = (x, i) => Array.from({ length: WEEKS }, (_, w) => {
-      if (cats.has(w)) return i ? '' : `<td class="catcol end" colspan="3" rowspan="${n}"><span>${esc(cats.get(w).label)}</span></td>`;
-      return [0, 1, 2].map((k) => { const v = x.cells[w * 3 + k]; return `<td class="c ${v}${k === 2 ? ' end' : ''}">${v}</td>`; }).join('');
-    }).join('');
+    const head2 = `<tr>${groups.map((g) => g.cols.map((c, k) => `<th class="sub${c.key ? ' cat' : ''}${end(g, k)}">${esc(c.label)}</th>`).join('')).join('')}</tr>`;
+    const cellsOf = (x) => groups.map((g) => g.cols.map((c, k) => `<td class="c ${markIn(x, c)}${end(g, k)}">${written(x, c)}</td>`).join('')).join('');
     const body = r.list.map((x, i) => `<tr class="${x.below ? 'below' : ''}">
       <td class="sticky n">${x.sn || i + 1}</td><td class="sticky adm">${esc(x.admNo)}</td>
       <td class="sticky nm">${esc(x.name)}${x.stream ? ` <span class="stag" title="Stream">${esc(x.stream)}</span>` : ''}${x.pending ? ' <span class="ptag">Pending</span>' : ''}</td>
-      ${cellsOf(x, i)}
+      ${cellsOf(x)}
       <td class="num">${x.possible || ''}</td><td class="num">${x.actual || ''}</td><td class="num pct">${x.pct === null ? '–' : x.pct + '%'}</td></tr>`).join('');
-    return `<table class="sheet-table"><thead>${head1}${head2}</thead><tbody>${body || `<tr><td colspan="${CELLS + 6}" class="empty">No trainees.</td></tr>`}</tbody></table>`;
+    return `<table class="sheet-table"><thead>${head1}${head2}</thead><tbody>${body || `<tr><td colspan="${groups.reduce((n, g) => n + g.cols.length, 6)}" class="empty">No trainees.</td></tr>`}</tbody></table>`;
   }
 
   /**
@@ -174,21 +178,22 @@ const TermReport = (() => {
   /** Data for Xlsx.registerFile and the print view. info.assessments: the CATs and extra attendance, for the CATs sheet. */
   function exportData(r, info) {
     const students = [...r.list].sort((a, b) => a.admNo.localeCompare(b.admNo, undefined, { numeric: true }));
+    // Nothing marked yet: two blank columns, so the form can still be printed.
+    const groups = columns(r), shown = groups.length ? groups : [{ label: '', cols: [{ label: '1', i: 0 }, { label: '2', i: 1 }] }], cols = shown.flatMap((g) => g.cols);
     return {
       lecturer: info.lecturer, duration: info.duration, classLabel: info.classLabel, level: info.level,
       subject: info.subject, filter: `FILTERED BY: {Class: ${info.misClass || info.classCode}}`,
-      weekLabels: Array.from({ length: WEEKS }, (_, i) => `WK${i + 1}`),
+      groups: shown.map((g) => ({ label: g.label, cols: g.cols.map((c) => ({ label: c.label, cat: !!c.key })) })),
       sheetName: info.sheetName, lecturerComment: info.lecturerComment, hodComment: info.hodComment,
       // Same order as the MIS class register: by admission number.
-      students: students.map((x) => ({ admNo: x.admNo, name: x.name, pending: x.pending, cells: x.cells, possible: x.possible, actual: x.actual })),
-      cats: [...catMap(r).values()].map((c) => ({ w: c.w, label: c.label, date: c.dates.map(dshort).join(', ') })),
+      students: students.map((x) => ({ admNo: x.admNo, name: x.name, pending: x.pending, vals: cols.map((c) => written(x, c)), possible: x.possible, actual: x.actual })),
       catSheet: info.assessments?.length ? catTable(students, info.assessments) : null,
       approval: info.approval || null,
     };
   }
 
   /** Printable copy of the register (Save as PDF from the print dialog), same layout as the Excel file. The grid is one table
-   * per printed page (headings repeated), so each page's CAT column is its own cell with "CAT 1" in the middle of it. */
+   * per printed page, with the headings repeated. */
   const PRINT_ROWS = { first: 24, next: 31 };
   /** The heading of the printed registers: crest, college, lecturer, class, level, subject, then the register's title. */
   const headOf = (d, esc, title) => `<div class="rp-head"><img src="icons/rvnp-logo.png" alt=""><div class="rp-title">
@@ -198,7 +203,6 @@ const TermReport = (() => {
         <tr><th>SUBJECT</th><td colspan="3">${esc(d.subject)}</td></tr></table>
         <h2>${title}</h2><p>${esc(d.filter)}</p></div></div>`;
   function printHtml(d, esc) {
-    const cats = new Map((d.cats || []).map((c) => [c.w, c]));
     const pages = [];
     for (let i = 0; i < d.students.length;) { const size = pages.length ? PRINT_ROWS.next : PRINT_ROWS.first; pages.push(d.students.slice(i, i + size)); i += size; }
     if (!pages.length) pages.push([]);
@@ -206,9 +210,8 @@ const TermReport = (() => {
     // students go over with them.
     const last = pages[pages.length - 1], cap = pages.length === 1 ? PRINT_ROWS.first : PRINT_ROWS.next, room = d.approval ? 9 : 4;
     if (last.length > cap - room && last.length > room) pages.push(last.splice(last.length - room));
-    const cellsOf = (s, i, n) => Array.from({ length: WEEKS }, (_, w) => (cats.has(w)
-      ? (i ? '' : `<td class="cat e" colspan="3" rowspan="${n}"><span>${esc(cats.get(w).label)}</span></td>`)
-      : [0, 1, 2].map((k) => `<td class="c${k === 2 ? ' e' : ''}">${s.cells[w * 3 + k] || ''}</td>`).join(''))).join('');
+    const ends = d.groups.flatMap((g) => g.cols.map((c, k) => (c.cat ? ' k' : '') + (k === g.cols.length - 1 ? ' e' : '')));
+    const cellsOf = (s) => ends.map((e, k) => `<td class="c${e}">${s.vals[k] || ''}</td>`).join('');
     const cs = d.catSheet;
     // The CAT register: the same heading as the class register, then S/NO, admission no, names and a column per CAT.
     const catPage = cs?.cols.length ? `<div class="reg-print rp-cats">${headOf(d, esc, 'CAT ATTENDANCE REGISTER')}
@@ -216,14 +219,13 @@ const TermReport = (() => {
       <tbody>${cs.rows.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.admNo)}</td><td class="l">${esc(r.name)}</td>${r.vals.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}
       ${cs.totals.map((t) => `<tr class="tot"><td colspan="3" class="l">${esc(t.label)}</td>${t.vals.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
     const rowsOf = (list, from) => list.map((s, i) => `<tr><td>${from + i + 1}</td><td class="l">${esc(s.admNo)}</td><td class="l">${esc(s.name)}${s.pending ? ' (pending)' : ''}</td>
-      ${cellsOf(s, i, list.length)}
+      ${cellsOf(s)}
       <td>${s.possible || ''}</td><td>${s.actual || ''}</td><td>${Number(s.possible) ? (Math.round((s.actual / s.possible) * 1000) / 10) + '%' : '-'}</td></tr>`).join('');
     const head = `<thead><tr><th rowspan="2">#</th><th rowspan="2">ADMISSION NO</th><th rowspan="2">NAMES</th>
-        ${d.weekLabels.map((w) => `<th colspan="3" class="e">${esc(w)}</th>`).join('')}<th rowspan="2">Possible Hrs</th><th rowspan="2">Actual Hrs</th><th rowspan="2">Actual Attendance %</th></tr>
-        <tr>${Array.from({ length: WEEKS }, (_, w) => (cats.has(w) ? `<th colspan="3" class="e catd">${esc(cats.get(w).date)}</th>`
-          : [0, 1, 2].map((k) => `<th class="c${k === 2 ? ' e' : ''}"></th>`).join(''))).join('')}</tr></thead>`;
+        ${d.groups.map((g) => `<th colspan="${g.cols.length}" class="e">${esc(g.label).replace(/ (?!\d+ \w+$)/g, '\u00a0').replace(/ (?=\w+$)/, '\u00a0')}</th>`).join('')}<th rowspan="2">Possible Hrs</th><th rowspan="2">Actual Hrs</th><th rowspan="2">Actual Attendance %</th></tr>
+        <tr>${d.groups.flatMap((g) => g.cols).map((c, k) => `<th class="c${ends[k]}">${esc(c.label)}</th>`).join('')}</tr></thead>`;
     let from = 0;
-    const grids = pages.map((list, p) => { const html = `<table class="rp-grid${p ? ' rp-more' : ''}">${head}<tbody>${rowsOf(list, from)}</tbody></table>`; from += list.length; return html; }).join('');
+    const grids = pages.map((list, p) => { const html = `<table class="rp-grid${p ? ' rp-more' : ''}${ends.length > 32 ? ' rp-many' : ''}">${head}<tbody>${rowsOf(list, from)}</tbody></table>`; from += list.length; return html; }).join('');
     return `<div class="reg-print">
       ${headOf(d, esc, 'GENERAL CLASS REGISTER')}
       ${grids}
@@ -232,5 +234,5 @@ const TermReport = (() => {
     </div>${catPage}`;
   }
 
-  return { build, strip, catMap, catTable, sheetTable, exportData, printHtml, mondayOf, WEEKS };
+  return { build, columns, strip, catTable, sheetTable, exportData, printHtml, mondayOf, WEEKS };
 })();

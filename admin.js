@@ -432,7 +432,7 @@ const Admin = (() => {
     const t = state.meta.term;
     const weeks = state.meta.weeks || [];
     return `${t ? `<p class="term-now">Current term: <b>${esc(t.duration || t.name)}</b></p>
-      <ol class="weeks">${weeks.map((w, i) => `<li${(t.catWeeks || []).includes(i + 1) ? ' class="catwk"' : ''}><b>Week ${i + 1}</b> ${fmtShort(w)}${(t.catWeeks || []).includes(i + 1) ? ' - CAT(s)' : ''}</li>`).join('')}</ol>` : '<p class="muted">No term is set up. Trainers can mark, but registers are not tied to weeks until you set the term.</p>'}
+      <ol class="weeks">${weeks.map((w, i) => `<li><b>Week ${i + 1}</b> ${fmtShort(w)}</li>`).join('')}</ol>` : '<p class="muted">No term is set up. Trainers can mark, but registers are not tied to weeks until you set the term.</p>'}
       <details ${t ? '' : 'open'}><summary>${t ? 'Change the term or start a new one' : 'Set up the term'}</summary>
       <form id="termForm" class="termform">
         <div class="grid2">
@@ -448,8 +448,6 @@ const Admin = (() => {
           <label>Hours per lesson (for the register's hours)<input id="tHours" type="number" min="0.5" max="8" step="0.25" placeholder="1.5" value="${t?.lessonHours ?? ''}"></label>
         </div>
         <label>Break weeks (no teaching), any day in each week<span id="tBreaks" class="breaks">${(t?.breaks || []).map((b) => `<input type="date" value="${esc(b)}">`).join('')}<input type="date"></span></label>
-        <fieldset class="catweeks"><legend>CAT weeks: each is one CAT column in the term register</legend>
-          ${Array.from({ length: 12 }, (_, i) => `<label class="kchip"><input type="checkbox" value="${i + 1}" ${(t?.catWeeks || []).includes(i + 1) ? 'checked' : ''}><span>Week ${i + 1}</span></label>`).join('')}</fieldset>
         <p class="muted small help">Every term has 12 teaching weeks; break weeks are skipped. Saving a new code starts a new term and closes the old one.</p>
         <button class="btn primary">Save term</button>
       </form></details>`;
@@ -460,13 +458,12 @@ const Admin = (() => {
     busy(btn, true, 'Saving…');
     try {
       const breaks = $$('#tBreaks input').map((i) => i.value).filter(Boolean);
-      const catWeeks = $$('.catweeks input:checked').map((i) => Number(i.value));
       const termId = $('#tId').value.trim(), cur = state.meta.term;
       if (cur && termId && termId !== cur.id && !confirm(`Starting ${$('#tName').value.trim() || 'a new term'} ends ${cur.name}. Every student is marked inactive until their class list for the new term is uploaded - the upload brings them back, with their marks and evidence. Continue?`)) return;
-      const res = need(await api('saveTerm', { name: $('#tName').value.trim(), termId, duration: $('#tDur').value.trim(), startDate: $('#tStart').value, breaks, catWeeks, lessonHours: Number($('#tHours').value) || null, series: $('#tSeries').value.trim() }));
+      const res = need(await api('saveTerm', { name: $('#tName').value.trim(), termId, duration: $('#tDur').value.trim(), startDate: $('#tStart').value, breaks, lessonHours: Number($('#tHours').value) || null, series: $('#tSeries').value.trim() }));
       const last = res.weeks.length;
       if (res.ended) toast(`${res.ended} ended: ${res.inactive} student${res.inactive === 1 ? '' : 's'} inactive until the new class lists are uploaded`, 'ok');
-      toast(`${res.term.name} saved: week 1 starts ${fmtShort(res.weeks[0])}, week ${last} starts ${fmtShort(res.weeks[last - 1])}${res.term.catWeeks?.length ? ` - CAT weeks ${res.term.catWeeks.join(', ')}` : ''}`, 'ok');
+      toast(`${res.term.name} saved: week 1 starts ${fmtShort(res.weeks[0])}, week ${last} starts ${fmtShort(res.weeks[last - 1])}`, 'ok');
       await pullRoster({ silent: true });
       $('#m-term') && replaceBody($('#m-term'), termHtml());
     } catch (err) { toast(err.message, 'err'); }

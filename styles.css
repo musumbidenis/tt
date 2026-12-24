@@ -252,7 +252,6 @@ label.file input { padding: .45rem; }
 #register[data-kind="cat"] { border-top: 4px solid var(--e); }
 #register[data-kind="extra"] { border-top: 4px solid var(--l); }
 .pill.cat { background: var(--e-soft); color: var(--e); }
-.weeks li.catwk b { color: var(--e); }
 .cats h2 { margin-top: 0; }
 
 /* ---------- the register ---------- */
@@ -564,7 +563,7 @@ details.advanced[open] summary { margin-bottom: .75rem; }
 .rpct b { display: block; font: 700 1.125rem var(--display); font-variant-numeric: tabular-nums; }
 .rrow.below .rpct b { color: var(--a); }
 .rpct span { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.strip { display: flex; gap: 3px; margin-top: .4rem; flex-wrap: nowrap; }
+.strip { display: flex; gap: 3px; margin-top: .4rem; flex-wrap: wrap; }
 .strip .wk { display: flex; gap: 1px; }
 .strip i, .legend i { display: inline-block; width: 6px; height: 12px; border-radius: 1.5px; background: var(--line); }
 @media (min-width: 400px) { .strip i { width: 7px; } .strip { gap: 4px; } }
@@ -572,8 +571,8 @@ details.advanced[open] summary { margin-bottom: .75rem; }
 .strip i.L, .legend i.L { background: var(--l); }
 .strip i.A, .legend i.A { background: var(--a); }
 .strip i.E, .legend i.E { background: var(--e); }
-.strip i.cat { width: 20px; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--line-strong); }
-@media (min-width: 400px) { .strip i.cat { width: 23px; } }
+.strip i.cat, .legend i.cat { width: 16px; }
+.legend i.cat { background: var(--p); }
 .legend i.cat { width: 14px; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8125rem; color: var(--muted); margin: -.25rem 0 1rem; }
 .legend span { display: inline-flex; align-items: center; gap: .35rem; }
@@ -587,17 +586,16 @@ details.advanced[open] summary { margin-bottom: .75rem; }
 .sheet-table .n { left: 0; min-width: 2.25rem; text-align: center; }
 .sheet-table .adm { left: 2.25rem; min-width: 8.5rem; }
 .sheet-table .nm { left: 10.75rem; min-width: 12rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; box-shadow: 2px 0 0 var(--line-strong); }
+.sheet-table .wkh { height: 29px; box-sizing: border-box; padding-block: 0; }
 .sheet-table .wkh, .sheet-table .end { border-right: 2px solid var(--line-strong); }
 .sheet-table .sub { font-size: .6875rem; color: var(--muted); text-align: center; min-width: 1.6rem; }
 .sheet-table td.c { text-align: center; font: 700 .75rem var(--display); min-width: 1.6rem; padding: .35rem .15rem; }
 .sheet-table td.c.P { color: var(--p); } .sheet-table td.c.A { color: var(--on-a); background: var(--a); }
 .sheet-table td.c.L { color: var(--l); background: var(--l-soft); } .sheet-table td.c.E { color: var(--e); background: var(--e-soft); }
+.sheet-table .sub.cat { min-width: 3rem; white-space: nowrap; color: var(--ink); }
 .sheet-table .num { text-align: right; min-width: 4rem; }
 .sheet-table tr.below td.pct { color: var(--a); font-weight: 700; }
 /* A CAT week: one merged column down the whole register, reading upwards as on the paper register. */
-.sheet-table td.catcol { text-align: center; vertical-align: middle; background: var(--sunk); padding: .75rem 0; min-width: 4.8rem; }
-.sheet-table td.catcol span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font: 700 .875rem var(--display); letter-spacing: .35em; line-height: 1; color: var(--ink-2); }
-.sheet-table th.sub.cat { font-size: .625rem; white-space: nowrap; }
 @media (max-width: 560px) { .sheet-table .adm { display: none; } .sheet-table .nm { left: 2.25rem; min-width: 9rem; } }
 .signoff .so-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
 .signoff h2 { margin: 0; }
@@ -680,14 +678,18 @@ fieldset .more[open] summary { flex-basis: 100%; }
   .rp-grid, .rp-comments { width: 100%; border-collapse: collapse; margin-top: 2mm; }
   .rp-grid th, .rp-grid td, .rp-comments th, .rp-comments td { border: .2mm solid #000; padding: .8mm 1mm; text-align: center; }
   .rp-grid td.l { text-align: left; white-space: nowrap; }
-  .rp-grid .c { width: 3.6mm; padding: .8mm 0; }
+  .rp-grid .c { min-width: 4.5mm; padding: .8mm 0; }
+  .rp-grid .c.k { min-width: 9mm; }
+  /* A full term: narrower columns, so it still fits the width of the page. */
+  .rp-many { font-size: 7pt; }
+  .rp-many th, .rp-many td { padding: .7mm .4mm; }
+  .rp-many .c { min-width: 2.4mm; padding: .7mm 0; }
+  .rp-many .c.k { min-width: 0; padding: .7mm .3mm; }
+  .rp-many thead { font-size: 6pt; }
   .rp-grid .e { border-right-width: .5mm; }
   .rp-grid thead { display: table-header-group; }
   .rp-grid tr { break-inside: avoid; }
   .rp-grid.rp-more { break-before: page; }               /* one table per printed page (report.js PRINT_ROWS) */
-  .rp-grid td.cat { vertical-align: middle; text-align: center; padding: 1mm 0; }
-  .rp-grid td.cat span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; font-size: 10pt; letter-spacing: .4em; }
-  .rp-grid th.catd { font-size: 6.5pt; font-weight: 400; }
   .rp-cats { break-before: page; }
   .rp-cat td { white-space: nowrap; }
   .rp-cat tr.tot td { font-weight: 700; }

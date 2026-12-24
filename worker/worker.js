@@ -16,11 +16,12 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.42.0';
+export const VERSION = '7.43.0';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
-const TERM_WEEKS = 12;       // every term has 12 teaching weeks (the register template has 12 week blocks)
+const TERM_WEEKS = 12;       // every term has 12 teaching weeks 
+const PER_WEEK = 5, SHOWN_WEEK = 2;   // lessons a week in the term register: the most, and the columns a marked week always has (report.js)
 const STATUS_CODE = { Present: 'P', Absent: 'A', Late: 'L', Excused: 'E' };
 // IAO: Internal Assessment Officer (reads all evidence and registers; panels). EAO: External Assessment Officer (a visitor
 // account with an end date; sees only the verification work given to them). GUEST: someone outside the staff who enters
@@ -346,9 +347,8 @@ const changedStmt = () => metaStmt('last_change', nowIso());
 const mirrorChanged = (env) => kvPut(env, KV_MIRROR.last_change, nowIso(), KV_META_TTL);
 const markChanged = async (env) => { const iso = nowIso(); await many(env, metaStmt('last_change', iso)); await kvPut(env, KV_MIRROR.last_change, iso, KV_META_TTL); };
 const bumpRoster = (env) => setMeta(env, 'roster_v', nowIso() + '#' + Math.random().toString(36).slice(2, 6));
-const catWeeksOf = (v) => [...new Set(String(v || '').split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= TERM_WEEKS))].sort((a, b) => a - b);
 const termOut = (r) => (r ? { id: r.id, name: r.name, duration: r.duration, startDate: r.start_date, weeks: TERM_WEEKS, breaks: String(r.breaks || '').split(/[\s,;]+/).filter(Boolean),
-  catWeeks: catWeeksOf(r.cat_weeks), series: r.series || '', lessonHours: Number(r.lesson_hours) || null } : null);
+  series: r.series || '', lessonHours: Number(r.lesson_hours) || null } : null);
 async function audit(env, me, action, details) {
   await run(env, 'INSERT INTO audit (at,staff_code,name,action,details) VALUES (?,?,?,?,?)', nowIso(), me.code, me.name, action, String(details || '').slice(0, 2000));
 }
@@ -944,12 +944,11 @@ async function saveTerm(env, b, me) {
   const ending = before && (before.id !== id || b.close) ? before : null;
   const breaks = (b.breaks || []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).map(mondayOf);
   await run(env, "UPDATE terms SET status='closed' WHERE status='active' AND id<>?", id);
-  const cats = catWeeksOf((b.catWeeks || []).join(','));
   const hours = Number(b.lessonHours) > 0 && Number(b.lessonHours) <= 8 ? Math.round(Number(b.lessonHours) * 100) / 100 : null;
-  await run(env, `INSERT INTO terms (id,name,duration,start_date,weeks,breaks,status,updated_at,cat_weeks,series,lesson_hours) VALUES (?,?,?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET name=excluded.name, duration=excluded.duration, start_date=excluded.start_date, breaks=excluded.breaks, status=excluded.status, updated_at=excluded.updated_at, cat_weeks=excluded.cat_weeks, series=excluded.series, lesson_hours=excluded.lesson_hours`,
-  id, b.name, b.duration || '', b.startDate, TERM_WEEKS, breaks.join(', '), b.close ? 'closed' : 'active', nowIso(), cats.join(', '), String(b.series || '').trim().slice(0, 60), hours);
-  await audit(env, me, b.close ? 'close term' : 'save term', `${id} ${b.name} from ${b.startDate}${breaks.length ? ' breaks ' + breaks.join(' ') : ''}${cats.length ? ' CAT weeks ' + cats.join(' ') : ''}`);
+  await run(env, `INSERT INTO terms (id,name,duration,start_date,weeks,breaks,status,updated_at,series,lesson_hours) VALUES (?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, duration=excluded.duration, start_date=excluded.start_date, breaks=excluded.breaks, status=excluded.status, updated_at=excluded.updated_at, series=excluded.series, lesson_hours=excluded.lesson_hours`,
+  id, b.name, b.duration || '', b.startDate, TERM_WEEKS, breaks.join(', '), b.close ? 'closed' : 'active', nowIso(), String(b.series || '').trim().slice(0, 60), hours);
+  await audit(env, me, b.close ? 'close term' : 'save term', `${id} ${b.name} from ${b.startDate}${breaks.length ? ' breaks ' + breaks.join(' ') : ''}`);
   const inactive = ending ? await endTerm(env, ending, me) : 0;
   await bumpRoster(env);
   const term = await activeTerm(env);
@@ -2233,22 +2232,34 @@ async function setBackup(env, b, me) {
   return { ...(await backupStatus(env)) };
 }
 
-/** Term register rows for one class and unit, the same way the app's Reports work them out. */
+/** The register's columns, as report.js columns(): only the weeks marked, headed with their dates, the latest first; in each its
+ * lessons, then a column for each CAT and practical done in it. */
+const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : 'CAT'} ${m[2]}` : /^Supplementary/i.test(t) ? 'SUPP CAT' : 'CAT'; };
+function weekSpan(monday) {
+  const f = new Date(monday + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() + 4);
+  const to = f.toISOString().slice(0, 10);
+  return `${monday.slice(5, 7) === to.slice(5, 7) ? Number(monday.slice(8)) : shortDate(monday)} - ${shortDate(to)}`;
+}
+const registerColumns = (weeks, used, cats) => weeks.map((monday, w) => ({ label: weekSpan(monday), cols: [
+  ...Array.from({ length: used[w] ? Math.max(SHOWN_WEEK, used[w]) : 0 }, (_, k) => ({ label: String(k + 1), i: w * PER_WEEK + k })),
+  ...cats.filter((a) => mondayOf(a.date) === monday).sort((a, c) => a.date.localeCompare(c.date)).map((a) => ({ label: catShort(a), marks: a.marks }))] }))
+  .filter((g) => g.cols.length).reverse();
+/** Term register rows for one class and unit, the same way the app's Reports work them out. `groups` on the result is its columns. */
 const PERIOD_NO = (p) => { const m = /(\d+)/.exec(p || ''); return m ? Number(m[1]) : 9; };
-function buildRegister({ weeks, lessons, roster, alias, rejected, h, latePct, excPct }) {
+function buildRegister({ cats = [], weeks, lessons, roster, alias, rejected, h, latePct, excPct }) {
   const late = latePct / 100, exc = excPct / 100;
   const list = [...lessons].sort((a, c) => (a.date + PERIOD_NO(a.period)).localeCompare(c.date + PERIOD_NO(c.period)));
   const used = weeks.map(() => 0), cellsOf = new Map();
   for (const l of list) {
     const w = weeks.indexOf(mondayOf(l.date));
-    if (w === -1 || used[w] >= 3) continue;
-    const n = Math.min(Number(l.slots) === 2 ? 2 : 1, 3 - used[w]);
-    cellsOf.set(l.id, Array.from({ length: n }, (_, k) => w * 3 + used[w] + k));
+    if (w === -1 || used[w] >= PER_WEEK) continue;
+    const n = Math.min(Number(l.slots) === 2 ? 2 : 1, PER_WEEK - used[w]);
+    cellsOf.set(l.id, Array.from({ length: n }, (_, k) => w * PER_WEEK + used[w] + k));
     used[w] += n;
   }
   const rows = new Map();
   const ensure = (adm, name, pending = false) => {
-    if (!rows.has(adm)) rows.set(adm, { admNo: adm, name: name || adm, pending, cells: Array(TERM_WEEKS * 3).fill(''), P: 0, A: 0, L: 0, E: 0, held: 0 });
+    if (!rows.has(adm)) rows.set(adm, { admNo: adm, name: name || adm, pending, cells: Array(TERM_WEEKS * PER_WEEK).fill(''), P: 0, A: 0, L: 0, E: 0, held: 0 });
     return rows.get(adm);
   };
   for (const t of roster) if (!rejected.has(t.admNo)) ensure(t.admNo, t.name, t.pending);
@@ -2262,10 +2273,14 @@ function buildRegister({ weeks, lessons, roster, alias, rejected, h, latePct, ex
       for (const c of cells) { r.cells[c] = st; r[st]++; r.held++; }
     }
   }
-  return [...rows.values()].sort((a, c) => a.admNo.localeCompare(c.admNo, undefined, { numeric: true })).map((r) => {
+  const groups = registerColumns(weeks, used, cats), typo = (marks, adm) => { const from = Object.keys(alias).find((k) => alias[k] === adm && marks[k]); return from && marks[from]; };
+  return Object.assign([...rows.values()].sort((a, c) => a.admNo.localeCompare(c.admNo, undefined, { numeric: true })).map((r) => {
     const possible = Math.round(r.held * h * 100) / 100, actual = Math.round((r.P + r.L * late + r.E * exc) * h * 100) / 100;
-    return { admNo: r.admNo, name: r.name, pending: r.pending, cells: r.cells, possible, actual, pct: possible ? actual / possible : null };
-  });
+    const cell = (c) => { const m = c.marks ? (c.marks[r.admNo] || typo(c.marks, r.admNo)) : r.cells[c.i]; return c.marks && m === 'A' ? 'Ab' : m || ''; };
+    return { admNo: r.admNo, name: r.name, pending: r.pending, vals: groups.flatMap((g) => g.cols.map(cell)),
+      cells: weeks.flatMap((_, w) => r.cells.slice(w * PER_WEEK, w * PER_WEEK + 3)),   // 3 a week, for a bridge older than 1.17.0
+      possible, actual, pct: possible ? actual / possible : null };
+  }), { groups });
 }
 
 /** What changed since the bridge last asked, one page of class-units at a time (keeps each request small). */
@@ -2338,13 +2353,13 @@ async function bridgeFeed(env, q) {
     const h = term.lessonHours || (Number(u.hours_per_week) || 3) / (Number(u.lessons_per_week) || 2);
     const so = signoffs.find((x) => x.class_code === u.class_code && x.unit_code === u.unit_code);
     const lessons = all.filter((l) => l.kind === 'lesson');
-    const regRows = buildRegister({ weeks, lessons, roster, alias, rejected, h, latePct: pct.late_pct ?? 50, excPct: pct.excused_pct ?? 100 });
     const catItems = all.filter((l) => l.kind !== 'lesson');
+    const regRows = buildRegister({ cats: catItems, weeks, lessons, roster, alias, rejected, h, latePct: pct.late_pct ?? 50, excPct: pct.excused_pct ?? 100 });
     out.units.push({
       key: unitKey(u), trainerCode: u.trainer_code, trainerName: u.trainer_name, classCode: u.class_code, unitCode: u.unit_code, unitName: u.unit_name,
       misClass: (classes.find((c) => c.code === u.class_code) || {}).mis_class || u.class_code, level: levelOf(u.class_code), termName: term.name, duration: term.duration || '',
       weeks, lessonHours: h, lessonsHeld: lessons.length,
-      rows: regRows, catCols: catColumns(term, weeks, all), catTable: catItems.length ? catTable(regRows, catItems) : null,
+      rows: regRows, weekCols: regRows.groups.map((g) => ({ label: g.label, cols: g.cols.map((c) => ({ label: c.label, cat: !!c.marks })) })), catTable: catItems.length ? catTable(regRows, catItems) : null,
       lecturerComment: so?.lecturer_comment || '', hodComment: so?.hod_comment || '', signoff: so?.status || '',
       cats: all.filter((l) => l.kind !== 'lesson').sort((a, c) => a.date.localeCompare(c.date)).map((l) => ({ title: l.title || (l.kind === 'cat' ? 'CAT' : 'Extra'), date: l.date, kind: l.kind, marks: l.marks })),
       marksheet: { ...marksheetOf(u, roster, trainees, markRows, classes, term), footer: marksheetFooter(u, sheetRows.find((m) => m.class_code === u.class_code && m.unit_code === u.unit_code)) },
@@ -2354,14 +2369,6 @@ async function bridgeFeed(env, q) {
 }
 
 const shortDate = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-/** The CAT weeks of the term register: each is one merged "CAT 1" column, unless lessons were marked in that week anyway. */
-function catColumns(term, weeks, all) {
-  return (term.catWeeks || []).filter((n) => n >= 1 && n <= weeks.length).map((n, i) => {
-    const inWeek = all.filter((l) => mondayOf(l.date) === weeks[n - 1]);
-    return { w: n - 1, label: `CAT ${i + 1}`, merge: !inWeek.some((l) => l.kind === 'lesson'),
-      date: [...new Set(inWeek.filter((l) => l.kind === 'cat' && !/^Practical/i.test(l.title || '')).map((l) => l.date))].sort().map(shortDate).join(', ') };
-  });
-}
 /** The CATs tab: the same rules as report.js catTable(), so keep the two in step. */
 export function catTable(rows, items) {
   const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));

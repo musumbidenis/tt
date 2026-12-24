@@ -334,7 +334,7 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `verifications` | `id` | One class-unit given to a panel member: `verifier`, `external`, `population`, `risk`, `size`, `seed`, `sample` (JSON admission numbers, lower case), `reasons`, `round` (1, 2 doubled, 3 everyone), `status` (`open`, `submitted`, `signed`), `result`, `actions`, trainer `response`, signature, external result, `log`. |
 | `verify_checks` | `verification_id, adm_no, who` | The checks per sampled student, `who` = `internal` or `external`: valid, authentic, current, sufficient, `agree`, comment. |
 | `login_fails` | `code` | Wrong-PIN counter and lock-until time. |
-| `terms` | `id` | Name, duration, start date, breaks, `status` (one `active`), `cat_weeks`, `series`, `lesson_hours`. |
+| `terms` | `id` | Name, duration, start date, breaks, `status` (one `active`), `cat_weeks` (not used from 4.83), `series`, `lesson_hours`. |
 | `classes` | `code` | Streams, `mis_class` (the MIS class list they belong to), `status` (`archived` or empty), `archived_at`, `archived_by`. |
 | `units` | `class_code, code` | Units per class (used only when there is no loading). |
 | `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `joint` names the classes taught this unit together (from a comma code). |
@@ -558,8 +558,8 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 
 ### 9.4 Terms, weeks and hours
 
-- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. CAT weeks are numbers in `cat_weeks`. They only shape the term register (9.6c); lessons and CAT attendance can be taken in any week (from 4.82).
-- The term register has 3 cells per week (36 in all); a double fills two. Up to 3 lessons per unit per week.
+- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. Lessons and CAT attendance can be taken in any week. The `cat_weeks` column is no longer used (from 4.83).
+- Up to 5 lessons per unit per week (from 4.83): `MAX_LESSONS_PER_WEEK` in `app.js`, `PER` in `report.js`, `PER_WEEK` in `worker.js`. A double fills two cells.
 - Hours per lesson = the term's `lesson_hours`, or else the unit's hours per week ÷ lessons per week. Late and Excused count for the trainer's chosen shares (50% and 100% by default).
 
 ### 9.5 Marks for a unit's whole life
@@ -617,15 +617,14 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 - **Escalation** on submit: with 2 or more disagreements, or more than 20% of the sample, round 1 doubles the sample and round 2 takes in everyone (new students drawn from the seed with `:r2` / `:r3`); round 3 accepts a result.
 - **Accounts with an end date**: `login` and every request refuse a staff row whose `ends_on` is before today (East Africa Time).
 
-### 9.6c CAT weeks in the term register (from 4.25, server 6.9.0, bridge 1.4.4)
+### 9.6c The term register's columns, and CATs (from 4.83, server 7.43.0, bridge 1.17.0)
 
-- `TermReport.build` takes the term's `catWeeks` and the CAT and extra registers, and returns `cats: [{ w, label: 'CAT n', dates, merge }]`. `merge` is false when lessons were marked in that week anyway (they are shown instead). With all streams together, a week is merged only if it is in every stream.
-- Sheet view and print draw a merged week as one cell (`colspan 3`, `rowspan` = students) with the label in `writing-mode: vertical-rl` turned 180°, centred, and the CAT date in the second heading row. The list view's strip shows one striped bar.
-- Print (from 4.26) is one grid table per A4 page, `report.js` `PRINT_ROWS` (24 rows on the first page, 31 after), each with its headings and its own CAT cells, so "CAT 1" sits in the middle of every page. When the last page has no room for the comment boxes, its last four students move to a new page with them.
-- The Excel export merges `<col>9:<col+2><last>` for each CAT week, adds a cell format with `textRotation="90"` to `styles.xml`, and puts the date under the week label. `TermReport.catTable()` adds the **CATs** sheet (`sheet2.xml`, with its workbook, relationship, content type and `app.xml` entries).
+- `TermReport.build` puts lessons in `cells` (5 a week, oldest first), counts each week's in `used`, and lists each CAT, practical or old extra register as `cats: [{ w, key, label }]`, with a row's marks in `cat[key]`. `TermReport.columns(r)` is the one plan of what is shown: the weeks with something marked, latest first, headed with their dates; in each, at least 2 lesson columns, then its CATs and practicals. The screen, the list view's strip, print and Excel all draw from it. CATs do not count in the hours. With all streams together, a week is as wide as the stream with the most lessons, and the same CAT in the same week is one column.
+- Print is one grid table per A4 page, `PRINT_ROWS` (24 rows on the first page, 31 after). Over 32 columns it uses the narrower `.rp-many`; the most there can be (12 weeks of 5 lessons and 7 CATs) still fits. When the last page has no room for the comment boxes, its last four students move to a new page with them.
+- `Xlsx.registerFile` lays the template's rows out again for the number of columns: cells, column widths, merges, the % formula and the print area. `TermReport.catTable()` adds the **CATs** sheet (`sheet2.xml`, with its workbook, relationship, content type and `app.xml` entries).
 - **CAT attendance (from 4.82, server 7.42.0).** A register of kind `cat` has a title from `CAT_TITLES` (`app.js`, repeated in `staff-outbox.js`) and a date, but no lesson time: the title's code (`C1`-`C4`, `P1`-`P3`) takes the place of the lesson in its id. Registers made before 4.82 (kind `cat` with a lesson, or `extra`) still open and count.
 - `catTable()` (in `report.js` and, the same, in `worker.js`): the first register of each title is a column. The same title on a later date, a supplementary CAT (after the latest CAT the student missed) or an old `extra` makes it up, and the student reads `Ab (Supplementary CAT - Sat 19 Mar)`. One that makes up nothing gets its own column.
-- The Drive copy: `bridgeFeed` sends `catCols` and `catTable` per class-unit (worker `catColumns()`, `catTable()`), and the bridge merges and rotates the CAT weeks and writes the CAT tab with totals.
+- The Drive copy: `bridgeFeed` sends `weekCols` (worker `registerColumns()`, the same plan), each row's marks in that order as `vals`, and `catTable`. `cells` (3 a week) is still sent for a bridge older than 1.17.0.
 
 ### 9.7 Keeping Drive up to date
 
