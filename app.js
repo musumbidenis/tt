@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.81.0';
+const APP_VERSION = '4.82.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -26,8 +26,12 @@ const MAX_LESSONS_PER_WEEK = 3; // the register has 3 lesson cells per week
 const SLOTS = [['7.30', '9.00'], ['9.00', '10.30'], ['10.30', '12.00'], ['13.00', '14.30'], ['14.30', '16.00'], ['16.00', '17.30']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const LUNCH_AFTER = 3; // a double is two slots in the same morning or afternoon
-const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00']; // lunch can hold a CAT or extra attendance, never a lesson
-const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT', extra: 'Extra CAT attendance' };
+const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00']; // CAT registers made before 4.82 can be in the lunch hour; a lesson never is
+/** Kinds of register: a lesson, CAT attendance, and "extra" (extra CAT attendance, made before 4.82). */
+const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT attendance', extra: 'CAT attendance' };
+/** What CAT attendance can be for. The code takes the place of the lesson in the register's id; staff-outbox.js has the same list. */
+const CAT_TITLES = { C1: 'CAT 1 Attendance', C2: 'CAT 2 Attendance', C3: 'CAT 3 Attendance', C4: 'Supplementary CAT Attendance',
+  P1: 'Practical 1 Attendance', P2: 'Practical 2 Attendance', P3: 'Practical 3 Attendance' };
 
 const PERIODS = [
   { code: 'L1', label: 'Lesson 1' }, { code: 'L2', label: 'Lesson 2' },
@@ -61,7 +65,7 @@ const nowISO = () => new Date().toISOString();
 const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
-const periodLabel = (code) => (PERIODS.find((p) => p.code === code) || { label: code }).label;
+const periodLabel = (code) => CAT_TITLES[code] || (PERIODS.find((p) => p.code === code) || { label: code }).label;
 const slotNo = (period) => { const m = /^L(\d)$/.exec(period || ''); return m ? Number(m[1]) : 0; };
 /** "Lesson 2 - 9.00–10.30", or for a double "Lessons 1–2 - 7.30–10.30". */
 function slotLabel(period, slots = 1) {
@@ -72,8 +76,8 @@ function slotLabel(period, slots = 1) {
   return (slots === 2 ? `Lessons ${n}–${n + 1}` : `Lesson ${n}`) + ` - ${SLOTS[n - 1][0]}–${end}`;
 }
 const kindOf = (s) => (s && ['cat', 'extra'].includes(s.kind) ? s.kind : 'lesson');
-/** What a register is: "Lesson 2 - 9.00–10.30" or "CAT 1 - Lesson 3 - 10.30–12.00". */
-const sessionLabel = (s) => (kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1);
+/** What a register is: "Lesson 2 - 9.00–10.30" or "CAT 1 Attendance"; before 4.82 "CAT 1 - Lesson 3 - 10.30–12.00". */
+const sessionLabel = (s) => (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1);
 const fmtDate = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
 const fmtShort = (iso) => { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -442,9 +446,9 @@ function renderUnitSelect() {
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 /** Weeks to choose from: the term's 12 teaching weeks, or (no term yet) the last few weeks. */
 function weekOptions() {
-  const weeks = state.meta.weeks || [], cats = state.meta.term?.catWeeks || [];
-  // Short: "Week 6 - 12 Oct", or "Week 6 - CAT" (the timetable below shows each day's date).
-  if (weeks.length) return weeks.map((m, i) => ({ value: m, label: `Week ${i + 1} - ${cats.includes(i + 1) ? 'CAT' : fmtShort(m)}` }));
+  const weeks = state.meta.weeks || [];
+  // Short: "Week 6 - 12 Oct" (the timetable below shows each day's date).
+  if (weeks.length) return weeks.map((m, i) => ({ value: m, label: `Week ${i + 1} - ${fmtShort(m)}` }));
   const now = TermReport.mondayOf(todayISO());
   return [0, 1, 2, 3, 4, 5].map((k) => addDays(now, -7 * k)).map((m) => ({ value: m, label: `Week of ${fmtShort(m)}` }));
 }
@@ -460,21 +464,28 @@ function renderWeekSelect(keep = true) {
   renderKind();
 }
 const chosenKind = () => ($$('input[name="fKind"]').find((r) => r.checked) || {}).value || 'lesson';
-const isCatWeek = (monday) => { const i = (state.meta.weeks || []).indexOf(monday); return i !== -1 && (state.meta.term?.catWeeks || []).includes(i + 1); };
+/** The Lesson tab chooses a slot on the timetable; the CAT Attendances tab, a title and the date. */
 function renderKind() {
-  const cat = isCatWeek($('#fWeek').value);
-  const catRadio = $('input[name="fKind"][value="cat"]'), lessonRadio = $('input[name="fKind"][value="lesson"]');
-  catRadio.disabled = !cat;
-  $('#kindCat').classList.toggle('off', !cat);
-  $('#kindCat').title = cat ? '' : 'CAT registers are for the CAT weeks the MIS Officer set';
-  // In a CAT week there are no lessons: the CAT register (or extra CAT attendance) is taken instead.
-  lessonRadio.disabled = cat;
-  lessonRadio.closest('.kchip').classList.toggle('off', cat);
-  lessonRadio.closest('.kchip').title = cat ? 'This is a CAT week: take the CAT register, or extra CAT attendance' : '';
-  if (cat && lessonRadio.checked) catRadio.checked = true;
-  if (!cat && catRadio.checked) lessonRadio.checked = true;
-  $('#fTitleBox').hidden = chosenKind() !== 'extra';
+  const cat = chosenKind() === 'cat';
+  $('#catBox').hidden = $('#catTaken').hidden = !cat;
+  for (const el of [$('#timetable'), $('#weekHint'), $('#fWeek').closest('label')]) el.hidden = cat;
   renderTimetable();
+}
+/** CAT attendance: what it is for and the day it is, or was, done. Below it, what this class and unit already have. */
+async function renderCatForm() {
+  const title = $('#fTitle'), day = $('#fCatDate'), btn = $('#openBtn'), today = todayISO(), range = termRange();
+  if (title.options.length < 2) fillSelect(title, Object.entries(CAT_TITLES).map(([value, label]) => ({ value, label })), undefined, 'Choose the title');
+  day.min = range?.from || ''; day.max = range && range.to < today ? range.to : today;
+  if (!day.value && !day.dataset.set) { day.value = day.max; day.dataset.set = '1'; }
+  const classCode = $('#fClass').value, unitCode = $('#fUnit').value, date = day.value;
+  $('#fDate').value = date; $('#fPeriod').value = title.value; $('#fSlots').value = '1';
+  $('#repeatBox').hidden = true;
+  btn.disabled = !(classCode && unitCode && title.value && date);
+  btn.textContent = btn.disabled ? 'Choose the title and date' : 'Open register';
+  const seq = (renderCatForm.seq = (renderCatForm.seq || 0) + 1);
+  const list = (await byPrefix('session:')).filter((s) => s.classCode === classCode && s.unitCode === unitCode && kindOf(s) !== 'lesson' && (!range || (s.date >= range.from && s.date <= range.to)))
+    .map((s) => ({ id: s._id, date: s.date, period: sessionLabel(s), kind: kindOf(s), title: s.title, marks: s.marks, local: true }));
+  if (seq === renderCatForm.seq) $('#catTaken').innerHTML = list.length ? `<ul class="mlist">${catRows(list)}</ul>` : '';
 }
 
 /** On a phone the week does not fit with room to tap and read, so it shows one day at a time. */
@@ -483,12 +494,13 @@ phoneGrid.addEventListener('change', () => { if (me()) renderTimetable(); });
 /** Mon–Fri × 6 slots for the chosen week: registers already made, and the slot(s) chosen now. */
 async function renderTimetable() {
   const box = $('#timetable'); if (!box) return;
+  if (chosenKind() === 'cat') return renderCatForm();
   const monday = $('#fWeek').value, classCode = $('#fClass').value, unitCode = $('#fUnit').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(monday || '')) { box.innerHTML = ''; return; }
   const seq = (renderTimetable.seq = (renderTimetable.seq || 0) + 1);
   const days = DAYS.map((d, k) => ({ name: d, date: addDays(monday, k) }));
   const r = monday ? await db.allDocs({ include_docs: true, startkey: 'session:' + monday, endkey: 'session:' + addDays(monday, 4) + '￿' }) : { rows: [] };
-  if (seq !== renderTimetable.seq) return;
+  if (seq !== renderTimetable.seq || chosenKind() === 'cat') return;
   const mineHere = {}, elsewhere = {};
   for (const { doc } of r.rows) {
     if (!doc || doc.type !== 'session') continue;
@@ -503,7 +515,7 @@ async function renderTimetable() {
   // A slot marked "repeat every week" is already chosen when you reach a week without a register in it.
   const rkey = `${classCode}|${unitCode}`;
   const repeats = (state.settings.repeats || {})[rkey] || [];
-  if ((!state.pick || state.pick.monday !== monday || (state.pick.classCode && (state.pick.classCode !== classCode || state.pick.unitCode !== unitCode))) && repeats.length && state.autoOff !== `${monday}|${rkey}` && chosenKind() === 'lesson') {
+  if ((!state.pick || state.pick.monday !== monday || (state.pick.classCode && (state.pick.classCode !== classCode || state.pick.unitCode !== unitCode))) && repeats.length && state.autoOff !== `${monday}|${rkey}`) {
     const nowIso = todayISO();
     for (const r of repeats) {
       const date = addDays(monday, r.day);
@@ -512,8 +524,6 @@ async function renderTimetable() {
       if (free) { state.pick = { monday, date, slot: r.slot, slots: r.slots, classCode, unitCode }; break; }
     }
   }
-  const lessonMode = chosenKind() === 'lesson';
-  if (lessonMode && state.pick?.slot === LUNCH_SLOT) state.pick = null;   // lunch is never a lesson
   // The chosen slot belongs to one class, unit and week; a background refresh of the lists keeps it.
   const p = state.pick;
   const sel = p && p.monday === monday && (!p.classCode || (p.classCode === classCode && p.unitCode === unitCode)) ? p : null;
@@ -539,9 +549,9 @@ async function renderTimetable() {
       aria-pressed="${!!picked}" aria-label="${esc(`${when}${gap}${others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free')}`)}">${byDay ? `<span class="tt-when">${from} - ${to}</span> <span class="other">${esc(others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free'))}</span>`
       : others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
   };
-  // Lunch: a thin break for lessons; for a CAT or extra attendance it is a slot that can be chosen.
-  const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] || !lessonMode ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
-    : '<button type="button" class="tt-cell lunch off" disabled title="Lunch is for a CAT or extra attendance, not a lesson"></button>');
+  // Lunch: a thin break, unless a CAT register from before 4.82 is in it.
+  const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
+    : '<button type="button" class="tt-cell lunch off" disabled title="Lunch"></button>');
   let html = '';
   if (byDay) {
     // The day tapped, else the chosen slot's day, else today, else the first day with a register.
@@ -551,11 +561,11 @@ async function renderTimetable() {
     html = `<div class="tt-days" role="group" aria-label="Day">${days.map((d) => { const n = has(d);
       return `<button type="button" data-ttday="${d.date}" class="${d.date === today ? 'today' : ''}" aria-pressed="${d === day}"><b>${d.name}</b><span>${Number(d.date.slice(8))}${n ? `<i class="tt-has"></i><span class="sr">, ${n} marked</span>` : ''}</span></button>`; }).join('')}</div>`;
     SLOTS.forEach((_, i) => { html += cellFor(day, i + 1); });
-    if (!lessonMode || mineHere[`${day.date}|${LUNCH_SLOT}`]) html += lunchCell(day);
+    if (mineHere[`${day.date}|${LUNCH_SLOT}`]) html += lunchCell(day);
   } else {
   html += '<div class="tt-corner"></div>';
   SLOTS.forEach(([a, b], i) => {
-    if (i === LUNCH_AFTER) html += `<div class="tt-lunch" title="Lunch ${LUNCH_TIME[0]}–${LUNCH_TIME[1]}${lessonMode ? '' : ': can be chosen for this'}"><span>Lunch</span></div>`;
+    if (i === LUNCH_AFTER) html += `<div class="tt-lunch" title="Lunch ${LUNCH_TIME[0]}–${LUNCH_TIME[1]}"><span>Lunch</span></div>`;
     html += `<div class="tt-time"><b>${a.replace('.', ':')} - ${b.replace('.', ':')}</b></div>`;
   });
   for (const d of days) {
@@ -577,8 +587,8 @@ async function renderTimetable() {
     btn.textContent = 'Open register';
     const dayIdx = days.findIndex((d) => d.date === sel.date);
     const dayName = new Date(sel.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' });
-    $('#repeatBox').hidden = chosenKind() !== 'lesson';
-    $('#repeatText').textContent = `Repeat every ${dayName} at ${(sel.slot === LUNCH_SLOT ? LUNCH_TIME : SLOTS[sel.slot - 1])[0].replace('.', ':')}`;
+    $('#repeatBox').hidden = false;
+    $('#repeatText').textContent = `Repeat every ${dayName} at ${SLOTS[sel.slot - 1][0].replace('.', ':')}`;
     $('#repeatOn').checked = repeats.some((r) => r.day === dayIdx && r.slot === sel.slot && r.slots === sel.slots);
   } else {
     $('#fDate').value = ''; $('#fPeriod').value = '';
@@ -590,11 +600,6 @@ async function renderTimetable() {
 }
 function pickSlot(date, slot) {
   const monday = TermReport.mondayOf(date), p = state.pick;
-  // Lunch is one slot on its own: never half of a double.
-  if (p && (slot === LUNCH_SLOT || p.slot === LUNCH_SLOT) && !(p.date === date && slot === p.slot)) {
-    state.pick = { monday, date, slot, slots: 1, classCode: $('#fClass').value, unitCode: $('#fUnit').value };
-    return renderTimetable();
-  }
   if (p && p.monday === monday && p.date === date && p.classCode === $('#fClass').value && p.unitCode === $('#fUnit').value) {
     if (slot === p.slot && p.slots === 1) { state.pick = null; state.autoOff = `${monday}|${$('#fClass').value}|${$('#fUnit').value}`; return renderTimetable(); }           // tap again: clear
     const sameHalf = (a, b) => (a <= LUNCH_AFTER) === (b <= LUNCH_AFTER);
@@ -609,11 +614,9 @@ function pickSlot(date, slot) {
 async function openFromForm(e) {
   e?.preventDefault();
   const date = $('#fDate').value, classCode = $('#fClass').value, unitCode = $('#fUnit').value, period = $('#fPeriod').value;
-  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = $('#fTitle').value.trim();
-  if (!date || !classCode || !unitCode || !period) { toast('Choose a class, unit and a slot on the timetable first', 'err'); return; }
-  if (kind === 'extra' && !title) { toast('Give this attendance a title, e.g. "CAT 1 make-up"', 'err'); $('#fTitle').focus(); return; }
+  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = CAT_TITLES[period] || '';
+  if (!date || !classCode || !unitCode || !period) { toast(kind === 'cat' ? 'Choose the class, unit, title and date first' : 'Choose a class, unit and a slot on the timetable first', 'err'); return; }
   if (date > todayISO()) { toast('That day has not come yet', 'err'); return; }
-  if (kind === 'lesson' && slotNo(period) === LUNCH_SLOT) { toast('Lunch can hold a CAT or extra attendance, not a lesson', 'err'); return; }
   if (state.dirty) await saveCurrent();
   // A combined lesson opens (or starts) the register of every stream ticked, and shows them as one.
   const codes = chosenStreams(), docs = [];
@@ -638,11 +641,11 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   catch (err) { if (err.status !== 404) throw err; }
   const { week, term } = weekInfo(date);
   if (term && !week) { toast(`${fmtDate(date)} is not in a teaching week of ${term.name}`, 'err'); return null; }
-  if (kind === 'cat' && !isCatWeek(TermReport.mondayOf(date))) { toast('CAT registers are for the CAT weeks set by the MIS Officer. Use "Extra CAT attendance" for other weeks.', 'err'); return null; }
   const sameWeek = (await byPrefix('session:')).filter((s) => s.classCode === classCode && s.unitCode === unitCode
     && TermReport.mondayOf(s.date) === TermReport.mondayOf(date));
   const n = slotNo(period);
-  const clash = sameWeek.find((s) => s.date === date && (() => { const a = slotNo(s.period), b = a + (Number(s.slots) === 2 ? 1 : 0); return n <= b && n + slots - 1 >= a; })());
+  // CAT attendance has a date but no lesson time, so only lessons can want the same slot.
+  const clash = n && sameWeek.find((s) => s.date === date && slotNo(s.period) && (() => { const a = slotNo(s.period), b = a + (Number(s.slots) === 2 ? 1 : 0); return n <= b && n + slots - 1 >= a; })());
   if (clash && combining) { toast(`${who}that slot already has a register (${sessionLabel(clash)}). Untick stream ${streamLetter(classCode)} or choose another slot.`, 'err'); return null; }
   if (clash) { toast(`That slot already has a register (${sessionLabel(clash)}); opening it`); return { open: clash }; }
   if (kind === 'lesson') {
@@ -660,10 +663,9 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   const cls = state.classes.find((c) => c.code === classCode);
   const marks = {}, names = {};
   for (const t of rosterFor(classCode)) { marks[t.admNo] = state.settings.defaultStatus || 'P'; names[t.admNo] = t.name; }
-  const catNo = kind === 'cat' ? (state.meta.term?.catWeeks || []).indexOf(week) + 1 : 0;
   return { doc: {
     _id: id, type: 'session', date, classCode, className: cls?.name || classCode,
-    unitCode, unitName: unit?.name || unitCode, period, slots, kind, title: kind === 'cat' ? (title || `CAT ${catNo || ''}`.trim()) : kind === 'extra' ? title : '',
+    unitCode, unitName: unit?.name || unitCode, period, slots, kind, title,
     periodLabel: slotLabel(period, slots),
     termId: term?.id || '', week: week || '',
     trainerId: me()?.code || '', trainerName: trainerLabel(), deviceId: state.deviceId,
@@ -858,7 +860,7 @@ function renderRegister() {
   })() : () => '';
   const wk = s.week ? `Week ${s.week} ` : '';
   const day = fmtDate(s.date).replace(/, (?=[0-9]{4}$)/, ' ');
-  $('#regSub').textContent = `${s.unitName} - ${wk}(${day})${termLocked(s) ? ' - term ended, locked' : isLocked(s) ? ' - locked' : ''}`;
+  $('#regSub').textContent = `${kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `}${s.unitName} - ${wk}(${day})${termLocked(s) ? ' - term ended, locked' : isLocked(s) ? ' - locked' : ''}`;
   $('#register').dataset.kind = kindOf(s);
   const q = $('#regSearch').value.trim().toLowerCase();
   const order = { P: 0, L: 1, E: 2, A: 3 };
@@ -1021,6 +1023,7 @@ async function closeRegister() {
   state.current = null;
   $('#toast button')?.remove();   // Undo works on the open register only
   renderRegister();
+  if (chosenKind() === 'cat') renderCatForm();   // the register just marked joins the list
 }
 
 /* ---------------- adding a student while marking (pending until the MIS Officer approves) ---------------- */
@@ -1199,7 +1202,9 @@ async function openSessionById(id) {
   const monday = TermReport.mondayOf(doc.date);
   if (![...$('#fWeek').options].some((o) => o.value === monday)) $('#fWeek').insertAdjacentHTML('beforeend', `<option value="${monday}">Week of ${esc(fmtShort(monday))}</option>`);
   $('#fWeek').value = monday;
-  state.pick = null; renderKind();
+  state.pick = null;
+  $(`input[name="fKind"][value="${kindOf(doc) === 'lesson' ? 'lesson' : 'cat'}"]`).checked = true;
+  renderKind();
   setCurrent(await withPartners(doc));
 }
 
@@ -1238,7 +1243,7 @@ async function reportSource(classCode, unitCode) {
     if (!mine || String(l.updatedAt) > String(mine.updatedAt)) byId.set(l.id, { ...l, local: false });
   }
   const all = [...byId.values()];
-  // The term register is lessons only; CATs and extra CAT attendance are listed on their own.
+  // The term register is lessons only; CAT attendance is listed on its own.
   return { unit, lessons: all.filter((l) => kindOf(l) === 'lesson'), assessments: all.filter((l) => kindOf(l) !== 'lesson'), server, localCount: local.length };
 }
 
@@ -1360,19 +1365,19 @@ async function toggleReportLock(action) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-/** CATs and extra CAT attendance for this class and unit (not part of the term register's hours). */
+/** One row for each CAT register, by date. The lesson time shows on those made before 4.82, which had one. */
+const catRows = (list) => [...list].sort((a, b) => (a.date + a.period).localeCompare(b.date + b.period)).map((l) => {
+  const v = Object.values(l.marks || {}), time = /(Lessons? \d|Lunch).*$/.exec(l.period)?.[0];
+  const sat = v.filter((x) => x === 'P' || x === 'L').length;
+  return `<li><button type="button" class="mrow" ${l.local ? `data-session="${esc(l.id)}"` : 'disabled'}>
+      <span><b>${esc(l.title || KIND_LABEL[kindOf(l)])}</b><small>${esc(fmtDate(l.date))}${time ? ` - ${esc(time)}` : ''}${l.local ? '' : ' - marked on another device'}</small></span>
+      <span class="pill ${kindOf(l)}">${sat} sat - ${v.filter((x) => x === 'A').length} absent</span></button></li>`;
+}).join('');
+/** CAT attendance for this class and unit (not part of the term register's hours). */
 function renderCats(list, roster) {
   const card = $('#catCard');
-  if (!list.length) { card.hidden = true; return; }
-  const rows = [...list].sort((a, b) => (a.date + a.period).localeCompare(b.date + b.period)).map((l) => {
-    const v = Object.values(l.marks || {});
-    const sat = v.filter((x) => x === 'P' || x === 'L').length;
-    return `<li><button type="button" class="mrow" ${l.local ? `data-session="${esc(l.id)}"` : 'disabled'}>
-      <span><b>${esc(l.title || KIND_LABEL[kindOf(l)])}</b><small>${esc(fmtDate(l.date))} - ${esc(String(l.period).replace(/^.*?\s[·-]\s(?=Lesson)/, ''))}${l.local ? '' : ' - marked on another device'}</small></span>
-      <span class="pill ${kindOf(l)}">${sat} sat - ${v.filter((x) => x === 'A').length} absent</span></button></li>`;
-  }).join('');
-  card.hidden = false;
-  card.innerHTML = `<h2>CATs and extra attendance</h2><p class="muted small">Recorded separately: these do not count in the term register's hours. ${roster.length} on the class list.</p><ul class="mlist">${rows}</ul>`;
+  card.hidden = !list.length;
+  if (list.length) card.innerHTML = `<h2>CAT Attendances</h2><p class="muted small">Recorded separately: these do not count in the term register's hours. ${roster.length} on the class list.</p><ul class="mlist">${catRows(list)}</ul>`;
 }
 
 function reportView() {
@@ -2164,7 +2169,7 @@ async function openLessonQR() {
       const t = await qrToken(s.qr.secret, s._id, w);
       // A combined lesson: each other stream's code too, so every student checks in to their own stream's register.
       const xs = s._parts ? Object.fromEntries(await Promise.all(s._parts.slice(1).map(async (p) => [p.classCode, await qrToken(s.qr.secret, p._id, w)]))) : null;
-      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
+      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
       const box = $('#lessonQrCode');
       box.innerHTML = qrSvg(url, 6);
       box.dataset.url = url;
@@ -2579,6 +2584,9 @@ function wire() {
   $('#fUnit').addEventListener('change', () => { renderStreamChoice(); renderTimetable(); });
   $('#fStreamsBox').addEventListener('change', rememberStreams);
   $('#fWeek').addEventListener('change', () => renderKind());
+  $('#fTitle').addEventListener('change', renderCatForm);
+  $('#fCatDate').addEventListener('change', renderCatForm);
+  $('#catTaken').addEventListener('click', (e) => { const b = e.target.closest('[data-session]'); if (b) openSessionById(b.dataset.session); });
   $$('input[name="fKind"]').forEach((r) => r.addEventListener('change', renderKind));
   $('#catCard').addEventListener('click', (e) => { const b = e.target.closest('[data-session]'); if (b) openSessionById(b.dataset.session); });
   $('#timetable').addEventListener('click', async (e) => {

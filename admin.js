@@ -160,7 +160,7 @@ const Admin = (() => {
     const shown = Tables.slice('regsDel', list), off = Tables.offset('regsDel');
     return `${pickBar('reg', shown.length, [['reg-delete', 'Delete', 'danger']])}
       <ul class="mlist">${shown.map((r, i) => `<li class="pickable">${r.signoff === 'approved' ? '<span class="bpick"></span>' : pickBox('reg', r.id, `${r.unitCode} ${r.date}`)}
-        <span class="mrow"><span><b>${off + i + 1}. ${esc(r.unitCode)} - ${esc(RG_DAY(r.date))} - ${esc(r.kind === 'lesson' ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`)}</b>
+        <span class="mrow"><span><b>${off + i + 1}. ${esc(r.unitCode)} - ${esc(RG_DAY(r.date))} - ${esc(r.kind === 'lesson' || /Attendance$/.test(r.period) ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`)}</b>
         <small>${esc(r.trainerName)} - ${r.present}/${r.total} present</small></span>
         ${r.signoff === 'approved' ? '<span class="pill synced">Approved</span>' : r.signoff === 'submitted' ? '<span class="pill pending">With the HOD</span>' : ''}</span></li>`).join('')}</ul>${Tables.bar('regsDel', list)}`;
   }
@@ -448,7 +448,7 @@ const Admin = (() => {
           <label>Hours per lesson (for the register's hours)<input id="tHours" type="number" min="0.5" max="8" step="0.25" placeholder="1.5" value="${t?.lessonHours ?? ''}"></label>
         </div>
         <label>Break weeks (no teaching), any day in each week<span id="tBreaks" class="breaks">${(t?.breaks || []).map((b) => `<input type="date" value="${esc(b)}">`).join('')}<input type="date"></span></label>
-        <fieldset class="catweeks"><legend>CAT weeks: trainers can take CAT registers in these weeks</legend>
+        <fieldset class="catweeks"><legend>CAT weeks: each is one CAT column in the term register</legend>
           ${Array.from({ length: 12 }, (_, i) => `<label class="kchip"><input type="checkbox" value="${i + 1}" ${(t?.catWeeks || []).includes(i + 1) ? 'checked' : ''}><span>Week ${i + 1}</span></label>`).join('')}</fieldset>
         <p class="muted small help">Every term has 12 teaching weeks; break weeks are skipped. Saving a new code starts a new term and closes the old one.</p>
         <button class="btn primary">Save term</button>

@@ -558,7 +558,7 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 
 ### 9.4 Terms, weeks and hours
 
-- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. CAT weeks are numbers in `cat_weeks`; in those weeks only CAT and extra registers can be taken.
+- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. CAT weeks are numbers in `cat_weeks`. They only shape the term register (9.6c); lessons and CAT attendance can be taken in any week (from 4.82).
 - The term register has 3 cells per week (36 in all); a double fills two. Up to 3 lessons per unit per week.
 - Hours per lesson = the term's `lesson_hours`, or else the unit's hours per week ÷ lessons per week. Late and Excused count for the trainer's chosen shares (50% and 100% by default).
 
@@ -623,7 +623,8 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 - Sheet view and print draw a merged week as one cell (`colspan 3`, `rowspan` = students) with the label in `writing-mode: vertical-rl` turned 180°, centred, and the CAT date in the second heading row. The list view's strip shows one striped bar.
 - Print (from 4.26) is one grid table per A4 page, `report.js` `PRINT_ROWS` (24 rows on the first page, 31 after), each with its headings and its own CAT cells, so "CAT 1" sits in the middle of every page. When the last page has no room for the comment boxes, its last four students move to a new page with them.
 - The Excel export merges `<col>9:<col+2><last>` for each CAT week, adds a cell format with `textRotation="90"` to `styles.xml`, and puts the date under the week label. `TermReport.catTable()` adds the **CATs** sheet (`sheet2.xml`, with its workbook, relationship, content type and `app.xml` entries).
-- An extra CAT attendance makes up the CAT its title names (`CAT 1`), else the latest CAT on or before its date. A student absent (A) from a CAT and present or late at its make-up reads `Ab (Supplementary CAT - Sat 19 Mar)`.
+- **CAT attendance (from 4.82, server 7.42.0).** A register of kind `cat` has a title from `CAT_TITLES` (`app.js`, repeated in `staff-outbox.js`) and a date, but no lesson time: the title's code (`C1`-`C4`, `P1`-`P3`) takes the place of the lesson in its id. Registers made before 4.82 (kind `cat` with a lesson, or `extra`) still open and count.
+- `catTable()` (in `report.js` and, the same, in `worker.js`): the first register of each title is a column. The same title on a later date, a supplementary CAT (after the latest CAT the student missed) or an old `extra` makes it up, and the student reads `Ab (Supplementary CAT - Sat 19 Mar)`. One that makes up nothing gets its own column.
 - The Drive copy: `bridgeFeed` sends `catCols` and `catTable` per class-unit (worker `catColumns()`, `catTable()`), and the bridge merges and rotates the CAT weeks and writes the CAT tab with totals.
 
 ### 9.7 Keeping Drive up to date

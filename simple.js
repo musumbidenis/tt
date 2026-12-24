@@ -16,7 +16,7 @@ const Simple = (() => {
     { tab: 'checkin', title: 'Check-in' }, { tab: 'poe', title: 'Send evidence' },
     { tab: 'subs', title: 'Submissions', items: '#subsMode button' }, { tab: 'msgs', title: 'Messages' },
   ] : [
-    { tab: 'mark', items: '#sessionForm input[name="fKind"]', name: { lesson: 'Lesson', cat: 'CAT', extra: 'Extra CAT' } },
+    { tab: 'mark', items: '#sessionForm input[name="fKind"]', name: { lesson: 'Lesson', cat: 'CAT Attendances' } },
     { tab: 'reports', items: '#reportMode button' },
     { tab: 'poe', items: '.poe-mode button' },
     { tab: 'manage', items: '#manageMode button' },

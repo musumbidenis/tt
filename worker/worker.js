@@ -16,7 +16,7 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.41.0';
+export const VERSION = '7.42.0';
 const SCHEMA_VERSION = '32';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
@@ -2359,32 +2359,41 @@ function catColumns(term, weeks, all) {
   return (term.catWeeks || []).filter((n) => n >= 1 && n <= weeks.length).map((n, i) => {
     const inWeek = all.filter((l) => mondayOf(l.date) === weeks[n - 1]);
     return { w: n - 1, label: `CAT ${i + 1}`, merge: !inWeek.some((l) => l.kind === 'lesson'),
-      date: [...new Set(inWeek.filter((l) => l.kind === 'cat').map((l) => l.date))].sort().map(shortDate).join(', ') };
+      date: [...new Set(inWeek.filter((l) => l.kind === 'cat' && !/^Practical/i.test(l.title || '')).map((l) => l.date))].sort().map(shortDate).join(', ') };
   });
 }
-/** The CATs tab, as report.js catTable(): a student absent from a CAT who sat the extra attendance making it up reads
- * "Ab (Supplementary CAT - Sat 19 Mar)"; an extra attendance makes up the CAT its title names, else the latest CAT before it. */
+/** The CATs tab: the same rules as report.js catTable(), so keep the two in step. */
 export function catTable(rows, items) {
   const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
-  const cats = sorted.filter((a) => a.kind === 'cat'), makesUp = new Map();
-  for (const x of sorted.filter((a) => a.kind === 'extra')) {
-    const m = /CAT\s*(\d+)/i.exec(x.title || '');
-    const t = (m && cats.find((c) => new RegExp(`CAT\\s*${m[1]}\\b`, 'i').test(c.title || ''))) || [...cats].reverse().find((c) => c.date <= x.date);
-    if (t) makesUp.set(x, t);
-  }
   const sat = (v) => v === 'P' || v === 'L';
-  const out = rows.map((r) => cats.map((a) => {
-    const v = a.marks[r.admNo] || '';
-    if (v === 'A') {
-      const sup = sorted.find((x) => makesUp.get(x) === a && sat(x.marks[r.admNo]));
-      if (sup) return `Ab (Supplementary CAT - Sat ${shortDate(sup.date)})`;
-    }
-    return v === 'A' ? 'Ab' : v;
-  }));
+  // What a register is for: "cat 1", "practical 3", or '' (a make-up, or a supplementary CAT, that names none). Streams together keep apart.
+  const tidy = (a) => String(a.title || '').replace(/\s*\bAttendance\b/i, '').trim();
+  const forWhat = (a) => { const m = /^(CAT|Practical)\s*(\d+)/i.exec(tidy(a)) || (a.kind === 'extra' && /(CAT|Practical)\s*(\d+)/i.exec(tidy(a))); return m ? `${m[1]} ${m[2]}`.toLowerCase() : ''; };
+  const stream = (a) => / - (?:stream )?([A-H])$/.exec(a.title || '')?.[1] || '';
+  // The first register of each CAT is its column; the same CAT on a later date, a supplementary and an old "extra" make one up.
+  const cats = [], again = [];
+  for (const a of sorted) {
+    const w = forWhat(a), seen = w && cats.some((c) => forWhat(c) === w && stream(c) === stream(a));
+    (a.kind === 'extra' || seen || /^Supplementary/i.test(tidy(a)) ? again : cats).push(a);
+  }
+  // One that makes up nothing on this list has its own column, so no register is left out.
+  for (const x of [...again]) {
+    const w = forWhat(x);
+    if (!cats.some((c) => stream(c) === stream(x) && (w ? forWhat(c) === w : c.date <= x.date))) { cats.push(x); again.splice(again.indexOf(x), 1); }
+  }
+  cats.sort((a, b) => a.date.localeCompare(b.date));
+  /** The register where a student absent from this one sat it later: the same CAT, or a supplementary after the latest CAT they missed. */
+  const madeUp = (a, adm) => again.find((x) => sat(x.marks?.[adm]) && (forWhat(x) ? forWhat(x) === forWhat(a)
+    : a === cats.filter((c) => c.date <= x.date && !/^Practical/i.test(tidy(c)) && c.marks?.[adm] === 'A').pop()));
+  const cell = (a, adm) => {
+    const v = a.marks?.[adm] || '', sup = v === 'A' && madeUp(a, adm);
+    return sup ? `Ab (Supplementary${/^Practical/i.test(tidy(a)) ? '' : ' CAT'} - Sat ${shortDate(sup.date)})` : v === 'A' ? 'Ab' : v;
+  };
+  const label = (a, i) => tidy(a).replace(/^cat\b/i, 'CAT') || `CAT ${i + 1}`;
+  const out = rows.map((r) => cats.map((a) => cell(a, r.admNo)));
   const count = (k, test) => out.filter((v) => test(v[k])).length;
   return {
-    // A column per CAT ("CAT 1", "CAT 2" …); a make-up shows inside the CAT it makes up.
-    cols: cats.map((a, i) => { const m = /^\s*CAT\s*(\d+)(.*)$/i.exec(a.title || ''); return { label: m ? `CAT ${m[1]}${m[2].trimEnd()}` : `CAT ${i + 1}`, date: shortDate(a.date), kind: 'cat' }; }), vals: out,
+    cols: cats.map((a, i) => ({ label: label(a, i), date: shortDate(a.date), kind: 'cat' })), vals: out,
     totals: [['Sat', cats.map((a, k) => count(k, sat))], ['Absent', cats.map((a, k) => count(k, (v) => v.startsWith('Ab')))],
       ['Sat the supplementary', cats.map((a, k) => count(k, (v) => v.startsWith('Ab (')))]],
   };

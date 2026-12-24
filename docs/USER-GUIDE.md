@@ -179,10 +179,8 @@ Open **Attendance**. To delete a register made by mistake, tap **More options** 
 Tap the line at the top to choose these:
 
 1. **Class** and **Unit**: only the ones in your loading are offered.
-2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday). A CAT week says *Week 6 - CAT*.
-3. **The kind of register**: tap **Lesson**, **CAT** or **Extra CAT** at the top.
-   - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson register** is switched off.
-   - **Extra CAT attendance** can be taken in any week. Give it a title, for example *CAT 1 make-up*.
+2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday).
+3. Stay on the **Lesson** tab. For a CAT or practical, see [3.1a](#31a-cat-attendances).
 4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top. On a phone it shows **one day at a time**: tap a day at the top, morning lessons are on the left and afternoon ones on the right. A green dot marks a day that already has a register.
 
    | Lesson | Time |
@@ -197,7 +195,6 @@ Tap the line at the top to choose these:
 
 5. **Tap the slot** where the class was. It turns green.
    - For a **double**, tap the next slot as well (both in the morning, or both in the afternoon).
-   - **Lunch** can be chosen for a CAT or extra attendance, never for a lesson.
    - Slots already marked show **Marked** (or **Double**, or the CAT's name) with the number present. Tap one to open that register again.
    - A slot used by another class or unit shows its name in small letters.
    - Days that have not come yet cannot be chosen.
@@ -228,6 +225,17 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 
 **Repeat a slot every week.** After choosing a lesson slot, tick **Repeat every Wednesday at 7:30** (for example). From then on, whenever you reach a week where that slot has no register yet, it is already chosen: just tap **Open register**. Untick it to stop. This is kept on the device you set it on.
 
+### 3.1a CAT Attendances
+
+Use the **CAT Attendances** tab for CATs and practicals, in any teaching week.
+
+1. Choose the class and unit on the line at the top.
+2. **Title**: CAT 1, 2 or 3, Supplementary CAT, or Practical 1, 2 or 3 Attendance.
+3. **Date done**: today is filled in. Choose an earlier date if the CAT is already done.
+4. Tap **Open register** and mark it like a lesson.
+
+The ones already taken are listed below; tap one to open it. If some students sit the CAT on another day, use the same title with that date.
+
 ### 3.2 Mark the register
 
 | Action | How |
@@ -238,7 +246,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 | Change the order | The **Sort** choice: by name, by admission number, or absent first. Your choice is remembered. |
 | Long classes | 30 students to a page, each with a serial number (S/N). |
 | Notes | Type what was covered or any remarks. |
-| Finish | **Save register**, then **Close**. On a phone, **Lesson times** at the top (or the phone's Back button) also returns to the timetable. |
+| Finish | **Save register**, then **Close**. On a phone, **Back** at the top (or the phone's Back button) also returns to the timetable. |
 
 <p align="center">
 <img src="images/register.png" width="280" alt="Marking a register">
@@ -342,11 +350,11 @@ Tap the line under the tabs:
 
 ### 5.3 CAT registers
 
-CAT and extra CAT attendance are listed in their own card under the term register. They do not count in the register's hours or percentage. Tap one to open it.
+CAT attendance is listed in its own card, **CAT Attendances**, under the term register. It does not count in the register's hours or percentage. Tap one to open it.
 
-In the Excel register and the printed copy they get their own **CATs** sheet (a page of its own when printed): one column for each CAT and extra CAT attendance, with its date, and for each student **P**, **Ab** (absent), **L** or **E**. A student who missed a CAT and sat its make-up shows, under the CAT, as **Ab (Supplementary CAT - Sat 19 Mar)**. Totals at the foot give how many sat, how many were absent, and how many of those sat the supplementary.
+In the Excel register and the printed copy it gets its own **CATs** sheet (a page of its own when printed): one column for each CAT and practical, with its date, and for each student **P**, **Ab** (absent), **L** or **E**. Totals at the foot give how many sat, how many were absent, and how many of those sat the supplementary.
 
-An extra CAT attendance makes up the CAT its title names (for example *CAT 1 make-up*); if the title names none, it makes up the latest CAT before it. So give make-ups a title that names the CAT.
+A student who missed a CAT and sat it later shows, under the CAT, as **Ab (Supplementary CAT - Sat 19 Mar)**. That is when the same title was taken again on another date, or a **Supplementary CAT Attendance** was taken after the latest CAT they missed.
 
 ### 5.4 Export and print
 
@@ -573,7 +581,7 @@ Sign in with your name and PIN. Everything below is under **Manage**. The first 
 **Term**
 1. Enter the **name** (for example *Term 3 2026*), the **code** (*2026-T3*), the **duration** as printed on registers (*SEP-DEC 2026*) and the **first teaching day**.
 2. Add any **break weeks** (any day in each break week).
-3. Tick the **CAT weeks** (for example weeks 6 and 11). Trainers can take CAT registers only in these weeks.
+3. Tick the **CAT weeks** (for example weeks 6 and 11). In the term register each CAT week is one **CAT** column. Trainers can take CAT attendance in any week.
 4. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
 5. Tap **Save term**.
 

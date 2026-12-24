@@ -415,7 +415,7 @@ async function renderAttendance() {
   const PILL = { Present: 'synced', Late: 'pending', Absent: 'rejected', Excused: 'locked' };
   $('#attendList').innerHTML = !shown.length ? '<p class="muted small">Nothing matches.</p>'
     : `<div class="table-wrap"><table class="report-table stu-table"><thead><tr><th class="num">S/N</th>${Tables.th('attMine', 'date', 'Date')}${Tables.th('attMine', 'unit', 'Unit')}${Tables.th('attMine', 'mark', 'Mark')}</tr></thead>
-      <tbody>${page.map((l, i) => `<tr><td class="num">${first + i + 1}</td><td>${esc(new Date(l.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}<span class="sub">${esc(String(l.period).replace(/ - .*$/, ''))}${l.kind !== 'lesson' ? ` (${l.kind === 'cat' ? 'CAT' : 'extra'})` : ''}</span></td>
+      <tbody>${page.map((l, i) => `<tr><td class="num">${first + i + 1}</td><td>${esc(new Date(l.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}<span class="sub">${esc(String(l.period).replace(/ - .*$/, ''))}${l.kind !== 'lesson' && !/Attendance$/.test(l.period) ? ` (${l.kind === 'cat' ? 'CAT' : 'extra'})` : ''}</span></td>
         <td>${esc(l.unitName)}</td><td><span class="pill ${PILL[l.status] || 'locked'}">${esc(l.status || '–')}</span></td></tr>`).join('')}</tbody></table></div>${Tables.bar('attMine', shown)}`;
 }
 

@@ -13,7 +13,9 @@
   const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
   // The same lesson times as app.js (SLOTS / PERIODS / LUNCH_*): keep them in step.
   const SLOTS = [['7.30', '9.00'], ['9.00', '10.30'], ['10.30', '12.00'], ['13.00', '14.30'], ['14.30', '16.00'], ['16.00', '17.30']];
-  const PERIOD_LABEL = { L1: 'Lesson 1', L2: 'Lesson 2', L3: 'Lesson 3', L4: 'Lesson 4', L5: 'Lesson 5', L6: 'Lesson 6', EV: 'Evening' };
+  const PERIOD_LABEL = { L1: 'Lesson 1', L2: 'Lesson 2', L3: 'Lesson 3', L4: 'Lesson 4', L5: 'Lesson 5', L6: 'Lesson 6', EV: 'Evening',
+    // CAT attendance (CAT_TITLES in app.js)
+    C1: 'CAT 1 Attendance', C2: 'CAT 2 Attendance', C3: 'CAT 3 Attendance', C4: 'Supplementary CAT Attendance', P1: 'Practical 1 Attendance', P2: 'Practical 2 Attendance', P3: 'Practical 3 Attendance' };
   const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00'];
   const lower = (s) => String(s ?? '').trim().toLowerCase();
   const clone = (o) => JSON.parse(JSON.stringify(o));

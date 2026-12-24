@@ -243,6 +243,11 @@ label.file input { padding: .45rem; }
 .empty-state { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: .3rem; text-align: center; padding: 2rem 1rem; color: var(--muted); background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--r-lg); }
 .empty-state .i { width: 2rem; height: 2rem; color: var(--p); }
 .empty-state b { color: var(--ink); font: 600 1.05rem var(--display); }
+.cat-box { display: grid; grid-template-columns: 1.4fr 1fr; gap: .75rem; }
+.cat-box[hidden] { display: none; }
+@media (max-width: 420px) { .cat-box { grid-template-columns: 1fr; } }
+#catTaken .mlist { margin-top: 0; border-bottom: 0; }
+#catTaken:empty { display: none; }
 #openBtn { white-space: normal; line-height: 1.25; padding-top: .55rem; padding-bottom: .55rem; }
 #register[data-kind="cat"] { border-top: 4px solid var(--e); }
 #register[data-kind="extra"] { border-top: 4px solid var(--l); }
@@ -1788,7 +1793,7 @@ body.student[data-view]:not([data-view="checkin"]) #resetSetup { display: none; 
 }
 
 /* ---------- less on each screen (4.76.0) ---------- */
-/* On a phone an open register has the screen to itself; "Lesson times" goes back to the timetable. */
+/* On a phone an open register has the screen to itself; "Back" goes back to the timetable. */
 .reg-back { display: none; }
 @media (max-width: 759px) {
   #tab-mark:has(#register:not([hidden])) #sessionForm { display: none; }

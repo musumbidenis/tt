@@ -109,20 +109,20 @@
       <div id="fStreamsBox" class="kind-row streams-row" role="group" aria-label="Streams in this lesson" hidden></div>
       <div class="kind-row" role="radiogroup" aria-label="Register for">
         <label class="kchip"><input type="radio" name="fKind" value="lesson" checked><span>Lesson</span></label>
-        <label class="kchip" id="kindCat"><input type="radio" name="fKind" value="cat"><span>CAT</span></label>
-        <label class="kchip"><input type="radio" name="fKind" value="extra"><span>Extra CAT attendance</span></label>
+        <label class="kchip"><input type="radio" name="fKind" value="cat"><span>CAT Attendances</span></label>
       </div>
-      <label id="fTitleBox" hidden>Title<input id="fTitle" maxlength="80" placeholder="e.g. CAT 1 make-up"></label>
+      <div id="catBox" class="cat-box" hidden><label>Title<select id="fTitle"></select></label><label>Date done<input type="date" id="fCatDate"></label></div>
       <div id="timetable" class="timetable"></div>
       <p id="weekHint" class="hint"></p>
       <label id="repeatBox" class="repeat-row" hidden><input type="checkbox" id="repeatOn"> <span id="repeatText">Repeat this slot every week</span></label>
       <input type="hidden" id="fDate"><input type="hidden" id="fPeriod"><input type="hidden" id="fSlots" value="1">
       <button type="submit" class="btn primary" id="openBtn" disabled>Choose a slot on the timetable</button>
+      <div id="catTaken"></div>
       <details class="more-opts"><summary>More options</summary><button type="button" class="btn ghost small danger del-regs" id="delRegsBtn">Delete registers</button></details>
     </form>
 
     <div id="register" class="card register" hidden>
-      <button type="button" class="btn ghost small reg-back" id="regBack">&lsaquo; Lesson times</button>
+      <button type="button" class="btn ghost small reg-back" id="regBack">&lsaquo; Back</button>
       <div class="reg-head">
         <div>
           <h2 id="regTitle"></h2>

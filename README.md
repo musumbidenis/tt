@@ -128,7 +128,7 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 1. **Term**:
    - enter the name (for example *Term 3 2026*), the code (*2026-T3*), the duration as printed on registers (*Sep - Dec 2026*) and the first teaching day;
    - add any break weeks;
-   - tick the **CAT weeks** (for example weeks 6 and 11). In these weeks trainers can take CAT registers.
+   - tick the **CAT weeks** (for example weeks 6 and 11). Each is one CAT column in the term register.
 
    The app makes the **12 teaching weeks** and skips the breaks. Saving a new code starts a new term and closes the old one.
 2. **Trainer loading**: choose the department loading workbook (`.xlsm` or `.xlsx`). The app reads only three tabs:
@@ -162,10 +162,9 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
    - tap **Open register**, then **P / A / L / E** for each student. Every tap is saved on the phone instantly, even offline.
 
    A unit can have up to **3 lessons a week**, matching the register's 3 cells per week; a double counts as two and fills two cells. Future days and dates outside the term's teaching weeks can't be chosen.
-   - **CAT**: in a CAT week, choose **CAT** above the timetable to take the attendance of a CAT sitting (it is named *CAT 1*, *CAT 2*… in order of the CAT weeks).
-   - **Extra CAT attendance**: in any week, choose it, give it a title (for example *CAT 1 make-up*) and pick the slot.
+   - **CAT Attendances**: a tab of its own. Choose the title (*CAT 1 Attendance*, *Practical 3 Attendance* and so on) and the date it was done.
 
-   CAT and extra CAT registers are kept separately: they are listed under the term register in Reports and don't count in its hours or percentage.
+   CAT attendance is kept separately: it is listed under the term register in Reports and doesn't count in its hours or percentage.
 3. **Add student**: for someone attending who isn't on the list. Mark them straight away; they show as **Pending** until the MIS Officer approves.
 4. **Sync** happens automatically whenever the phone is online. The number on the Sync button counts what's still waiting.
 5. **Reports → class and unit** shows the **term register**:
@@ -584,3 +583,9 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 ## Changes in 4.81 (server 7.41.0)
 
 - **Trainer / Admin switch** at the top, beside Online, for trainers in the loading who also hold the HOD, MIS Officer or Internal Assessment Officer role. **Trainer** shows only their own units and work; **Admin** shows the department. Taking attendance and their own Tools are in the Trainer view.
+
+## Changes in 4.82 (server 7.42.0)
+
+- **CAT Attendances** in Attendance replaces the **CAT** and **Extra CAT** tabs. Choose the title (CAT 1 to 3, Supplementary CAT, Practical 1 to 3) and the date it was done; those already taken are listed below.
+- CAT weeks no longer switch lessons off or limit when a CAT can be marked. They only make the CAT column in the term register.
+- The CATs sheet has a column for each title. The same title on a later date counts as the make-up. Older CAT and Extra CAT registers are kept.
