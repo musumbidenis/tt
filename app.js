@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.83.0';
+const APP_VERSION = '4.84.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -32,6 +32,14 @@ const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT attendance', extra: 'CAT attend
 /** What CAT attendance can be for. The code takes the place of the lesson in the register's id; staff-outbox.js has the same list. */
 const CAT_TITLES = { C1: 'CAT 1 Attendance', C2: 'CAT 2 Attendance', C3: 'CAT 3 Attendance', C4: 'Supplementary CAT Attendance',
   P1: 'Practical 1 Attendance', P2: 'Practical 2 Attendance', P3: 'Practical 3 Attendance' };
+
+/* How a unit is assessed, set by the HOD or MIS Officer (Manage, Units). No type: every column shows, as before. */
+const UNIT_TYPES = { TP: 'Theory and practical', PO: 'Practical and oral', T: 'Theory only' };
+const unitTypeAt = (classCode, unitCode) => state.units.find((u) => u.classCode === classCode && u.code === unitCode)?.assess || '';
+/** An item as the unit calls it: CAT1 is ORAL1 on a practical and oral unit ("CAT 1" is "ORAL 1"). */
+const itemName = (item, type) => (type === 'PO' ? String(item).replace(/\bCAT(?=\s?\d)/i, 'ORAL') : String(item));
+/** The CAT attendance titles a unit has. */
+const catTitles = (type) => Object.fromEntries(Object.entries(CAT_TITLES).filter(([k]) => type !== 'T' || k[0] === 'C').map(([k, v]) => [k, type === 'PO' ? v.replace('CAT', 'Oral') : v]));
 
 const PERIODS = [
   { code: 'L1', label: 'Lesson 1' }, { code: 'L2', label: 'Lesson 2' },
@@ -77,7 +85,8 @@ function slotLabel(period, slots = 1) {
 }
 const kindOf = (s) => (s && ['cat', 'extra'].includes(s.kind) ? s.kind : 'lesson');
 /** What a register is: "Lesson 2 - 9.00–10.30" or "CAT 1 Attendance"; before 4.82 "CAT 1 - Lesson 3 - 10.30–12.00". */
-const sessionLabel = (s) => (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1);
+const sessionLabel = (s) => (kindOf(s) !== 'lesson' && CAT_TITLES[s.period] ? s.title || CAT_TITLES[s.period]
+  : (kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1));
 const fmtDate = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
 const fmtShort = (iso) => { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -322,7 +331,7 @@ function normaliseRoster(input) {
   const units = (input.units || []).filter((u) => u.classCode && u.code).map((u) => ({
     _id: `unit:${u.classCode}:${u.code}`, type: 'unit', classCode: u.classCode, code: u.code, name: u.name || u.code,
     trainerCode: u.trainerCode || '', trainerName: u.trainerName || '', lessonsPerWeek: Number(u.lessonsPerWeek) || 2, hoursPerWeek: Number(u.hoursPerWeek) || 3,
-    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}) }));
+    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}), ...(u.assess ? { assess: u.assess } : {}), ...(u.cdacc ? { cdacc: u.cdacc } : {}) }));
   for (const x of [...trainees, ...units]) {
     if (!known.has(x.classCode)) { known.add(x.classCode); classes.push({ _id: 'class:' + x.classCode, type: 'class', code: x.classCode, name: x.classCode, level: '', misClass: '' }); }
   }
@@ -474,7 +483,13 @@ function renderKind() {
 /** CAT attendance: what it is for and the day it is, or was, done. Below it, what this class and unit already have. */
 async function renderCatForm() {
   const title = $('#fTitle'), day = $('#fCatDate'), btn = $('#openBtn'), today = todayISO(), range = termRange();
-  if (title.options.length < 2) fillSelect(title, Object.entries(CAT_TITLES).map(([value, label]) => ({ value, label })), undefined, 'Choose the title');
+  const type = unitTypeAt($('#fClass').value, $('#fUnit').value);
+  if (title.options.length < 2 || title.dataset.type !== type) {
+    const was = title.value;
+    fillSelect(title, Object.entries(catTitles(type)).map(([value, label]) => ({ value, label })), undefined, 'Choose the title');
+    title.dataset.type = type;
+    title.value = [...title.options].some((o) => o.value === was) ? was : '';
+  }
   day.min = range?.from || ''; day.max = range && range.to < today ? range.to : today;
   if (!day.value && !day.dataset.set) { day.value = day.max; day.dataset.set = '1'; }
   const classCode = $('#fClass').value, unitCode = $('#fUnit').value, date = day.value;
@@ -614,7 +629,7 @@ function pickSlot(date, slot) {
 async function openFromForm(e) {
   e?.preventDefault();
   const date = $('#fDate').value, classCode = $('#fClass').value, unitCode = $('#fUnit').value, period = $('#fPeriod').value;
-  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = CAT_TITLES[period] || '';
+  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = catTitles(unitTypeAt(classCode, unitCode))[period] || '';
   if (!date || !classCode || !unitCode || !period) { toast(kind === 'cat' ? 'Choose the class, unit, title and date first' : 'Choose a class, unit and a slot on the timetable first', 'err'); return; }
   if (date > todayISO()) { toast('That day has not come yet', 'err'); return; }
   if (state.dirty) await saveCurrent();
@@ -666,7 +681,7 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   return { doc: {
     _id: id, type: 'session', date, classCode, className: cls?.name || classCode,
     unitCode, unitName: unit?.name || unitCode, period, slots, kind, title,
-    periodLabel: slotLabel(period, slots),
+    periodLabel: title || slotLabel(period, slots),
     termId: term?.id || '', week: week || '',
     trainerId: me()?.code || '', trainerName: trainerLabel(), deviceId: state.deviceId,
     marks, names, explicit: {}, notes: '', createdAt: nowISO(), updatedAt: nowISO(), editLog: [],
@@ -2165,7 +2180,7 @@ async function openLessonQR() {
       const t = await qrToken(s.qr.secret, s._id, w);
       // A combined lesson: each other stream's code too, so every student checks in to their own stream's register.
       const xs = s._parts ? Object.fromEntries(await Promise.all(s._parts.slice(1).map(async (p) => [p.classCode, await qrToken(s.qr.secret, p._id, w)]))) : null;
-      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
+      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: kindOf(s) !== 'lesson' && CAT_TITLES[s.period] ? sessionLabel(s) : slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
       const box = $('#lessonQrCode');
       box.innerHTML = qrSvg(url, 6);
       box.dataset.url = url;

@@ -15,6 +15,9 @@ const Analysis = (() => {
   const an = { termId: '', dept: '', cls: '', ticked: savedTicks(), thisTerm: false, res: null, open: '', seq: 0 };
   const box = () => $('#analysis');
   const cols = () => ALL.filter(([c]) => an.ticked.has(c));
+  const has = (r, c) => r.type !== 'T' || !c.startsWith('prac');
+  /** The ticked assessments this unit has, by its own names. One it does not have shows only when marks are in it. */
+  const colsOf = (r) => cols().filter(([c]) => has(r, c) || LEVELS.some(([k]) => r.cols[c][k])).map(([c, l]) => [c, itemName(l, r.type)]);
 
   async function render() {
     if (!navigator.onLine) { box().innerHTML = '<div class="card notice"><h2>Analysis needs internet</h2><p>It is counted from the marks sent to the server.</p></div>'; return; }
@@ -40,7 +43,7 @@ const Analysis = (() => {
     return [...rows, { total: true, classCode: an.cls, unitCode: '', unitName: 'All units', trainerName: '', students: rows[0].students, cols: sum }];
   }
   /** The students of the unit's class with no mark in that assessment, by admission number: [[admNo, name], …]. */
-  const missing = (r, c) => (an.res.students?.[r.classCode] || []).filter(([adm]) => !((r.got?.[lower(adm)] || 0) & BIT[c]));
+  const missing = (r, c) => (has(r, c) ? an.res.students?.[r.classCode] || [] : []).filter(([adm]) => !((r.got?.[lower(adm)] || 0) & BIT[c]));
 
   function draw() {
     const res = an.res, rows = withTotals(res.rows || []), shown = cols(), all = an.cls === '*';
@@ -49,11 +52,11 @@ const Analysis = (() => {
     const span = (all ? 1 : 0) + 3 + LEVELS.length + 1;
     const num = (n) => (n ? `<b>${n}</b>` : '<span class="muted">0</span>');
     const body = rows.map((r, i) => {
-      const group = shown.map(([c, label], j) => {
+      const mine = colsOf(r), group = mine.map(([c, label], j) => {
         const x = r.cols[c];
-        const head = j ? '' : `<td class="num" rowspan="${shown.length}">${r.total ? '' : i + 1}</td>
-          ${all ? `<td rowspan="${shown.length}" class="an-ccol">${esc(r.classCode)}</td>` : ''}
-          <td rowspan="${shown.length}" class="an-unit"><b>${esc(r.unitName)}</b>${r.total ? '' : `<small>${all ? `<span class="an-cls">${esc(r.classCode)} - </span>` : ''}${esc(r.unitCode)}${r.trainerName ? ' - ' + esc(r.trainerName) : ''}</small>`}</td>`;
+        const head = j ? '' : `<td class="num" rowspan="${mine.length}">${r.total ? '' : i + 1}</td>
+          ${all ? `<td rowspan="${mine.length}" class="an-ccol">${esc(r.classCode)}</td>` : ''}
+          <td rowspan="${mine.length}" class="an-unit"><b>${esc(r.unitName)}</b>${r.total ? '' : `<small>${all ? `<span class="an-cls">${esc(r.classCode)} - </span>` : ''}${esc(r.unitCode)}${r.trainerName ? ' - ' + esc(r.trainerName) : ''}</small>`}</td>`;
         const key = `${i}|${c}`;
         const none = !x.none ? '<span class="muted">0</span>' : r.total ? `<b>${x.none}</b>`
           : `<button type="button" class="an-none${an.open === key ? ' on' : ''}" data-anmiss="${key}" aria-expanded="${an.open === key}" title="Show who has no mark">${x.none}</button>`;
@@ -62,7 +65,7 @@ const Analysis = (() => {
       }).join('');
       const [oi, oc] = an.open.split('|');
       if (Number(oi) !== i || !an.ticked.has(oc) || r.total) return group;
-      const who = missing(r, oc), label = ALL.find(([c]) => c === oc)[1];
+      const who = missing(r, oc), label = itemName(ALL.find(([c]) => c === oc)[1], r.type);
       return group + `<tr class="an-miss"><td colspan="${span}">
         <div class="an-miss-head"><b>No ${label} mark - ${esc(r.unitName)}${all ? ' - ' + esc(r.classCode) : ''}</b><button type="button" class="btn small ghost" data-anmiss="${an.open}">Close</button></div>
         <ol>${who.map(([adm, name]) => `<li><span class="tadm">${esc(adm)}</span> ${esc(name)}</li>`).join('')}</ol></td></tr>`;
@@ -98,7 +101,7 @@ const Analysis = (() => {
   function sheet() {
     const head = ['S/N', 'Class', 'Unit code', 'Unit', 'Trainer', 'Assessment', ...LEVELS.map(([, l]) => l), 'Not entered', 'Students'];
     const rows = [];
-    withTotals(an.res.rows || []).forEach((r, i) => cols().forEach(([c, label]) => {
+    withTotals(an.res.rows || []).forEach((r, i) => colsOf(r).forEach(([c, label]) => {
       const x = r.cols[c];
       rows.push([r.total ? '' : i + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, x.m, x.p, x.c, x.n, x.none, r.students]);
     }));
@@ -108,7 +111,7 @@ const Analysis = (() => {
   function missingSheet() {
     const head = ['S/N', 'Class', 'Unit code', 'Unit', 'Trainer', 'Assessment', 'Admission no.', 'Name'];
     const rows = [];
-    for (const r of an.res.rows || []) for (const [c, label] of cols()) for (const [adm, name] of missing(r, c)) rows.push([rows.length + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, adm, name]);
+    for (const r of an.res.rows || []) for (const [c, label] of colsOf(r)) for (const [adm, name] of missing(r, c)) rows.push([rows.length + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, adm, name]);
     return { head, rows };
   }
 

@@ -338,6 +338,8 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `classes` | `code` | Streams, `mis_class` (the MIS class list they belong to), `status` (`archived` or empty), `archived_at`, `archived_by`. |
 | `units` | `class_code, code` | Units per class (used only when there is no loading). |
 | `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `joint` names the classes taught this unit together (from a comma code). |
+| `unit_list` | `code` | One row per loading unit code (from schema 33): name, `type` (`TP` theory and practical, `PO` practical and oral, `T` theory only, empty = not set), who set it. |
+| `unit_courses` | `code, course` | The unit in one course and level (`DICT`, `L6ICT`, read from the class code): `type` (empty = the unit's own), `cdacc_code`. |
 | `trainees` | `adm_no` | Official class lists: name, `class_code` (stream), `status`, `mis_class`, `reg_code` (CDACC). |
 | `requests` | `id` | Students added by trainers and the MIS Officer's decision (`pending`, `approved`, `rejected`, `merged` with `merged_into`). |
 | `sessions` | `id` | One row per register: date, class, unit, period, trainer, counts and %, `term_id`, `week`, `kind` (`lesson`, `cat`, `extra`), `slots` (2 = double), `synced_at`, and `data` (the whole register as JSON, including every student's mark and its time). |
@@ -470,6 +472,7 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `phones`, `resetPhone` | HOD, MIS | Students with a registered device (archived classes left out); `resetPhone` deletes the student's `devices` row(s) and their device's `push_subs`, and is audited. |
 | `requests`, `decideRequest` | MIS (HOD reads; HOD decides moves between streams of one class, not merges) | Students added by trainers; approve, merge or reject. |
 | `staff`, `updateStaff` | MIS | Staff list (with whether a first-time PIN is set); roles, switch on/off, `resetPin` (one-off PIN or `toDefault`), Drive folder. |
+| `unitsList`, `saveUnits` | HOD, MIS | The units with their type and CDACC codes, and what is suggested; `saveUnits` takes `units: [{ code, type }]` and `courses: [{ code, course, type?, cdacc? }]`. |
 | `setDefaultPin` | MIS | Set or remove the first-time PIN. |
 | `importRegCodes` | MIS | CDACC registration codes by admission number. |
 | `archiveClasses`, `classExport`, `deleteClasses` | MIS | Archive or restore classes; everything about them as JSON; delete archived classes (needs the typed name). |
@@ -565,6 +568,13 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 ### 9.5 Marks for a unit's whole life
 
 `unit_marks` holds one row per class, unit and student. On `marksPush`, each changed cell is stamped with the active term, staff code and time in `meta`. A row's newer edit wins (two devices do not undo each other). A cell entered in an ended term is kept as it was unless that term, class and unit is unlocked; the response's `held` count tells the app.
+
+### 9.5a How a unit is assessed (from 4.84, server 7.44.0, schema 33, bridge 1.18.0)
+
+- `syncUnits()` adds the loading's units and courses to `unit_list` and `unit_courses` on migration and after each loading upload. It never changes a type or code.
+- `unitKindOf(kinds, class, unit)` gives `{ type, cdacc }`: the course's own type, else the unit's. Classes of two courses taught as one that differ get no type, so nothing is hidden. The roster sends it as `assess` and `cdacc` on each unit (`type` was already taken on the device).
+- Marks and items keep their stored names (`cat1` … `prac3`, `CAT1` … `PRAC3`); *Oral* is only how they are shown. `itemName()` and `catTitles()` in `app.js` and `shapeOf()` in `marks.js` do the naming and choose the columns. Hidden columns that hold marks are shown.
+- `unitsList` suggests a type from which columns have marks, and a code by matching unit names against `sp_units` in the same course and level. It saves nothing.
 
 ### 9.6 POE evidence
 

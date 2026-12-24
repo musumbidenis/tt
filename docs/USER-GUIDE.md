@@ -386,6 +386,8 @@ Open **Reports → Marks** and choose the class and unit. For a class with strea
 | **PRAC 1–3** | Practical marks, each a percentage (0–100). |
 | **AVG** | The three added together and divided by 3. A CAT not done counts as 0. |
 
+Only the columns for the unit show, set by the HOD or the MIS Officer (section 9.6): a theory unit has CAT 1–3 only, and a practical and oral unit has **ORAL 1–3** in place of CAT 1–3. A unit not set yet shows all six. If a theory unit already has practical marks, they still show, with a note.
+
 - Type a mark: it is **saved on this device as you type** and sent when there is internet. **Enter** moves down the column.
 - A mark over 100 is shown in red and not saved.
 - **Search** by name or admission number; **sort** by S/N, name or either average; 30 students to a page.
@@ -570,6 +572,17 @@ To back up:
 <p align="center">
 <img src="images/manage-backup.png" width="280" alt="Backup: storage gauge, last backup and schedule">
 </p>
+
+---
+
+### 9.6 Units: how each is assessed (HOD and MIS Officer)
+
+**Manage → Units** lists every unit in the trainer loading. **Not set** shows those still to do.
+
+- **Several at once**: tick the units, choose what to set them to, then **Save**. **The suggestions** saves what is written under each ticked unit, worked out from the marks so far and the CDACC nominal roll. Read them first.
+- **One unit**: tap it. Choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, choose it beside that course. The **CDACC code** goes here too; common units are not on the nominal roll, so type theirs.
+
+The type decides the columns in Marks and on the marksheet, the CAT Attendances titles, the POE items, the papers in Tools, and what counts as missing. Marks are never deleted, and uploading the loading again keeps what you set.
 
 ---
 

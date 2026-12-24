@@ -19,7 +19,7 @@ const TermReport = (() => {
   const dshort = (iso) => (iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 
   /** What a CAT register's column is headed: "CAT 1", "PRAC 3", "SUPP CAT". */
-  const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : 'CAT'} ${m[2]}` : /^Supplementary/i.test(t) ? 'SUPP CAT' : 'CAT'; };
+  const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Oral|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : m[1].toUpperCase()} ${m[2]}` : /^Supplementary/i.test(t) ? (/Oral/i.test(t) ? 'SUPP ORAL' : 'SUPP CAT') : 'CAT'; };
   /** "5 - 9 Oct", or "30 Nov - 4 Dec". */
   const weekSpan = (monday) => {
     const f = new Date(monday + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() + 4);
@@ -140,7 +140,7 @@ const TermReport = (() => {
     const sat = (v) => v === 'P' || v === 'L';
     // What a register is for: "cat 1", "practical 3", or '' (a make-up, or a supplementary CAT, that names none). Streams together keep apart.
     const tidy = (a) => String(a.title || '').replace(/\s*\bAttendance\b/i, '').trim();
-    const forWhat = (a) => { const m = /^(CAT|Practical)\s*(\d+)/i.exec(tidy(a)) || (a.kind === 'extra' && /(CAT|Practical)\s*(\d+)/i.exec(tidy(a))); return m ? `${m[1]} ${m[2]}`.toLowerCase() : ''; };
+    const forWhat = (a) => { const m = /^(CAT|Oral|Practical)\s*(\d+)/i.exec(tidy(a)) || (a.kind === 'extra' && /(CAT|Practical)\s*(\d+)/i.exec(tidy(a))); return m ? `${m[1]} ${m[2]}`.toLowerCase().replace('oral', 'cat') : ''; };
     const stream = (a) => / - (?:stream )?([A-H])$/.exec(a.title || '')?.[1] || '';
     // The first register of each CAT is its column; the same CAT on a later date, a supplementary and an old "extra" make one up.
     const cats = [], again = [];
@@ -159,7 +159,7 @@ const TermReport = (() => {
       : a === cats.filter((c) => c.date <= x.date && !/^Practical/i.test(tidy(c)) && c.marks?.[adm] === 'A').pop()));
     const cell = (a, adm) => {
       const v = a.marks?.[adm] || '', sup = v === 'A' && madeUp(a, adm);
-      return sup ? `Ab (Supplementary${/^Practical/i.test(tidy(a)) ? '' : ' CAT'} - Sat ${dshort(sup.date)})` : v === 'A' ? 'Ab' : v;
+      return sup ? `Ab (Supplementary${/^Practical/i.test(tidy(a)) ? '' : /^Oral/i.test(tidy(a)) ? ' Oral' : ' CAT'} - Sat ${dshort(sup.date)})` : v === 'A' ? 'Ab' : v;
     };
     const label = (a, i) => tidy(a).replace(/^cat\b/i, 'CAT') || `CAT ${i + 1}`;
     const rows = students.map((s) => ({ admNo: s.admNo, name: s.name, vals: cats.map((a) => cell(a, s.admNo)) }));

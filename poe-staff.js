@@ -11,6 +11,8 @@ const PoeStaff = (() => {
   /* Marks from the unit's marksheet, beside the evidence they are for: CAT1 → cat1 … PRAC3 → prac3 (CAT4 has no mark column). */
   const markKey = (cls, unit, adm) => `${cls}|${unit}|${lower(adm)}`;
   const keepMarks = (rows) => { for (const m of rows || []) ps.marks.set(markKey(m.c, m.u, m.a), m); };
+  /** The item as its unit calls it (ORAL1 on a practical and oral unit). */
+  const nameItem = (e) => itemName(e.item, unitTypeAt(e.classCode, e.unitCode));
   const markOf = (cls, unit, adm, item) => { const v = ps.marks.get(markKey(cls, unit, adm))?.[String(item).toLowerCase()]; return v === undefined || v === null ? '' : v; };
   const fmtMark = (v) => (v === '' ? '–' : String(Math.round(v * 10) / 10));
   const COLS = ['cat1', 'cat2', 'cat3', 'prac1', 'prac2', 'prac3'];
@@ -189,7 +191,7 @@ const PoeStaff = (() => {
   function studentRow(r, sn, picking) {
     const pendingIds = r.items.filter((e) => e.status === 'submitted').map((e) => e.id);
     const reviewable = canDecide() && pendingIds.length > 0;
-    const chips = r.items.map((e) => `<span class="poe-item-chip ${e.status}${e.submittedByName ? ' proxy' : ''}" title="${esc(e.unitName)} - ${statusOf(e)[1]}${e.changedAt ? ' - changed after sending' : ''}${e.submittedByName ? ' - submitted by ' + esc(e.submittedByName) : ''}">${esc(e.item)}${e.version > 1 ? `<small>v${e.version}</small>` : ''}${e.submittedByName ? '<small class="proxy-mark" aria-hidden="true">⇄</small>' : ''}</span>`).join('');
+    const chips = r.items.map((e) => `<span class="poe-item-chip ${e.status}${e.submittedByName ? ' proxy' : ''}" title="${esc(e.unitName)} - ${statusOf(e)[1]}${e.changedAt ? ' - changed after sending' : ''}${e.submittedByName ? ' - submitted by ' + esc(e.submittedByName) : ''}">${esc(nameItem(e))}${e.version > 1 ? `<small>v${e.version}</small>` : ''}${e.submittedByName ? '<small class="proxy-mark" aria-hidden="true">⇄</small>' : ''}</span>`).join('');
     const notSubmitted = r.items.length === 0 ? `<span class="poe-item-chip not-submitted" title="No evidence submitted for this unit">Not Submitted</span>` : '';
     const first = r.items.find((e) => e.status === 'submitted') || r.items[0];
     const viewBtn = r.items.length === 0
@@ -205,7 +207,7 @@ const PoeStaff = (() => {
     if (!e?.approvalRef) return;
     $('#printArea').innerHTML = `<div class="tbl-print slip-print"><h1>POE EVIDENCE - APPROVAL</h1><p>Rift Valley National Polytechnic - Department of Computing and Informatics</p>
       <table><tbody><tr><th>Student</th><td>${esc(e.name)}</td></tr><tr><th>Admission no.</th><td>${esc(e.admNo)}</td></tr><tr><th>Class</th><td>${esc(e.classCode)}</td></tr>
-      <tr><th>Unit</th><td>${esc(e.unitCode)} - ${esc(e.unitName)}</td></tr><tr><th>Item</th><td>${esc(e.item)} (version ${e.version})</td></tr><tr><th>File</th><td>${esc(e.fileName || '')}</td></tr>
+      <tr><th>Unit</th><td>${esc(e.unitCode)} - ${esc(e.unitName)}</td></tr><tr><th>Item</th><td>${esc(nameItem(e))} (version ${e.version})</td></tr><tr><th>File</th><td>${esc(e.fileName || '')}</td></tr>
       <tr><th>Sent</th><td>${esc(fmtTime(e.submittedAt))}</td></tr><tr><th>Mark</th><td>${fmtMark(markOf(e.classCode, e.unitCode, e.admNo, e.item))}</td></tr></tbody></table>
       ${approvalBlock({ ref: e.approvalRef, by: e.decidedName, role: 'Trainer', at: e.decidedAt })}</div>`;
     document.body.classList.add('printing', 'print-table');
@@ -218,7 +220,7 @@ const PoeStaff = (() => {
   function reportSheet() {
     const head = ['S/N', 'Student', 'Admission no.', 'Class', 'Unit', 'Item', 'Version', 'Mark', 'Sent', 'Status', 'Approval ref'];
     let n = 0;
-    const rows = sortedStudents().flatMap((r) => r.items.map((e) => [++n, e.name, e.admNo, e.classCode, e.unitName, e.item, e.version,
+    const rows = sortedStudents().flatMap((r) => r.items.map((e) => [++n, e.name, e.admNo, e.classCode, e.unitName, nameItem(e), e.version,
       markOf(e.classCode, e.unitCode, e.admNo, e.item), fmtTime(e.submittedAt), statusOf(e)[1], e.approvalRef || '']));
     return { head, rows };
   }
@@ -348,8 +350,8 @@ const PoeStaff = (() => {
     // Build running PDF HTML: single flat list in one scroll area, no visual breaks
     const itemsHtml = allItems.map((e) => `
       <div class="poe-run-item" data-evidence-id="${esc(e.id)}">
-        <span class="poe-view2-mark">${esc(e.item)} - ${COLS.includes(e.item.toLowerCase()) && canDecide()
-          ? `<input type="number" class="mk-input-inline" inputmode="numeric" min="0" max="100" step="1" value="${markOf(e.classCode, e.unitCode, e.admNo, e.item)}" data-cls="${esc(e.classCode)}" data-unit="${esc(e.unitCode)}" data-adm="${esc(e.admNo)}" data-col="${esc(e.item)}" aria-label="${esc(e.item)} mark">`
+        <span class="poe-view2-mark">${esc(nameItem(e))} - ${COLS.includes(e.item.toLowerCase()) && canDecide()
+          ? `<input type="number" class="mk-input-inline" inputmode="numeric" min="0" max="100" step="1" value="${markOf(e.classCode, e.unitCode, e.admNo, e.item)}" data-cls="${esc(e.classCode)}" data-unit="${esc(e.unitCode)}" data-adm="${esc(e.admNo)}" data-col="${esc(e.item)}" aria-label="${esc(nameItem(e))} mark">`
           : esc(fmtMark(markOf(e.classCode, e.unitCode, e.admNo, e.item)))}</span>
         ${(e.changedAt || (e.fileId && e.changed)) ? '<span class="poe-changed small">⚠ Changed after sending</span>' : ''}
         ${e.status !== 'submitted' && e.comment ? `<p class="so-quote small" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;"><span style="text-align:left;"><b>Note:</b> ${esc(e.comment)}</span>${e.decidedName ? `<span class="poe-decided-by ${e.status === 'approved' ? 'approved' : 'returned'}">${e.status === 'approved' ? 'Approved' : 'Returned'} by ${esc(e.decidedName)}</span>` : ''}</p>` : ''}

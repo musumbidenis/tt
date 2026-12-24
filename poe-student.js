@@ -13,6 +13,9 @@ const POE = (() => {
   const $$ = (q, el = document) => [...el.querySelectorAll(q)];
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const draftId = (unit, item, as) => (as ? `ev:draft:~${as}:${unit}:${item}` : `ev:draft:${unit}:${item}`);
+  /** How the unit is assessed (set by the office): no practicals on a theory unit, and CATs are orals on a practical and oral one. */
+  const typeOf = (code) => ps.units.find((u) => u.code === code)?.type || '';
+  const nameItem = (item, code) => (typeOf(code) === 'PO' ? String(item).replace(/^CAT/, 'ORAL') : item);
   const unitName = (code) => (ps.units.find((u) => u.code === code) || { name: code }).name;
 
   async function allDocs() { return (await sdb.allDocs({ include_docs: true, startkey: 'ev:', endkey: 'ev:￿' })).rows.map((r) => r.doc); }
@@ -54,13 +57,14 @@ const POE = (() => {
     ps.drafts = {};
     for (const d of docs) if (d.status === 'draft' && d.unitCode === ps.unit && (d.forAdm || '') === (ps.as || '')) { ps.drafts[d.item] = d; ps.picked.add(d.item); }
     const latest = (item) => ps.server.filter((e) => e.unitCode === ps.unit && e.item === item).sort((a, b) => b.version - a.version)[0];
-    $('#poeItems').innerHTML = ITEMS.map((it) => {
+    // An item the unit does not have still shows when something was sent or started for it.
+    $('#poeItems').innerHTML = ITEMS.filter((it) => typeOf(ps.unit) !== 'T' || !it.startsWith('PRAC') || latest(it) || ps.drafts[it]).map((it) => {
       const s = latest(it);
       const tag = s ? (s.status === 'approved' ? ' ✓' : s.status === 'returned' ? ' ↺' : ' •') : '';
-      return `<button type="button" class="kchip-btn${ps.picked.has(it) ? ' on' : ''}${s ? ' ' + s.status : ''}" data-item="${it}" aria-pressed="${ps.picked.has(it)}">${it}${tag}</button>`;
+      return `<button type="button" class="kchip-btn${ps.picked.has(it) ? ' on' : ''}${s ? ' ' + s.status : ''}" data-item="${it}" aria-pressed="${ps.picked.has(it)}">${nameItem(it, ps.unit)}${tag}</button>`;
     }).join('');
     $('#poeDocs').innerHTML = [...ps.picked].filter((it) => ITEMS.includes(it)).sort((a, b) => ITEMS.indexOf(a) - ITEMS.indexOf(b)).map((it) => docCard(it, ps.drafts[it])).join('')
-      || '<p class="muted small">Tap one or more items above (for example CAT1 and PRAC1), then scan the pages for each.</p>';
+      || '<p class="muted small">Tap one or more items above, then scan the pages for each.</p>';
     const started = Object.values(ps.drafts).filter((d) => pagesOf(d) > 0);
     const ready = started.filter((d) => pagesOf(d) >= MIN_PAGES).length, short = started.length - ready;
     $('#poeSave').disabled = !ready || short > 0;
@@ -139,7 +143,7 @@ const POE = (() => {
   function docCard(item, d) {
     const pages = d?.pages || [];
     return `<div class="poe-doc" data-doc="${item}">
-      <div class="poe-doc-head"><span class="item-tag">${item}</span><span class="muted small">${pagesOf(d)} page${pagesOf(d) === 1 ? '' : 's'}${d?.pdfOnly ? ' (PDF from the device)' : ''}</span></div>
+      <div class="poe-doc-head"><span class="item-tag">${nameItem(item, ps.unit)}</span><span class="muted small">${pagesOf(d)} page${pagesOf(d) === 1 ? '' : 's'}${d?.pdfOnly ? ' (PDF from the device)' : ''}</span></div>
       ${d?.pdfOnly ? `<p class="small">${esc(d.pdfName || 'document.pdf')} <button type="button" class="linkish" data-clear>Remove</button></p>` : `
       <ol class="poe-pages">${pages.map((_, i) => `<li data-page="${i}"><img alt="Page ${i + 1}" class="f-document"><span>${i + 1}</span>
         <span class="pg-tools"><button type="button" data-move="-1" aria-label="Move page ${i + 1} up" ${i ? '' : 'disabled'}>↑</button><button type="button" data-move="1" aria-label="Move page ${i + 1} down" ${i < pages.length - 1 ? '' : 'disabled'}>↓</button><button type="button" data-del aria-label="Delete page ${i + 1}">✕</button></span></li>`).join('')}</ol>`}
@@ -156,7 +160,7 @@ const POE = (() => {
     const rows = [];
     for (const d of local.filter((x) => x.status !== 'sent')) {
       const [cls, label] = d.status === 'uploading' ? ['pending', 'Sending…'] : d.status === 'error' ? ['rejected', 'Not sent yet'] : ['pending', 'Saved on device'];
-      rows.push({ local: true, id: d._id, unit: d.unitName, item: d.item, version: null, at: d.createdAt, status: 'local', cls, label, note: d.error || '', copy: d._id,
+      rows.push({ local: true, id: d._id, unit: d.unitName, item: nameItem(d.item, d.unitCode), version: null, at: d.createdAt, status: 'local', cls, label, note: d.error || '', copy: d._id,
         retry: d.status === 'error' && navigator.onLine, needGoogle: d.needGoogle });
     }
     // Only the latest version of each item (an older one sent again is replaced).
@@ -164,7 +168,7 @@ const POE = (() => {
     for (const e of ps.server) { const k = e.unitCode + '|' + e.item; if (!(top.get(k)?.version >= e.version)) top.set(k, e); }
     for (const e of top.values()) {
       const [cls, label] = STATUS[e.status] || ['pending', e.status];
-      rows.push({ id: e.id, unit: e.unitName, item: e.item, version: e.version, at: e.submittedAt, status: e.status, cls, label, note: e.comment || '',
+      rows.push({ id: e.id, unit: e.unitName, item: nameItem(e.item, e.unitCode), version: e.version, at: e.submittedAt, status: e.status, cls, label, note: e.comment || '',
         copy: local.find((d) => d.serverId === e.id)?._id || '', redo: e.status === 'returned' ? `${e.unitCode}|${e.item}` : '' });
     }
     $('#poeListCard').hidden = !rows.length;

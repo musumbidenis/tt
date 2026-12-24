@@ -1994,3 +1994,27 @@ button.tl-row:hover { background: var(--sunk); }
   .tw-foot .btn { flex: 1; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tl-sk { animation: none; } .tl-work i { animation-duration: 4s; } }
+
+/* Manage, Units: one line per unit, a tick box and the unit itself. */
+.un-row { display: flex; align-items: center; gap: .25rem; padding: 0 1rem; }
+.un-row .bpick { flex: none; }
+.un-row > button { flex: 1; min-width: 0; min-height: 56px; padding: .6rem 0 .6rem .6rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.un-row > button:hover b { text-decoration: underline; }
+.un-row b { font-weight: 600; }
+.un-row small { overflow-wrap: anywhere; }
+.un-row .un-hint { color: var(--l); }
+.un-bar { padding: .6rem 0 .75rem; }
+.un-bar select { width: auto; flex: 0 1 auto; margin: 0; }
+#unitsBox .chips { margin-top: .6rem; }
+#adminDialogBody .cd-rule + .un-course { margin-top: .75rem; }
+.un-course { display: grid; grid-template-columns: 1fr; gap: .4rem .75rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+@media (min-width: 600px) { .un-course { grid-template-columns: 5.5rem 1fr 1.4fr; align-items: center; } }
+.un-course label { margin: 0; }
+/* A theory unit: three marks and the average, so the table need not be wide. */
+#marksExtra { margin: .5rem 1rem; }
+.marks-table.one { min-width: 0; }
+@media (max-width: 400px) {
+  .marks-table.one input.mk { width: 3rem; }
+  .marks-table.one .mt-name { min-width: 8.25rem; }
+  .marks-table.one td.avg { min-width: 0; font-size: .75rem; padding: 0 .15rem; }
+}

@@ -7,7 +7,9 @@
 const Candidates = (() => {
   const POE = ['CAT1', 'CAT2', 'CAT3', 'CAT4', 'PRAC1', 'PRAC2', 'PRAC3'];
   const MARKS = ['cat1', 'cat2', 'cat3', 'prac1', 'prac2', 'prac3'];
-  const label = (i) => String(i).toUpperCase().replace(/^(CAT|PRAC)(\d)$/, '$1 $2');
+  const label = (i) => itemName(String(i).toUpperCase().replace(/^(CAT|PRAC)(\d)$/, '$1 $2'), unitTypeAt(cs.cls, cs.unit));
+  /** What the unit is assessed on: a theory unit has no practicals to ask for. */
+  const itemsOf = (list) => (unitTypeAt(cs.cls, cs.unit) === 'T' ? list.filter((i) => !/^prac/i.test(i)) : list);
   const cs = { cls: '', unit: '', res: null, show: 'yes', rules: { minAtt: 75, poe: { items: ['CAT1', 'CAT2'], need: 'all', approvedOnly: false }, marks: { items: ['cat1', 'cat2'], need: 'all' } } };
   try { const saved = JSON.parse(localStorage.getItem('candRules') || 'null'); if (saved) cs.rules = saved; } catch { /* private mode */ }
   const allowed = () => hasRole('IAO') || hasRole('HOD') || hasRole('MIS');
@@ -23,20 +25,22 @@ const Candidates = (() => {
         <div class="poe-filters"><select id="cdClass" aria-label="Class">${classes().map((c) => `<option${c === cs.cls ? ' selected' : ''}>${esc(c)}</option>`).join('') || '<option value="">No classes this term</option>'}</select>
           <select id="cdUnit" aria-label="Unit">${unitsOf(cs.cls).map((u) => `<option value="${esc(u.code)}"${u.code === cs.unit ? ' selected' : ''}>${esc(u.code)} - ${esc(u.name)}</option>`).join('')}</select></div>
         <label class="cd-att">Least attendance this term (%)<input id="cdAtt" type="number" min="0" max="100" step="1" value="${r.minAtt}"></label>
-        <fieldset class="cd-rule"><legend>POE sent</legend><div class="chips">${tick('cdPoe', POE, r.poe.items)}</div>
+        <fieldset class="cd-rule"><legend>POE sent</legend><div class="chips">${tick('cdPoe', itemsOf(POE), r.poe.items)}</div>
           <select id="cdPoeNeed" aria-label="POE rule"><option value="all"${r.poe.need === 'all' ? ' selected' : ''}>All ticked</option><option value="any"${r.poe.need === 'any' ? ' selected' : ''}>At least one of them</option></select>
           <label class="check small"><input type="checkbox" id="cdApproved"${r.poe.approvedOnly ? ' checked' : ''}> Approved only</label></fieldset>
-        <fieldset class="cd-rule"><legend>Marks in</legend><div class="chips">${tick('cdMark', MARKS, r.marks.items)}</div>
+        <fieldset class="cd-rule"><legend>Marks in</legend><div class="chips">${tick('cdMark', itemsOf(MARKS), r.marks.items)}</div>
           <select id="cdMarkNeed" aria-label="Marks rule"><option value="all"${r.marks.need === 'all' ? ' selected' : ''}>All ticked</option><option value="any"${r.marks.need === 'any' ? ' selected' : ''}>At least one of them</option></select></fieldset>
         <div class="row-actions"><button type="button" class="btn primary" id="cdGo">Get the list</button></div>
       </div>
       <div id="cdOut">${cs.res ? resultHtml() : ''}</div>`;
   }
   function readRules() {
+    // Ticks for items this unit does not have stay as they were, for the next unit.
+    const kept = (list, all) => list.filter((i) => !itemsOf(all).includes(i));
     const r = {
       minAtt: Math.max(0, Math.min(100, Number($('#cdAtt').value) || 0)),
-      poe: { items: $$('input[name=cdPoe]:checked').map((i) => i.value), need: $('#cdPoeNeed').value, approvedOnly: $('#cdApproved').checked },
-      marks: { items: $$('input[name=cdMark]:checked').map((i) => i.value), need: $('#cdMarkNeed').value },
+      poe: { items: [...$$('input[name=cdPoe]:checked').map((i) => i.value), ...kept(cs.rules.poe.items, POE)], need: $('#cdPoeNeed').value, approvedOnly: $('#cdApproved').checked },
+      marks: { items: [...$$('input[name=cdMark]:checked').map((i) => i.value), ...kept(cs.rules.marks.items, MARKS)], need: $('#cdMarkNeed').value },
     };
     try { localStorage.setItem('candRules', JSON.stringify(r)); } catch { /* private mode */ }
     return (cs.rules = r);
@@ -100,7 +104,7 @@ const Candidates = (() => {
   function wire() {
     document.addEventListener('change', (e) => {
       if (e.target.id === 'cdClass') { cs.cls = e.target.value; cs.unit = ''; cs.res = null; Admin.redrawCandidates?.(); }
-      if (e.target.id === 'cdUnit') { cs.unit = e.target.value; cs.res = null; $('#cdOut').innerHTML = ''; }
+      if (e.target.id === 'cdUnit') { readRules(); cs.unit = e.target.value; cs.res = null; Admin.redrawCandidates?.(); $('#cdUnit')?.focus(); }
     });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#m-candidates')) return;

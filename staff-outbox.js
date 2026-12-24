@@ -40,7 +40,7 @@
     const c = countMarks(s);
     return {
       sessionId: s._id, date: s.date, classCode: s.classCode, className: s.className || '',
-      unitCode: s.unitCode, unitName: s.unitName || '', period: slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1),
+      unitCode: s.unitCode, unitName: s.unitName || '', period: (/^[CP]\d$/.test(s.period || '') && s.title) || slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1),
       kind: kindOf(s), title: s.title || '', slots: Number(s.slots) === 2 ? 2 : 1,
       trainerId: s.trainerId || '', trainerName: s.trainerName || '', deviceId: s.deviceId || '',
       termId: s.termId || '', week: s.week || '', ...(s.combined?.length > 1 ? { combined: s.combined } : {}),

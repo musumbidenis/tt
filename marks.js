@@ -10,7 +10,14 @@
 const Marks = (() => {
   const COLS = ['cat1', 'cat2', 'cat3', 'prac1', 'prac2', 'prac3'];
   const HEAD = { cat1: 'CAT 1', cat2: 'CAT 2', cat3: 'CAT 3', prac1: 'PRAC 1', prac2: 'PRAC 2', prac3: 'PRAC 3' };
-  const ms = { q: '', roster: [], drawnKey: '', key: '', unit: '', sheets: [], saving: Promise.resolve(), sendTimer: null, sending: false, seq: 0 };
+  const CATS = COLS.slice(0, 3), PRACS = COLS.slice(3);
+  /** What the unit's marksheet shows: { type, prac, extra }. A theory unit has no practical columns, unless some marks are already in them. */
+  function shapeOf(types, rows) {
+    const type = new Set(types).size === 1 ? types[0] || '' : '', extra = type === 'T' && rows.some((r) => PRACS.some((k) => has(r, k)));
+    return { type, prac: type !== 'T' || extra, extra };
+  }
+  const headOf = (c) => itemName(HEAD[c], ms.shape?.type);
+  const ms = { shape: null, q: '', roster: [], drawnKey: '', key: '', unit: '', sheets: [], saving: Promise.resolve(), sendTimer: null, sending: false, seq: 0 };
   // One marksheet per class and unit for the unit's whole life, whichever terms and trainers it spans.
   const LIFE = 'unit';
   const docId = (cls, unit) => `marks:${LIFE}:${cls}|${unit}`;
@@ -121,7 +128,8 @@ const Marks = (() => {
         }
         s.doc = f;
       });
-      if ($('#marksCard').contains(document.activeElement)) refreshValues(); else draw();
+      const now = shapeOf(ms.sheets.map((s) => s.u?.assess || ''), ms.sheets.flatMap((s) => Object.values(s.doc.rows)));
+      if ($('#marksCard').contains(document.activeElement) && now.prac === ms.shape?.prac) refreshValues(); else draw();
       if (pendingAll()) scheduleSend();
     }
   }
@@ -140,11 +148,13 @@ const Marks = (() => {
     if (ms.drawnKey !== ms.key) { ms.drawnKey = ms.key; ms.q = ''; Tables.reset('marks'); }
     ms.roster = roster;
     const edits = ms.sheets.filter((s) => s.edit).length, u = ms.sheets[0].u;
+    ms.shape = shapeOf(ms.sheets.map((s) => s.u.assess || ''), ms.sheets.flatMap((s) => Object.values(s.doc.rows)));
+    const about = [UNIT_TYPES[ms.shape.type], u.cdacc].filter(Boolean).join(' - ');
     const locked = new Map();
     for (const s of ms.sheets) for (const t of s.doc.lockedTerms || []) locked.set(t.id, t.name);
     $('#marksCard').innerHTML = `
       <div class="marks-head">
-        <div><h2>${esc(u.name)}</h2>${many ? `<p class="muted small">Streams ${ms.sheets.map((s) => esc(streamLetter(s.cls) || s.cls)).join(', ')} together</p>` : ''}</div>
+        <div><h2>${esc(u.name)}</h2>${about ? `<p class="muted small">${esc(about)}</p>` : ''}${many ? `<p class="muted small">Streams ${ms.sheets.map((s) => esc(streamLetter(s.cls) || s.cls)).join(', ')} together</p>` : ''}</div>
         <span id="marksStatus" class="save-state"></span>
       </div>
       ${!roster.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg><b>No trainees in this class yet</b><span>Once the class list is loaded, the marks sheet shows up here.</span></div>' : `
@@ -153,6 +163,7 @@ const Marks = (() => {
       ${locked.size ? `<div class="report-lock"><span><b>Some marks are locked.</b> Marks entered in ${[...locked.values()].map(esc).join(', ')} cannot change now that the term has ended.</span>
         ${hasRole('HOD') || hasRole('MIS') ? [...locked].map(([id, name]) => `<button type="button" class="btn small" data-munlock="${esc(id)}">Unlock ${esc(name)} for 7 days</button>`).join('') : ''}</div>` : ''}
       <input type="search" id="marksSearch" class="marks-search" placeholder="Search name or admission no." aria-label="Search students" value="${esc(ms.q)}">
+      ${ms.shape.extra ? '<p class="small" id="marksExtra">This unit is theory only. Its practical columns show because marks are already in them.</p>' : ''}
       <div id="marksTable"></div>
       <div class="row-actions marks-actions">
         <button type="button" class="btn primary" id="marksExport"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Excel marksheet</button>
@@ -166,12 +177,12 @@ const Marks = (() => {
     const box = $('#marksTable'); if (!box) return;
     const q = (ms.q || '').trim().toLowerCase();
     const all = Tables.sort('marks', ms.roster.map((t, i) => ({ t, n: i + 1 })).filter(({ t }) => !q || t.name.toLowerCase().includes(q) || String(t.admNo).toLowerCase().includes(q)),
-      { sn: (x) => x.n, name: (x) => x.t.name, cat: (x) => avg(rowFor(x.t), ['cat1', 'cat2', 'cat3']) ?? -1, prac: (x) => avg(rowFor(x.t), ['prac1', 'prac2', 'prac3']) ?? -1 }, 'sn');
+      { sn: (x) => x.n, name: (x) => x.t.name, cat: (x) => avg(rowFor(x.t), CATS) ?? -1, prac: (x) => avg(rowFor(x.t), PRACS) ?? -1 }, 'sn');
     all.forEach((x, i) => { x.pos = i + 1; });   // S/N follows the order on screen
-    const rows = Tables.slice('marks', all);
-    box.innerHTML = all.length ? `<div class="marks-wrap"><table class="marks-table">
-        <thead><tr>${Tables.th('marks', 'sn', 'S/N', 'mt-sn', ' rowspan="2"')}${Tables.th('marks', 'name', 'Student', 'mt-name', ' rowspan="2"')}<th colspan="4" class="mt-grp">Oral / Theory (100%)</th><th colspan="4" class="mt-grp prac">Practical (100%)</th></tr>
-        <tr>${['cat1', 'cat2', 'cat3'].map((c) => `<th>${HEAD[c]}</th>`).join('')}${Tables.th('marks', 'cat', 'AVG', 'avg')}${['prac1', 'prac2', 'prac3'].map((c) => `<th class="prac">${HEAD[c]}</th>`).join('')}${Tables.th('marks', 'prac', 'AVG', 'avg prac')}</tr></thead>
+    const rows = Tables.slice('marks', all), { type, prac } = ms.shape;
+    box.innerHTML = all.length ? `<div class="marks-wrap"><table class="marks-table${prac ? '' : ' one'}">
+        <thead><tr>${Tables.th('marks', 'sn', 'S/N', 'mt-sn', ' rowspan="2"')}${Tables.th('marks', 'name', 'Student', 'mt-name', ' rowspan="2"')}<th colspan="4" class="mt-grp">${{ '': 'Oral / Theory', PO: 'Oral' }[type] ?? 'Theory'} (100%)</th>${prac ? '<th colspan="4" class="mt-grp prac">Practical (100%)</th>' : ''}</tr>
+        <tr>${CATS.map((c) => `<th>${headOf(c)}</th>`).join('')}${Tables.th('marks', 'cat', 'AVG', 'avg')}${prac ? PRACS.map((c) => `<th class="prac">${HEAD[c]}</th>`).join('') + Tables.th('marks', 'prac', 'AVG', 'avg prac') : ''}</tr></thead>
         <tbody>${rows.map(({ t, pos }) => { const s = sheetOf(t.cls); return rowHtml(t, pos - 1, rowFor(t), s.edit, s.doc.dirty[lower(t.admNo)]); }).join('')}</tbody>
       </table></div>${Tables.bar('marks', all)}` : '<p class="empty">Nobody matches that search.</p>';
   }
@@ -179,14 +190,15 @@ const Marks = (() => {
     const cell = (c) => {
       const lock = (r.locked || []).includes(c);
       return `<td><input class="mk${lock ? ' locked' : ''}" inputmode="numeric" autocomplete="off" data-adm="${esc(t.admNo)}" data-cls="${esc(t.cls)}" data-col="${c}" value="${r[c] ?? ''}"
-      aria-label="${esc(t.name)} ${HEAD[c]}"${lock ? ` title="Entered in ${esc(r.terms?.[c] || 'an earlier term')}, which has ended: locked"` : ''} ${edit && !lock ? '' : 'readonly'}></td>`;
+      aria-label="${esc(t.name)} ${headOf(c)}"${lock ? ` title="Entered in ${esc(r.terms?.[c] || 'an earlier term')}, which has ended: locked"` : ''} ${edit && !lock ? '' : 'readonly'}></td>`;
     };
     return `<tr data-adm="${esc(t.admNo)}" data-cls="${esc(t.cls)}" class="${t.gone ? 'gone' : ''}${dirty ? ' dirty' : ''}">
       <td class="mt-sn">${i + 1}</td>
       <th scope="row" class="mt-name"><div class="mt-in"><b>${esc(t.name)}${t.stream ? ` <span class="stag" title="Stream">${esc(t.stream)}</span>` : ''}</b><small>${esc(t.admNo)}${t.regCode ? ' - ' + esc(t.regCode) : ''}${t.pending ? ' - pending' : ''}${t.gone ? ' - not on the list' : ''}</small></div></th>
-      ${['cat1', 'cat2', 'cat3'].map(cell).join('')}<td class="avg" data-avg="cat">${avgText(r, ['cat1', 'cat2', 'cat3'])}</td>
-      ${['prac1', 'prac2', 'prac3'].map(cell).join('')}<td class="avg" data-avg="prac">${avgText(r, ['prac1', 'prac2', 'prac3'])}</td></tr>`;
+      ${CATS.map(cell).join('')}<td class="avg" data-avg="cat">${avgText(r, CATS)}</td>
+      ${ms.shape.prac ? `${PRACS.map(cell).join('')}<td class="avg" data-avg="prac">${avgText(r, PRACS)}</td>` : ''}</tr>`;
   }
+  const drawAvg = (tr, r) => { for (const td of tr.querySelectorAll('[data-avg]')) td.textContent = avgText(r, td.dataset.avg === 'cat' ? CATS : PRACS); };
   /** Updates the numbers in place (keeps the cell being typed in). */
   function refreshValues() {
     for (const inp of $$('#marksCard input.mk')) {
@@ -196,8 +208,7 @@ const Marks = (() => {
     }
     for (const tr of $$('#marksCard tbody tr')) {
       const r = sheetOf(tr.dataset.cls).doc.rows[lower(tr.dataset.adm)] || {};
-      tr.querySelector('[data-avg=cat]').textContent = avgText(r, ['cat1', 'cat2', 'cat3']);
-      tr.querySelector('[data-avg=prac]').textContent = avgText(r, ['prac1', 'prac2', 'prac3']);
+      drawAvg(tr, r);
     }
     status();
   }
@@ -218,8 +229,7 @@ const Marks = (() => {
     const row = sheet.doc.rows[k] = { ...(sheet.doc.rows[k] || { admNo: inp.dataset.adm }), [col]: res.value, updatedAt: nowISO() };
     sheet.doc.dirty[k] = true;
     tr.classList.add('dirty');
-    tr.querySelector('[data-avg=cat]').textContent = avgText(row, ['cat1', 'cat2', 'cat3']);
-    tr.querySelector('[data-avg=prac]').textContent = avgText(row, ['prac1', 'prac2', 'prac3']);
+    drawAvg(tr, row);
     // Saved straight away (one save after another), so closing the app a moment later loses nothing.
     ms.saving = Promise.resolve(ms.saving).then(() => saveLocal(sheet, unit)).catch((e) => toast('Could not save on this device: ' + e.message, 'err'));
     status();
@@ -310,6 +320,8 @@ const Marks = (() => {
   }
 
   /* ---------- one class and unit's marksheet, for reports made in bulk ---------- */
+  /** What the marksheet's form needs to know: the CDACC code, oral headings, and whether the practical columns are left out. */
+  const formOf = (types, students, u) => { const s = shapeOf(types, students.map((x) => ({ prac1: x.prac[0], prac2: x.prac[1], prac3: x.prac[2] }))); return { cdacc: u.cdacc || '', oral: s.type === 'PO', theoryOnly: !s.prac }; };
   /** The marksheet's data (as the Excel file takes it) for a class and unit, from the server when there is internet. */
   async function dataFor(cls, unitCode) {
     let doc;
@@ -318,9 +330,9 @@ const Marks = (() => {
     const c = state.classes.find((x) => x.code === cls) || {};
     const students = rosterFor(cls).map((t) => {
       const r = doc.rows[lower(t.admNo)] || {};
-      return { regCode: t.regCode || '', admNo: t.admNo, name: t.name, cat: ['cat1', 'cat2', 'cat3'].map((k) => r[k] ?? ''), prac: ['prac1', 'prac2', 'prac3'].map((k) => r[k] ?? '') };
+      return { regCode: t.regCode || '', admNo: t.admNo, name: t.name, cat: CATS.map((k) => r[k] ?? ''), prac: PRACS.map((k) => r[k] ?? '') };
     }).sort((a, b) => String(a.admNo).localeCompare(String(b.admNo)));
-    return { courseCode: c.misClass || cls, courseName: c.name && c.name !== c.code ? c.name : (c.misClass || cls), unitCode: u.code, unitTitle: u.name,
+    return { courseCode: c.misClass || cls, courseName: c.name && c.name !== c.code ? c.name : (c.misClass || cls), unitCode: u.code, unitTitle: u.name, ...formOf([u.assess || ''], students, u),
       series: state.meta.term?.series || '', sheetName: `${String(cls).split(' ').pop()} ${u.code}`, students, footer: footerOf([{ cls, doc }], u) };
   }
   const xlsxFor = async (d) => Xlsx.marksheetFile(await (await fetch('templates/marksheet.xlsx')).arrayBuffer(), d);
@@ -330,17 +342,17 @@ const Marks = (() => {
     for (let i = 0; i < Math.max(1, d.students.length); i += PER) pages.push(d.students.slice(i, i + PER));
     const av = (xs) => (xs.filter((x) => x !== '' && x != null).length === 3 ? String(Math.round(xs.reduce((n, x) => n + Number(x), 0) / 3)) : 'C.R.N.M');
     const head = `<thead><tr><th rowspan="2">S/N</th><th rowspan="2">Candidate's Reg Code</th><th rowspan="2">Center Admission No.</th><th rowspan="2">Candidate's Name</th>
-      <th colspan="4" class="g">Oral/Theory Marks (100%)</th><th colspan="4" class="p">Practical Marks (100%)</th></tr>
-      <tr><th class="g">CAT 1</th><th class="g">CAT 2</th><th class="g">CAT 3</th><th class="g">AVG</th><th class="p">PRAC 1</th><th class="p">PRAC 2</th><th class="p">PRAC 3</th><th class="p">AVG</th></tr></thead>`;
+      <th colspan="4" class="g">${d.theoryOnly ? 'Theory' : d.oral ? 'Oral' : 'Oral/Theory'} Marks (100%)</th>${d.theoryOnly ? '' : '<th colspan="4" class="p">Practical Marks (100%)</th>'}</tr>
+      <tr>${[1, 2, 3].map((n) => `<th class="g">${d.oral ? 'ORAL' : 'CAT'} ${n}</th>`).join('')}<th class="g">AVG</th>${d.theoryOnly ? '' : '<th class="p">PRAC 1</th><th class="p">PRAC 2</th><th class="p">PRAC 3</th><th class="p">AVG</th>'}</tr></thead>`;
     let n = 0;
     const f = d.footer || {}, line = (label, w) => `<tr><th>${label}</th><td>${esc(w?.name || '')}</td><th>Signature:</th><td class="sig">${esc(w?.initials || '')}</td><th>Date:</th><td>${esc(w?.date || '')}</td></tr>`;
     return `<div class="ms-print">${pages.map((list, p) => `<div class="ms-page${p ? ' ms-more' : ''}">
       ${p ? '' : `<div class="ms-head"><img src="icons/rvnp-logo.png" alt=""><h1>THE RIFT VALLEY NATIONAL POLYTECHNIC</h1><h1>DEPARTMENT OF COMPUTING AND INFORMATICS</h1>
         <h2>CONTINUOUS ASSESSMENT MARKS SHEET PER UNIT OF COMPETENCY</h2>
         <table class="ms-fields"><tr><th>Course Code:</th><td>${esc(d.courseCode)}</td><th>Course Name:</th><td>${esc(d.courseName)}</td></tr>
-        <tr><th>Unit Code:</th><td>${esc(d.unitCode)}</td><th>Unit Title:</th><td>${esc(d.unitTitle)}</td></tr><tr><th>Assessment Series:</th><td>${esc(d.series)}</td><th></th><td></td></tr></table></div>`}
-      <table class="ms-grid">${head}<tbody>${list.map((s) => `<tr><td>${++n}</td><td>${esc(s.regCode)}</td><td class="l">${esc(s.admNo)}</td><td class="l">${esc(s.name)}</td>
-        ${s.cat.map((v) => `<td>${v ?? ''}</td>`).join('')}<td>${av(s.cat)}</td>${s.prac.map((v) => `<td>${v ?? ''}</td>`).join('')}<td>${av(s.prac)}</td></tr>`).join('')}</tbody></table>
+        <tr><th>Unit Code:</th><td>${esc(d.cdacc ? `${d.cdacc} (${d.unitCode})` : d.unitCode)}</td><th>Unit Title:</th><td>${esc(d.unitTitle)}</td></tr><tr><th>Assessment Series:</th><td>${esc(d.series)}</td><th></th><td></td></tr></table></div>`}
+      <table class="ms-grid${d.theoryOnly ? ' one' : ''}">${head}<tbody>${list.map((s) => `<tr><td>${++n}</td><td>${esc(s.regCode)}</td><td class="l">${esc(s.admNo)}</td><td class="l">${esc(s.name)}</td>
+        ${s.cat.map((v) => `<td>${v ?? ''}</td>`).join('')}<td>${av(s.cat)}</td>${d.theoryOnly ? '' : `${s.prac.map((v) => `<td>${v ?? ''}</td>`).join('')}<td>${av(s.prac)}</td>`}</tr>`).join('')}</tbody></table>
       ${p === pages.length - 1 ? `<table class="ms-foot">${line('Prepared by:', f.prepared)}${line('Received by:', f.received)}${line('Approved by:', f.approved)}</table>` : ''}</div>`).join('')}</div>`;
   }
 
@@ -355,11 +367,11 @@ const Marks = (() => {
       : (state.classes.find((x) => x.code === cls) || {});
     const students = sheets.flatMap((s) => rosterFor(s.cls).map((t) => {
       const r = s.doc.rows[lower(t.admNo)] || {};
-      return { regCode: t.regCode || '', admNo: t.admNo, name: t.name, cat: ['cat1', 'cat2', 'cat3'].map((k) => r[k] ?? ''), prac: ['prac1', 'prac2', 'prac3'].map((k) => r[k] ?? '') };
+      return { regCode: t.regCode || '', admNo: t.admNo, name: t.name, cat: CATS.map((k) => r[k] ?? ''), prac: PRACS.map((k) => r[k] ?? '') };
     })).sort((a, b) => String(a.admNo).localeCompare(String(b.admNo)));
     try {
       const tpl = await (await fetch('templates/marksheet.xlsx')).arrayBuffer();
-      const blob = await Xlsx.marksheetFile(tpl, { courseCode: c.misClass || cls, courseName: c.name && c.name !== c.code ? c.name : (c.misClass || cls), unitCode: u.code, unitTitle: u.name,
+      const blob = await Xlsx.marksheetFile(tpl, { courseCode: c.misClass || cls, courseName: c.name && c.name !== c.code ? c.name : (c.misClass || cls), unitCode: u.code, unitTitle: u.name, ...formOf(codes.map((k) => unitTypeAt(k, unit)), students, u),
         series: state.meta.term?.series || '', sheetName: `${String(cls).split(' ').pop()} ${u.code}`, students, footer: footerOf(sheets, u) });
       download(`Marksheet_${fileSafe(cls)}_${fileSafe(u.code)}_${todayISO()}.xlsx`, blob);
       toast('Excel marksheet saved', 'ok');

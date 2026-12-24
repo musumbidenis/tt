@@ -595,3 +595,12 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **CAT and practical columns come from CAT Attendances.** Each is a column in the week it was done, headed *CAT 1* or *PRAC 3*, with each student's mark. They do not count in the hours or the percentage. There are no CAT weeks to tick in the term settings any more.
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
+
+## Changes in 4.84 (server 7.44.0, bridge 1.18.0)
+
+- **Each unit carries how it is assessed and its CDACC code**: theory and practical, practical and oral, or theory only. The HOD and the MIS Officer set it in **Manage - Units**, one unit or several at once. A course assessed another way (MIS in a Diploma) has its own type.
+- **Marks shows only the unit's columns.** A theory unit has CAT 1 to 3 and nothing else; a practical and oral unit has ORAL 1 to 3 in place of CAT 1 to 3. The same on the marksheet in print, Excel and Drive, in results analysis, Candidates, POE, Tools and CAT Attendances, so a theory unit is never reported as missing practicals.
+- **Suggestions** come from the marks so far and the CDACC nominal roll. Nothing is saved until a person saves it.
+- A unit that is not set keeps all six columns. Marks already in a hidden column still show, with a note. Uploading the loading again keeps what was set.
+- The CDACC code prints on the marksheet beside the loading code.
+- The Drive copy needs `apps-script/DriveBridge.gs` 1.18.0 deployed; an older bridge keeps writing six columns.

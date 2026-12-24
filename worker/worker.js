@@ -16,8 +16,8 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.43.0';
-const SCHEMA_VERSION = '32';
+export const VERSION = '7.44.0';
+const SCHEMA_VERSION = '33';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
 const TERM_WEEKS = 12;       // every term has 12 teaching weeks
@@ -107,7 +107,9 @@ CREATE TABLE IF NOT EXISTS tpoe_grant (id TEXT PRIMARY KEY, eao_code TEXT COLLAT
 CREATE TABLE IF NOT EXISTS tools (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, unit_code TEXT, unit_name TEXT, kind TEXT, part TEXT, week INTEGER, classes TEXT, details TEXT, files TEXT, version INTEGER, uploaded_at TEXT, updated_at TEXT);
 CREATE INDEX IF NOT EXISTS tools_t ON tools (term_id, trainer_code);
 CREATE TABLE IF NOT EXISTS tool_checks (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, unit_code TEXT, unit_name TEXT, kind TEXT, status TEXT, note TEXT, sent_at TEXT, by_code TEXT, by_name TEXT, at TEXT);
-CREATE INDEX IF NOT EXISTS tool_checks_t ON tool_checks (term_id, status);`;
+CREATE INDEX IF NOT EXISTS tool_checks_t ON tool_checks (term_id, status);
+CREATE TABLE IF NOT EXISTS unit_list (code TEXT COLLATE NOCASE PRIMARY KEY, name TEXT, type TEXT, updated_by TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS unit_courses (code TEXT COLLATE NOCASE, course TEXT COLLATE NOCASE, type TEXT, cdacc_code TEXT, updated_by TEXT, updated_at TEXT, PRIMARY KEY (code, course));`;
 
 const MIGRATIONS = ['ALTER TABLE terms ADD COLUMN cat_weeks TEXT', 'ALTER TABLE sessions ADD COLUMN kind TEXT', 'ALTER TABLE sessions ADD COLUMN slots INTEGER',
   'ALTER TABLE staff ADD COLUMN drive_folder TEXT', 'ALTER TABLE trainees ADD COLUMN reg_code TEXT', 'ALTER TABLE terms ADD COLUMN series TEXT',
@@ -200,6 +202,10 @@ export function classParts(code) {
   if (parts.length < 2) return [code];
   const prefix = (parts[0].match(/^([A-Z]+)\s/) || [])[1];
   return [code, ...parts.map((x) => (prefix && !/\s/.test(x) ? `${prefix} ${x}` : x))];
+}
+/** The courses a class code names: "ICT L6ICT-25SA" is L6ICT, "ICT L5LIS-26S/L6LIM-26S" is L5LIS and L6LIM, "ICT DICT-25M-RS2" is DICT. */
+export function coursesOf(code) {
+  return [...new Set(String(code || '').toUpperCase().split(/[,/]/).map((x) => x.trim().replace(/^[A-Z]{2,4}\s+/, '').replace(/-\d{2}.*$/, '')).filter((x) => /[A-Z]{2}/.test(x)))];
 }
 // "inactive": the term ended and the student is not on a class list for the new term yet (the list's upload brings them back).
 const active = (t) => t && !['withdrawn', 'rejected', 'inactive'].includes(String(t.status || 'active').toLowerCase());
@@ -313,6 +319,7 @@ async function ready(env) {
   for (const sql of MIGRATIONS) { try { await env.DB.exec(sql); } catch { /* column exists */ } }
   for (const sql of DATA_MIGRATIONS) { try { await env.DB.prepare(sql).run(); } catch (e) { console.error('data migration', e); } }
   try { await caseNames(env); } catch (e) { console.error('names', e); }
+  try { await syncUnits(env); } catch (e) { console.error('units', e); }
   await setMeta(env, 'schema', SCHEMA_VERSION);
   schemaReady = true;
 }
@@ -601,6 +608,8 @@ const ACTIONS = {
   msReceive: { role: ['IAO', 'HOD'], fn: (env, b, me) => msReceive(env, b, me) },
   msDecide: { role: ['HOD'], fn: (env, b, me) => msDecide(env, b, me) },
   importRegCodes: { role: ['MIS'], fn: (env, b, me) => importRegCodes(env, b, me) },
+  unitsList: { role: ['HOD', 'MIS'], fn: (env) => unitsList(env) },
+  saveUnits: { role: ['HOD', 'MIS'], fn: (env, b, me) => saveUnits(env, b, me) },
   setDefaultPin: { role: ['MIS'], fn: (env, b, me) => setDefaultPin(env, b, me) },
   absences: { role: ['HOD', 'MIS'], fn: (env, b, me) => absences(env, b, me) },
   setAbsenceLimit: { role: ['HOD', 'MIS'], fn: (env, b, me) => setAbsenceLimit(env, b, me) },
@@ -730,7 +739,7 @@ async function systemHealth(env) {
 /* Changes the Google Drive bridge needs to see: registers, marks, evidence, sign-offs, and anything
  * that alters the class lists, the loading, the term or a trainer's settings or Drive folder. */
 const NUDGE_ACTIONS = new Set(['push', 'deleteSessions', 'marksPush', 'msSubmit', 'msReceive', 'msDecide', 'poeDone', 'poeDecide', 'poeDecideMany', 'poeReceive', 'submitSignoff', 'decideSignoff', 'decideSignoffs',
-  'saveTerm', 'uploadLoading', 'importClassList', 'importRegCodes', 'addStudents', 'decideRequest',
+  'saveTerm', 'uploadLoading', 'saveUnits', 'importClassList', 'importRegCodes', 'addStudents', 'decideRequest',
   'updateStudent', 'updateStaff', 'deleteStaff', 'deleteStudent', 'mySettings', 'archiveClasses', 'deleteClasses', 'unlock', 'relock', 'setBackup', 'setRep']);
 
 // Heavy, non-urgent admin and reporting reads that stand aside only in the hard budget band, so the
@@ -1018,6 +1027,7 @@ async function uploadLoading(env, b, me) {
       pin_version: old ? old.pin_version : 0, updated_at: now };
   });
   await upsertMany(env, 'staff', ['code', 'name', 'roles', 'responsibility', 'active', 'must_change', 'pin_version', 'updated_at'], staffRows, ['code'], ['name', 'roles', 'responsibility', 'updated_at']);
+  await syncUnits(env);   // new units join the list; types and codes already set stay
   await audit(env, me, 'upload loading', `${term.id}: ${rows.length} class-units, ${info.size} trainers${archivedClasses.length ? `, archived ${archivedClasses.length} class(es): ${archivedClasses.join(', ')}` : ''}`);
   await bumpRoster(env);
   return { ok: true, term: term.id, rows: rows.length, trainers: info.size, newStaff: added, classes: classes.size, continuing, newUnits: rows.length - continuing, finished, archivedClasses };
@@ -1041,7 +1051,7 @@ async function readRoster(env, b, me, pre) {
     ['SELECT code, name, late_pct, excused_pct FROM staff']);
   const [termList, unlockRows, earlierRows] = await many(env, ['SELECT * FROM terms ORDER BY start_date DESC'], [`SELECT term_id, class_code, unit_code, until FROM unlocks WHERE ${UNLOCK_LIVE}`],
     [`SELECT DISTINCT class_code, unit_code FROM loading WHERE term_id <> COALESCE(${ACTIVE_TERM}, '')`]);
-  const carried = new Set(earlierRows.map((r) => r.class_code + '|' + r.unit_code));
+  const carried = new Set(earlierRows.map((r) => r.class_code + '|' + r.unit_code)), kinds = await unitKinds(env);
   const term = termOut(termRows[0]);
   // Archived classes are kept but left out of everything a trainer works with day to day.
   const gone = new Set(classRows.filter((r) => r.status === 'archived').map((r) => r.code));
@@ -1050,7 +1060,7 @@ async function readRoster(env, b, me, pre) {
   const units = loading.length
     ? loading.map((r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code, trainerCode: r.trainer_code, trainerName: r.trainer_name,
       lessonsPerWeek: Number(r.lessons_per_week) || 2, hoursPerWeek: Number(r.hours_per_week) || 3, ...(r.joint ? { joint: r.joint.split(/\s*,\s*/) } : {}),
-      ...(carried.has(r.class_code + '|' + r.unit_code) ? { continuing: true } : {}) }))
+      ...(carried.has(r.class_code + '|' + r.unit_code) ? { continuing: true } : {}), ...kindOut(kinds, r.class_code, r.unit_code) }))
     : unitRows.filter((r) => keep(r.class_code)).map((r) => ({ classCode: r.class_code, code: r.code, name: r.name || r.code, lessonsPerWeek: 2, hoursPerWeek: 3 }));
   // Trainers get only the class lists of the classes they teach; the HOD and MIS Officer get all.
   const mine = new Set();
@@ -1675,21 +1685,23 @@ async function marksAnalysis(env, b, me) {
     const k = lower(t.class_code); if (!members.has(k)) members.set(k, new Set()); members.get(k).add(lower(t.adm_no));
     (students[t.class_code] = students[t.class_code] || []).push([t.adm_no, t.name || '']);
   }
-  const thisTerm = !!b.thisTermOnly;
+  const thisTerm = !!b.thisTermOnly, kinds = await unitKinds(env);
   const rows = want.map((p) => {
     const inClass = members.get(lower(p.classCode)) || new Set();
-    const cols = Object.fromEntries(MARK_COLS.map((c) => [c, { m: 0, p: 0, c: 0, n: 0, none: inClass.size }]));
+    // An assessment the unit does not have is never missing (marks already in it still count).
+    const type = unitKindOf(kinds, p.classCode, p.unitCode).type, has = markColsOf(type);
+    const cols = Object.fromEntries(MARK_COLS.map((c) => [c, { m: 0, p: 0, c: 0, n: 0, none: has.includes(c) ? inClass.size : 0 }]));
     const got = {};   // admission no. (lower case) -> which assessments have a mark, one bit each in MARK_COLS order
     for (const r of marks) {
       if (lower(r.class_code) !== lower(p.classCode) || lower(r.unit_code) !== lower(p.unitCode) || !inClass.has(lower(r.adm_no))) continue;
       const meta = thisTerm ? metaOf(r) : null;
       MARK_COLS.forEach((c, i) => {
         if (r[c] === null || r[c] === undefined || (thisTerm && meta[c]?.term !== term.id)) return;
-        cols[c][LEVEL_OF(Number(r[c]))]++; cols[c].none--;
+        cols[c][LEVEL_OF(Number(r[c]))]++; if (has.includes(c)) cols[c].none--;
         got[lower(r.adm_no)] = (got[lower(r.adm_no)] || 0) | (1 << i);
       });
     }
-    return { ...p, students: inClass.size, cols, got };
+    return { ...p, ...(type ? { type } : {}), students: inClass.size, cols, got };
   });
   return { ok: true, term: { id: term.id, name: term.name, duration: term.duration }, depts, dept, classes, classCode: cls, thisTermOnly: thisTerm, rows, students };
 }
@@ -2234,7 +2246,7 @@ async function setBackup(env, b, me) {
 
 /** The register's columns, as report.js columns(): only the weeks marked, headed with their dates, the latest first; in each its
  * lessons, then a column for each CAT and practical done in it. */
-const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : 'CAT'} ${m[2]}` : /^Supplementary/i.test(t) ? 'SUPP CAT' : 'CAT'; };
+const catShort = (a) => { const t = String(a.title || ''), m = /(CAT|Oral|Practical)\s*(\d+)/i.exec(t); return m ? `${/^p/i.test(m[1]) ? 'PRAC' : m[1].toUpperCase()} ${m[2]}` : /^Supplementary/i.test(t) ? (/Oral/i.test(t) ? 'SUPP ORAL' : 'SUPP CAT') : 'CAT'; };
 function weekSpan(monday) {
   const f = new Date(monday + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() + 4);
   const to = f.toISOString().slice(0, 10);
@@ -2293,16 +2305,17 @@ async function bridgeFeed(env, q) {
   let keys;
   if (!since) keys = loading.map(unitKey);
   else {
-    const [sess, tr, rq, so, st, ld, tm, mk] = await many(env, ['SELECT DISTINCT class_code, unit_code FROM sessions WHERE synced_at > ? UNION SELECT class_code, unit_code FROM deleted_sessions WHERE at > ?', since, since],
+    const [sess, tr, rq, so, st, ld, tm, mk, uk] = await many(env, ['SELECT DISTINCT class_code, unit_code FROM sessions WHERE synced_at > ? UNION SELECT class_code, unit_code FROM deleted_sessions WHERE at > ?', since, since],
       ['SELECT DISTINCT class_code FROM trainees WHERE updated_at > ? OR added_at > ?', since, since],
       ['SELECT DISTINCT class_code FROM requests WHERE requested_at > ? OR decided_at > ?', since, since],
       ['SELECT DISTINCT class_code, unit_code FROM signoffs WHERE submitted_at > ? OR decided_at > ?', since, since],
       ['SELECT code FROM staff WHERE updated_at > ?', since], ['SELECT 1 AS x FROM loading WHERE updated_at > ? LIMIT 1', since], ['SELECT 1 AS x FROM terms WHERE updated_at > ? LIMIT 1', since],
-      ['SELECT DISTINCT class_code, unit_code FROM unit_marks WHERE synced_at > ? UNION SELECT class_code, unit_code FROM marksheets WHERE updated_at > ?', since, since]);
+      ['SELECT DISTINCT class_code, unit_code FROM unit_marks WHERE synced_at > ? UNION SELECT class_code, unit_code FROM marksheets WHERE updated_at > ?', since, since],
+      ['SELECT code FROM unit_list WHERE updated_at > ? UNION SELECT code FROM unit_courses WHERE updated_at > ?', since, since]);
     const all = ld.length || tm.length;
     const want = new Set([...sess, ...so, ...mk].map(unitKey));
-    const classes = new Set([...tr, ...rq].map((r) => r.class_code)), staffSet = new Set(st.map((r) => lower(r.code)));
-    keys = loading.filter((u) => all || want.has(unitKey(u)) || classParts(u.class_code).some((c) => classes.has(c)) || staffSet.has(lower(u.trainer_code))).map(unitKey);
+    const classes = new Set([...tr, ...rq].map((r) => r.class_code)), staffSet = new Set(st.map((r) => lower(r.code))), typed = new Set(uk.map((r) => lower(r.code)));
+    keys = loading.filter((u) => all || want.has(unitKey(u)) || classParts(u.class_code).some((c) => classes.has(c)) || staffSet.has(lower(u.trainer_code)) || typed.has(lower(u.unit_code))).map(unitKey);
   }
   keys = [...new Set(keys)].sort();
   const page = keys.slice(offset, offset + FEED_PAGE);
@@ -2333,7 +2346,7 @@ async function bridgeFeed(env, q) {
     [`SELECT * FROM signoffs WHERE term_id=?`, term.id], [`SELECT code, late_pct, excused_pct FROM staff`], [`SELECT code, name, mis_class FROM classes WHERE code IN ${IN}`, JSON.stringify(classSet.concat(units.map((u) => u.class_code)))],
     [`SELECT * FROM unit_marks WHERE class_code IN ${IN}`, JSON.stringify(units.map((u) => u.class_code))],
     [`SELECT * FROM marksheets WHERE class_code IN ${IN}`, JSON.stringify(units.map((u) => u.class_code))]);
-  const [trainees, reqs, signoffs, staffPct, classes, markRows, sheetRows] = res.slice(units.length * 2);
+  const [trainees, reqs, signoffs, staffPct, classes, markRows, sheetRows] = res.slice(units.length * 2), kinds = await unitKinds(env);
   const weeks = teachingWeeks(term);
   const from = weeks[0], to = (() => { const e = new Date(weeks[weeks.length - 1] + 'T00:00:00Z'); e.setUTCDate(e.getUTCDate() + 6); return e.toISOString().slice(0, 10); })();
   units.forEach((u, i) => {
@@ -2362,7 +2375,7 @@ async function bridgeFeed(env, q) {
       rows: regRows, weekCols: regRows.groups.map((g) => ({ label: g.label, cols: g.cols.map((c) => ({ label: c.label, cat: !!c.marks })) })), catTable: catItems.length ? catTable(regRows, catItems) : null,
       lecturerComment: so?.lecturer_comment || '', hodComment: so?.hod_comment || '', signoff: so?.status || '',
       cats: all.filter((l) => l.kind !== 'lesson').sort((a, c) => a.date.localeCompare(c.date)).map((l) => ({ title: l.title || (l.kind === 'cat' ? 'CAT' : 'Extra'), date: l.date, kind: l.kind, marks: l.marks })),
-      marksheet: { ...marksheetOf(u, roster, trainees, markRows, classes, term), footer: marksheetFooter(u, sheetRows.find((m) => m.class_code === u.class_code && m.unit_code === u.unit_code)) },
+      marksheet: { ...marksheetOf(u, roster, trainees, markRows, classes, term, unitKindOf(kinds, u.class_code, u.unit_code)), footer: marksheetFooter(u, sheetRows.find((m) => m.class_code === u.class_code && m.unit_code === u.unit_code)) },
     });
   });
   return out;
@@ -2375,7 +2388,7 @@ export function catTable(rows, items) {
   const sat = (v) => v === 'P' || v === 'L';
   // What a register is for: "cat 1", "practical 3", or '' (a make-up, or a supplementary CAT, that names none). Streams together keep apart.
   const tidy = (a) => String(a.title || '').replace(/\s*\bAttendance\b/i, '').trim();
-  const forWhat = (a) => { const m = /^(CAT|Practical)\s*(\d+)/i.exec(tidy(a)) || (a.kind === 'extra' && /(CAT|Practical)\s*(\d+)/i.exec(tidy(a))); return m ? `${m[1]} ${m[2]}`.toLowerCase() : ''; };
+  const forWhat = (a) => { const m = /^(CAT|Oral|Practical)\s*(\d+)/i.exec(tidy(a)) || (a.kind === 'extra' && /(CAT|Practical)\s*(\d+)/i.exec(tidy(a))); return m ? `${m[1]} ${m[2]}`.toLowerCase().replace('oral', 'cat') : ''; };
   const stream = (a) => / - (?:stream )?([A-H])$/.exec(a.title || '')?.[1] || '';
   // The first register of each CAT is its column; the same CAT on a later date, a supplementary and an old "extra" make one up.
   const cats = [], again = [];
@@ -2394,7 +2407,7 @@ export function catTable(rows, items) {
     : a === cats.filter((c) => c.date <= x.date && !/^Practical/i.test(tidy(c)) && c.marks?.[adm] === 'A').pop()));
   const cell = (a, adm) => {
     const v = a.marks?.[adm] || '', sup = v === 'A' && madeUp(a, adm);
-    return sup ? `Ab (Supplementary${/^Practical/i.test(tidy(a)) ? '' : ' CAT'} - Sat ${shortDate(sup.date)})` : v === 'A' ? 'Ab' : v;
+    return sup ? `Ab (Supplementary${/^Practical/i.test(tidy(a)) ? '' : /^Oral/i.test(tidy(a)) ? ' Oral' : ' CAT'} - Sat ${shortDate(sup.date)})` : v === 'A' ? 'Ab' : v;
   };
   const label = (a, i) => tidy(a).replace(/^cat\b/i, 'CAT') || `CAT ${i + 1}`;
   const out = rows.map((r) => cats.map((a) => cell(a, r.admNo)));
@@ -2415,7 +2428,7 @@ function marksheetFooter(u, m) {
     approved: who(m?.status === 'approved' ? m.approved_name : '', m?.status === 'approved' ? m.approved_at : ''), status: m?.status || '' };
 }
 /** The marksheet for one class-unit, students in admission number order (as the register). */
-function marksheetOf(u, roster, trainees, markRows, classes, term) {
+function marksheetOf(u, roster, trainees, markRows, classes, term, kind = {}) {
   const mine = markRows.filter((m) => m.class_code === u.class_code && m.unit_code === u.unit_code);
   const byAdm = new Map(mine.map((m) => [lower(m.adm_no), m])), reg = new Map(trainees.map((t) => [lower(t.adm_no), t.reg_code || '']));
   const cls = classes.find((c) => c.code === u.class_code) || classes.find((c) => classParts(u.class_code).includes(c.code)) || {};
@@ -2423,7 +2436,9 @@ function marksheetOf(u, roster, trainees, markRows, classes, term) {
     const m = byAdm.get(lower(t.admNo)) || {};
     return { admNo: t.admNo, name: t.name, regCode: reg.get(lower(t.admNo)) || '', cat: ['cat1', 'cat2', 'cat3'].map((c) => m[c] ?? ''), prac: ['prac1', 'prac2', 'prac3'].map((c) => m[c] ?? '') };
   });
-  return { courseCode: cls.mis_class || u.class_code, courseName: cls.name && cls.name !== cls.code ? cls.name : (cls.mis_class || u.class_code), series: term.series || '', entered: mine.length, rows };
+  return { courseCode: cls.mis_class || u.class_code, courseName: cls.name && cls.name !== cls.code ? cls.name : (cls.mis_class || u.class_code), series: term.series || '', entered: mine.length, rows,
+    // From 4.84: the CDACC code, the ORAL headings, and no practical columns on a theory unit (unless some marks are in them).
+    cdacc: kind.cdacc || '', oral: kind.type === 'PO', theoryOnly: kind.type === 'T' && !rows.some((x) => x.prac.some((v) => v !== '')) };
 }
 
 /* ---------- poking the Drive bridge when something changes ---------- */
@@ -2555,15 +2570,19 @@ async function poeSubject(env, b, opts) {
 /** Students must connect Google before using the app: on unless the MIS Officer switched it off (and only when the server can keep Google sign-ins). */
 const requireGoogle = async (env) => googleReady(env) && (await getMeta(env, 'require_google')) !== '0';
 const unitsForClass = (loading, cls) => loading.filter((u) => classParts(u.class_code).includes(cls) || u.class_code === cls);
+/** The version of the lists, for keys in KV. The KV marker lasts only KV_META_TTL; once it lapses, the real version is read from D1
+ * (one tiny row) and put back: a constant key would let an old cached list be served after the loading changed. */
+async function rosterVersion(env) {
+  let v = await kvGet(env, KV_MIRROR.roster_v);
+  if (v === null && kvOn(env)) { v = await getMeta(env, 'roster_v'); if (v) await kvPut(env, KV_MIRROR.roster_v, v, KV_META_TTL); }
+  return v;
+}
 /* Every loading row across all terms, newest term first - the superset the public unit lookups and file-share
  * targeting need. It is read on nearly every student/evidence request and scans the whole table, so cache it in
  * KV keyed by the roster version (bumped on every loading or class change, so it never serves stale rows). With
  * no KV it just reads D1 as before. This is the single biggest D1-read saving. */
 async function loadingAll(env) {
-  let v = await kvGet(env, KV_MIRROR.roster_v);
-  // The KV marker lasts only KV_META_TTL; once it lapses, read the real version from D1 (one tiny row) and put it
-  // back. Falling back to a constant key here would let an old cached list be served after the loading changed.
-  if (v === null && kvOn(env)) { v = await getMeta(env, 'roster_v'); if (v) await kvPut(env, KV_MIRROR.roster_v, v, KV_META_TTL); }
+  const v = await rosterVersion(env);
   const key = 'loadall:' + (v || 'none');
   if (kvOn(env)) { const hit = await kvGet(env, key, 'json'); if (hit) return hit; }
   const rows = await all(env, `SELECT l.class_code, l.unit_code, l.unit_name, l.trainer_code, l.term_id FROM loading l LEFT JOIN terms t ON t.id=l.term_id ORDER BY t.start_date DESC`);
@@ -2591,12 +2610,12 @@ async function classUnits(env, cls) {
   if (!cls) fail('Choose a class');
   // Every unit the class has had in any term (a unit can span terms): this term's first, then the earlier ones.
   const [url, now] = await many(env, ["SELECT value FROM meta WHERE key='drive_url'"], [TERM_SQL]);
-  const loading = await loadingAll(env);
+  const loading = await loadingAll(env), kinds = await unitKinds(env);
   const activeId = now[0]?.id || '', seen = new Map(), units = [];
   for (const u of unitsForClass(loading, cls)) {
     const current = u.term_id === activeId, had = seen.get(u.unit_code);
     if (had) { if (current && !had.current) { had.current = true; had.name = u.unit_name || had.name; } continue; }
-    const x = { code: u.unit_code, name: u.unit_name || u.unit_code, current };
+    const { type } = unitKindOf(kinds, cls, u.unit_code), x = { code: u.unit_code, name: u.unit_name || u.unit_code, current, ...(type ? { type } : {}) };
     seen.set(u.unit_code, x); units.push(x);
   }
   units.sort((a, b) => (b.current - a.current) || a.name.localeCompare(b.name));
@@ -3375,14 +3394,14 @@ const toolCheckOut = (c) => ({ status: c.status, note: c.note || '', sentAt: c.s
 
 /** A trainer's units this term: a unit taught to several classes is one, with all its classes. */
 async function toolUnits(env, termId, trainer) {
-  const rows = await all(env, 'SELECT DISTINCT class_code, unit_code, unit_name FROM loading WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY unit_name, class_code', termId, trainer);
+  const rows = await all(env, 'SELECT DISTINCT class_code, unit_code, unit_name FROM loading WHERE term_id=? AND lower(trainer_code)=lower(?) ORDER BY unit_name, class_code', termId, trainer), kinds = await unitKinds(env);
   const out = new Map();
   for (const r of rows) {
     const k = unitKey(r.unit_code, r.unit_name), u = out.get(k) || { key: k, code: r.unit_code, name: r.unit_name || r.unit_code, classes: [] };
     if (!u.classes.includes(r.class_code)) u.classes.push(r.class_code);
     out.set(k, u);
   }
-  return [...out.values()];
+  return [...out.values()].map((u) => { const type = typeForAll(kinds, u.classes, u.code); return type ? { ...u, type } : u; });
 }
 /** One of my units, or a refusal. */
 async function myToolUnit(env, me, b) {
@@ -3401,17 +3420,19 @@ async function toolsList(env, b, me) {
   const termOut = { id: term.id, name: term.name || term.duration || '', series: term.series || '' };
   if (b.all) {
     if (!office) fail('Only the office can see every trainer');
-    const [load, files, checks] = await many(env, ['SELECT DISTINCT trainer_code, trainer_name, unit_code, unit_name FROM loading WHERE term_id=?', term.id],
+    const [load, files, checks] = await many(env, ['SELECT DISTINCT trainer_code, trainer_name, class_code, unit_code, unit_name FROM loading WHERE term_id=?', term.id],
       ['SELECT trainer_code, unit_code, unit_name, kind, part FROM tools WHERE term_id=?', term.id], ['SELECT trainer_code, status FROM tool_checks WHERE term_id=?', term.id]);
-    const by = new Map();
+    const by = new Map(), kinds = await unitKinds(env), papers = new Map();   // papers: whether each trainer's unit has practicals
     for (const r of load) {
       if (!r.trainer_code) continue;
-      const k = lower(r.trainer_code), t = by.get(k) || { code: r.trainer_code, name: r.trainer_name || r.trainer_code, units: new Set(), have: new Set(), sent: 0, approved: 0, returned: 0 };
-      t.units.add(unitKey(r.unit_code, r.unit_name)); by.set(k, t);
+      const k = lower(r.trainer_code), t = by.get(k) || { code: r.trainer_code, name: r.trainer_name || r.trainer_code, units: new Map(), have: new Set(), sent: 0, approved: 0, returned: 0 };
+      const uk = unitKey(r.unit_code, r.unit_name); t.units.set(uk, [...(t.units.get(uk) || []), r.class_code]); by.set(k, t);
+      papers.set(k + '|' + uk, typeForAll(kinds, t.units.get(uk), r.unit_code) !== 'T');
     }
-    for (const r of files) if (r.kind !== 'c4') by.get(lower(r.trainer_code))?.have.add(unitKey(r.unit_code, r.unit_name) + '|' + r.kind + r.part);
+    const wanted = (r) => r.kind !== 'c4' && (r.kind[0] !== 'p' || papers.get(lower(r.trainer_code) + '|' + unitKey(r.unit_code, r.unit_name)));
+    for (const r of files) if (wanted(r)) by.get(lower(r.trainer_code))?.have.add(unitKey(r.unit_code, r.unit_name) + '|' + r.kind + r.part);
     for (const r of checks) { const t = by.get(lower(r.trainer_code)); if (t && r.status in t) t[r.status]++; }
-    return { ok: true, term: termOut, trainers: [...by.values()].map((t) => ({ code: t.code, name: t.name, units: t.units.size, done: [...t.have].filter((h) => t.units.has(h.slice(0, h.lastIndexOf('|')))).length,
+    return { ok: true, term: termOut, trainers: [...by.values()].map((t) => ({ code: t.code, name: t.name, units: t.units.size, of: [...t.units.keys()].reduce((n, uk) => n + (papers.get(lower(t.code) + '|' + uk) ? 14 : 8), 0), done: [...t.have].filter((h) => t.units.has(h.slice(0, h.lastIndexOf('|')))).length,
       sent: t.sent, approved: t.approved, returned: t.returned })).sort((a, z) => a.name.localeCompare(z.name)) };
   }
   const trainer = String(b.trainer || me.code), own = lower(trainer) === lower(me.code);
@@ -3513,8 +3534,10 @@ async function toolsQueue(env) {
   if (!term) return { ok: true, items: [] };
   const [checks, rows] = await many(env, ["SELECT * FROM tool_checks WHERE term_id=? AND status='sent' ORDER BY sent_at", term.id],
     ["SELECT * FROM tools WHERE term_id=? AND part IN ('t','g')", term.id]);
+  const [load, kinds] = [await all(env, 'SELECT DISTINCT class_code, unit_code, trainer_code FROM loading WHERE term_id=?', term.id), await unitKinds(env)];
+  const typeOf = (c) => typeForAll(kinds, load.filter((r) => lower(r.unit_code) === lower(c.unit_code) && lower(r.trainer_code) === lower(c.trainer_code)).map((r) => r.class_code), c.unit_code);
   return { ok: true, items: checks.map((c) => { const mine = rows.filter((r) => r.id === `${c.id}|t|0` || r.id === `${c.id}|g|0`);
-    return { id: c.id, kind: c.kind, unitCode: c.unit_code, unitName: c.unit_name, trainer: mine[0]?.trainer_name || c.trainer_code, sentAt: c.sent_at, files: mine.sort((a, z) => z.part.localeCompare(a.part)).map(toolOut) }; }) };
+    return { id: c.id, kind: c.kind, type: typeOf(c), unitCode: c.unit_code, unitName: c.unit_name, trainer: mine[0]?.trainer_name || c.trainer_code, sentAt: c.sent_at, files: mine.sort((a, z) => z.part.localeCompare(a.part)).map(toolOut) }; }) };
 }
 async function toolDecide(env, b, me) {
   const c = await one(env, 'SELECT * FROM tool_checks WHERE id=?', String(b.id || '')), note = String(b.note || '').trim().slice(0, 1000);
@@ -3792,6 +3815,95 @@ async function marksPush(env, b, me) {
   if (writes.length) await audit(env, me, 'marks', `${cls} ${unit}: ${writes.length} student(s)${held ? `, ${held} locked mark(s) kept` : ''}`);
   return { ...(await marksPull(env, b, me)), held };
 }
+/* ---------- the unit list: how each unit is assessed, and its CDACC code (from 4.84) ----------
+ * unit_list has one row per loading code with the unit's type; unit_courses one row per unit in each course and level (L6ICT, DICT),
+ * with a type of its own only where it differs, and the CDACC code there. No type set: all six mark columns, as before. */
+const UNIT_TYPES = new Map([['TP', 'Theory and practical'], ['PO', 'Practical and oral'], ['T', 'Theory only']]);
+const markColsOf = (type) => (type === 'T' ? MARK_COLS.slice(0, 3) : MARK_COLS);
+/** Every unit in the loadings joins the list, in each course that takes it. Types and codes already set are not touched. */
+async function syncUnits(env) {
+  const rows = await all(env, 'SELECT DISTINCT l.unit_code, l.unit_name, l.class_code, t.start_date FROM loading l LEFT JOIN terms t ON t.id=l.term_id ORDER BY t.start_date DESC');
+  const units = new Map(), courses = new Map();
+  for (const r of rows) {
+    const code = String(r.unit_code || '').trim(); if (!code) continue;
+    if (!units.has(lower(code))) units.set(lower(code), { code, name: r.unit_name || code });
+    for (const course of coursesOf(r.class_code)) courses.set(lower(code) + '|' + course, { code, course });
+  }
+  if (!units.size) return;
+  await upsertMany(env, 'unit_list', ['code', 'name'], [...units.values()], ['code'], ['name']);
+  await upsertMany(env, 'unit_courses', ['code', 'course'], [...courses.values()], ['code', 'course'], []);
+}
+/** What is set, for looking up by class and unit; kept in KV until the lists change. */
+async function unitKinds(env) {
+  const key = 'kinds:' + ((await rosterVersion(env)) || 'none');
+  if (kvOn(env)) { const hit = await kvGet(env, key, 'json'); if (hit) return hit; }
+  const [us, cs] = await many(env, ["SELECT code, type FROM unit_list WHERE COALESCE(type,'')<>''"], ["SELECT code, course, type, cdacc_code FROM unit_courses WHERE COALESCE(type,'')<>'' OR COALESCE(cdacc_code,'')<>''"]);
+  const out = { u: Object.fromEntries(us.map((r) => [lower(r.code), r.type])), c: Object.fromEntries(cs.map((r) => [lower(r.code) + '|' + r.course, [r.type || '', r.cdacc_code || '']])) };
+  if (kvOn(env)) await kvPut(env, key, out, KV_ROSTER_TTL);
+  return out;
+}
+/** One unit in one class: { type, cdacc }. Classes of two courses taught as one that differ get no type, so nothing is hidden. */
+function unitKindOf(kinds, cls, unit) {
+  const k = lower(unit), own = kinds.u[k] || '', rows = coursesOf(cls).map((c) => kinds.c[k + '|' + c] || ['', '']);
+  const types = new Set(rows.length ? rows.map((r) => r[0] || own) : [own]);
+  return { type: types.size === 1 ? [...types][0] : '', cdacc: [...new Set(rows.map((r) => r[1]).filter(Boolean))].join(' / ') };
+}
+const kindOut = (kinds, cls, unit) => { const { type, cdacc } = unitKindOf(kinds, cls, unit); return { ...(type ? { assess: type } : {}), ...(cdacc ? { cdacc } : {}) }; };
+/** The type a unit has in all these classes, or '' when they differ. */
+const typeForAll = (kinds, classes, unit) => { const s = new Set(classes.map((c) => unitKindOf(kinds, c, unit).type)); return s.size === 1 ? [...s][0] : ''; };
+
+/* Suggestions. The type comes from the marks so far: practical marks for a fair share of the students, or none at all. Orals cannot be told
+ * from CATs, so "practical and oral" is never suggested. A code comes from the CDACC nominal roll of the same course and level, by name. */
+const NAME_SKIP = new Set(['and', 'of', 'the', 'for', 'an', 'a', 'in', 'to', 'perform', 'understand', 'demonstrate', 'develop', 'install', 'provide', 'analyze', 'create', 'conduct', 'apply', 'control', 'skills', 'fundamentals', 'process']);
+const nameStems = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !NAME_SKIP.has(w)).map((w) => w.slice(0, 5).replace(/s$/, '')));
+export function nameMatch(a, b) {
+  const x = nameStems(a), y = nameStems(b); if (!x.size || !y.size) return 0;
+  return (2 * [...x].filter((w) => y.has(w)).length) / (x.size + y.size);
+}
+/** "level 6|information and communication technology (ict)|…" is the roll of L6ICT. */
+const rollCourse = (id) => { const [l, c] = String(id).split('|'); return `L${(/\d/.exec(l) || [''])[0]}` + String(c || '').replace(/\(.*?\)/g, '').split(/\s+/).filter((w) => w && w !== 'and' && w !== 'of').map((w) => w[0]).join('').toUpperCase(); };
+const typeFromMarks = (cat, prac) => (prac >= 3 && prac >= cat * 0.2 ? 'TP' : cat >= 5 && prac < 3 ? 'T' : '');
+async function unitsList(env) {
+  await spReady(env);   // the nominal roll's tables are made on first use
+  const [us, cs, mk, roll, now] = await many(env, ['SELECT * FROM unit_list ORDER BY name'], ['SELECT * FROM unit_courses ORDER BY course'],
+    ['SELECT unit_code, class_code, SUM(cat1 IS NOT NULL OR cat2 IS NOT NULL OR cat3 IS NOT NULL) cat, SUM(prac1 IS NOT NULL OR prac2 IS NOT NULL OR prac3 IS NOT NULL) prac FROM unit_marks GROUP BY unit_code, class_code'],
+    ['SELECT DISTINCT course_id, unit_code, unit_name FROM sp_units ORDER BY course_id, seq'], [`SELECT DISTINCT unit_code FROM loading WHERE term_id=${ACTIVE_TERM}`]);
+  const rolls = new Map(), marks = new Map(), current = new Set(now.map((r) => lower(r.unit_code)));
+  for (const r of roll) { const k = rollCourse(r.course_id); if (!rolls.has(k)) rolls.set(k, new Map()); rolls.get(k).set(r.unit_code, r.unit_name || ''); }
+  const add = (k, r) => { const m = marks.get(k) || [0, 0]; marks.set(k, [m[0] + r.cat, m[1] + r.prac]); };
+  for (const r of mk) { add(lower(r.unit_code), r); for (const c of coursesOf(r.class_code)) add(lower(r.unit_code) + '|' + c, r); }
+  return { ok: true, units: us.map((u) => {
+    const k = lower(u.code), suggest = typeFromMarks(...(marks.get(k) || [0, 0]));
+    return { code: u.code, name: u.name || u.code, type: u.type || '', now: current.has(k), suggest,
+      courses: cs.filter((c) => lower(c.code) === k).map((c) => {
+        const found = [...(rolls.get(c.course) || [])].map(([code, name]) => ({ code, name, score: nameMatch(name, u.name) })).filter((x) => x.score >= 0.6).sort((a, z) => z.score - a.score);
+        // A Diploma can be assessed another way than the CDACC courses, so its own marks are looked at.
+        const own = /^L\d/.test(c.course) || !suggest ? '' : typeFromMarks(...(marks.get(k + '|' + c.course) || [0, 0]));
+        return { course: c.course, type: c.type || '', cdacc: c.cdacc_code || '', suggest: own && own !== suggest ? own : '', codes: found.map(({ code, name }) => ({ code, name })),
+          best: found.length && (found.length === 1 || found[0].score > found[1].score) && found[0].score >= 0.75 ? found[0].code : '' };
+      }) };
+  }) };
+}
+async function saveUnits(env, b, me) {
+  const now = nowIso(), type = (v) => { const x = String(v || '').toUpperCase(); if (x && !UNIT_TYPES.has(x)) fail('Choose how the unit is assessed'); return x || null; };
+  const units = (b.units || []).slice(0, 500).filter((x) => x && x.code), courses = (b.courses || []).slice(0, 1000).filter((x) => x && x.code && x.course);
+  if (!units.length && !courses.length) fail('Nothing to save');
+  const out = units.map((x) => ['UPDATE unit_list SET type=?, updated_by=?, updated_at=? WHERE code=?', type(x.type), me.code, now, String(x.code)]);
+  for (const x of courses) {
+    const sets = [], vals = [];
+    if (x.type !== undefined) { sets.push('type=?'); vals.push(type(x.type)); }
+    if (x.cdacc !== undefined) {
+      const c = String(x.cdacc || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (c && !/^[A-Z0-9/().&-]{3,40}$/.test(c)) fail(`"${c.slice(0, 40)}" is not a CDACC unit code`);
+      sets.push('cdacc_code=?'); vals.push(c || null);
+    }
+    if (sets.length) out.push([`UPDATE unit_courses SET ${sets.join(', ')}, updated_by=?, updated_at=? WHERE code=? AND course=?`, ...vals, me.code, now, String(x.code), String(x.course)]);
+  }
+  for (let i = 0; i < out.length; i += 50) await many(env, ...out.slice(i, i + 50));
+  await audit(env, me, 'units', [...new Set([...units, ...courses].map((x) => x.code))].join(', ').slice(0, 400));
+  await bumpRoster(env);
+  return { ok: true };
+}
 /** CDACC registration numbers, from any sheet with admission numbers and registration codes (a marksheet works). */
 async function importRegCodes(env, b, me) {
   const pairs = (b.rows || []).map((r) => [String(r.admNo || '').trim(), String(r.regCode || '').trim()]).filter(([a, c]) => a && c).slice(0, 5000);
@@ -3822,8 +3934,8 @@ async function poeClass(env, b) {
   const classes = [...new Set(loading.flatMap((u) => classParts(u.class_code)))].sort();
   const cls = String(b.classCode || '');
   if (!cls) return { ok: true, classes };
-  const seen = new Set(), units = [];
-  for (const u of unitsForClass(loading, cls)) if (!seen.has(u.unit_code)) { seen.add(u.unit_code); units.push({ code: u.unit_code, name: u.unit_name || u.unit_code }); }
+  const seen = new Set(), units = [], kinds = await unitKinds(env);
+  for (const u of unitsForClass(loading, cls)) if (!seen.has(u.unit_code)) { seen.add(u.unit_code); units.push({ code: u.unit_code, name: u.unit_name || u.unit_code, ...kindOut(kinds, cls, u.unit_code) }); }
   const students = (await all(env, `SELECT adm_no, name FROM trainees WHERE class_code=? AND COALESCE(status,'') NOT IN ${GONE} ORDER BY name`, cls))
     .map((r) => ({ admNo: r.adm_no, name: r.name || r.adm_no }));
   // A POE host may be in another stream of the same class, so offer every stream's students for the host picker.
@@ -4897,13 +5009,15 @@ async function candidates(env, b, me) {
   const reg = new Map(buildRegister({ weeks, lessons, roster, alias, rejected, h, latePct: pct.late_pct ?? 50, excPct: pct.excused_pct ?? 100 }).map((r) => [lower(r.admNo), r]));
   // The rules.
   const rules = b.rules || {}, minAtt = Math.max(0, Math.min(100, Number(rules.minAtt) || 0));
-  const poeItems = (rules.poe?.items || []).map((i) => String(i).toUpperCase()).filter((i) => POE_ITEMS.includes(i));
-  const markItems = (rules.marks?.items || []).map((i) => lower(i)).filter((i) => MARK_COLS.includes(i));
+  // Only what the unit has: a theory unit is never asked for practicals.
+  const { type } = unitKindOf(await unitKinds(env), cls, unit), has = markColsOf(type);
+  const poeItems = (rules.poe?.items || []).map((i) => String(i).toUpperCase()).filter((i) => POE_ITEMS.includes(i) && (type !== 'T' || !i.startsWith('PRAC')));
+  const markItems = (rules.marks?.items || []).map((i) => lower(i)).filter((i) => MARK_COLS.includes(i) && has.includes(i));
   const poeAll = rules.poe?.need !== 'any', marksAll = rules.marks?.need !== 'any', approvedOnly = !!rules.poe?.approvedOnly;
   const latest = new Map();
   for (const e of ev) { const k = lower(e.adm_no) + '|' + e.item, had = latest.get(k); if (!had || e.version > had.version) latest.set(k, e); }
   const marks = new Map(mk.map((m) => [lower(m.adm_no), m]));
-  const label = (i) => i.replace(/^(CAT|PRAC)(\d)$/i, (m, a, n) => `${a.toUpperCase()} ${n}`);
+  const label = (i) => i.replace(/^(CAT|PRAC)(\d)$/i, (m, a, n) => `${type === 'PO' && /cat/i.test(a) ? 'ORAL' : a.toUpperCase()} ${n}`);
   const students = [...roster].sort((a, c) => String(a.admNo).localeCompare(String(c.admNo), undefined, { numeric: true })).map((t) => {
     const r = reg.get(lower(t.admNo)), att = r && r.pct !== null ? Math.round(r.pct * 1000) / 10 : null;
     const poe = Object.fromEntries(POE_ITEMS.map((i) => [i, latest.get(lower(t.admNo) + '|' + i)?.status || '']));
@@ -4919,7 +5033,7 @@ async function candidates(env, b, me) {
     return { admNo: t.admNo, name: t.name, regCode: trs.find((x) => lower(x.adm_no) === lower(t.admNo))?.reg_code || '', att, poe, marks: got, eligible: !reasons.length, reasons };
   });
   await audit(env, me, 'summative candidates', `${cls} ${unit}: ${students.filter((s) => s.eligible).length} of ${students.length}`);
-  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration || '', series: term.series || '' }, classCode: cls, unitCode: unit, unitName: u.unit_name || unit,
+  return { ok: true, term: { id: term.id, name: term.name, duration: term.duration || '', series: term.series || '' }, classCode: cls, unitCode: unit, unitName: u.unit_name || unit, type,
     trainer: u.trainer_name || '', lessonsHeld: lessons.length, rules: { minAtt, poe: { items: poeItems, need: poeAll ? 'all' : 'any', approvedOnly }, marks: { items: markItems, need: marksAll ? 'all' : 'any' } }, students };
 }
 

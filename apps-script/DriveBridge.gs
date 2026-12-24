@@ -28,7 +28,7 @@
  * Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
  */
 
-var BRIDGE_VERSION = '1.17.0';
+var BRIDGE_VERSION = '1.18.0';
 var WEEKS = 12;
 var TIME_BUDGET_MS = 4.5 * 60 * 1000;   // stop and carry on next run before Apps Script's 6-minute limit
 
@@ -1073,6 +1073,8 @@ function writeCats_(ss, u) {
 
 /** The continuous assessment marks sheet per unit of competency, in the RVNP layout. AVG = sum ÷ 3. */
 function writeMarksheet_(ss, u) {
+  // A theory unit (server 7.44.0) has no practical columns: its three marks and average take the eight columns in pairs.
+  var one = u.marksheet.theoryOnly === true, word = u.marksheet.oral ? 'ORAL ' : 'CAT ', pairs = [['E', 'F'], ['G', 'H'], ['I', 'J'], ['K', 'L']];
   var m = u.marksheet, name = tabName_(u), sh = ss.getSheetByName(name), fresh = !sh;
   if (!sh) sh = ss.insertSheet(name);
   var W = 12, n = Math.max(1, m.rows.length), first = 11, last = first + n - 1, foot = last + 2, end = foot + 4;
@@ -1080,13 +1082,18 @@ function writeMarksheet_(ss, u) {
   for (var i = 0; i < end; i++) { var r = []; for (var j = 0; j < W; j++) r.push(''); v.push(r); }
   v[0][0] = 'THE RIFT VALLEY NATIONAL POLYTECHNIC'; v[1][0] = 'DEPARTMENT OF COMPUTING AND INFORMATICS'; v[2][0] = 'CONTINUOUS ASSESSMENT MARKS SHEET PER UNIT OF COMPETENCY';
   v[4][0] = 'Course Code:'; v[4][2] = m.courseCode; v[4][4] = 'Course Name:'; v[4][6] = m.courseName;
-  v[5][0] = 'Unit Code:'; v[5][2] = u.unitCode; v[5][4] = 'Unit Title:'; v[5][6] = u.unitName;
+  v[5][0] = 'Unit Code:'; v[5][2] = m.cdacc ? m.cdacc + ' (' + u.unitCode + ')' : u.unitCode; v[5][4] = 'Unit Title:'; v[5][6] = u.unitName;
   v[6][0] = 'Assessment Series:'; v[6][2] = m.series;
-  v[8][0] = 'S/N'; v[8][1] = 'Candidate’s Reg Code'; v[8][2] = 'Center Admission No.'; v[8][3] = 'Candidate’s Name'; v[8][4] = 'Oral/Theory Marks (100%)'; v[8][8] = 'Practical Marks (100%)';
-  ['CAT 1', 'CAT 2', 'CAT 3', 'AVG', 'PRAC 1', 'PRAC 2', 'PRAC 3', 'AVG'].forEach(function (t, k) { v[9][4 + k] = t; });
+  v[8][0] = 'S/N'; v[8][1] = 'Candidate’s Reg Code'; v[8][2] = 'Center Admission No.'; v[8][3] = 'Candidate’s Name'; v[8][4] = (one ? 'Theory' : m.oral ? 'Oral' : 'Oral/Theory') + ' Marks (100%)'; if (!one) v[8][8] = 'Practical Marks (100%)';
+  (one ? ['CAT 1', '', 'CAT 2', '', 'CAT 3', '', 'AVG', ''] : [word + 1, word + 2, word + 3, 'AVG', 'PRAC 1', 'PRAC 2', 'PRAC 3', 'AVG']).forEach(function (t, k) { v[9][4 + k] = t; });
   m.rows.forEach(function (s, i) {
     var row = v[first - 1 + i], rn = first + i;
     row[0] = i + 1; row[1] = s.regCode || ''; row[2] = s.admNo; row[3] = s.name;
+    if (one) {
+      for (var j2 = 0; j2 < 3; j2++) row[4 + 2 * j2] = s.cat[j2] === null ? '' : s.cat[j2];
+      row[10] = '=IF(COUNT(E' + rn + ':J' + rn + ')=3,ROUND(SUM(E' + rn + ':J' + rn + ')/3,0),"C.R.N.M")';
+      return;
+    }
     for (var k = 0; k < 3; k++) { row[4 + k] = s.cat[k] === null ? '' : s.cat[k]; row[8 + k] = s.prac[k] === null ? '' : s.prac[k]; }
     // AVG only with all three marks; otherwise C.R.N.M.
     row[7] = '=IF(COUNT(E' + rn + ':G' + rn + ')=3,ROUND(SUM(E' + rn + ':G' + rn + ')/3,0),"C.R.N.M")';
@@ -1103,16 +1110,17 @@ function writeMarksheet_(ss, u) {
   if (sh.getMaxRows() < end) sh.insertRowsAfter(sh.getMaxRows(), end - sh.getMaxRows());
   sh.getRange(1, 1, end, W).setValues(v);
   ['A1:L1', 'A2:L2', 'A3:L3', 'A5:B5', 'C5:D5', 'E5:F5', 'G5:L5', 'A6:B6', 'C6:D6', 'E6:F6', 'G6:L6', 'A7:B7', 'C7:D7',
-    'A9:A10', 'B9:B10', 'C9:C10', 'D9:D10', 'E9:H9', 'I9:L9'].forEach(function (a) { sh.getRange(a).merge(); });
+    'A9:A10', 'B9:B10', 'C9:C10', 'D9:D10'].concat(one ? ['E9:L9'] : ['E9:H9', 'I9:L9']).forEach(function (a) { sh.getRange(a).merge(); });
   sh.getRange('A1:L3').setHorizontalAlignment('center').setFontWeight('bold');
   sh.getRange('A1').setFontSize(13); sh.getRange('A3').setFontColor('#1f6fbf');
   sh.getRange('A5:A7').setFontWeight('bold'); sh.getRange('E5:E6').setFontWeight('bold');
   sh.getRange('A9:L10').setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-  sh.getRange('E10:H10').setBackground('#d9d9d9'); sh.getRange('I10:L10').setBackground('#fbe4d5');
+  if (one) { pairs.forEach(function (p) { sh.getRange(p[0] + '10:' + p[1] + last).mergeAcross(); }); sh.getRange('E10:L10').setBackground('#d9d9d9'); }
+  else { sh.getRange('E10:H10').setBackground('#d9d9d9'); sh.getRange('I10:L10').setBackground('#fbe4d5'); }
   sh.getRange(9, 1, 2 + n, W).setBorder(true, true, true, true, true, true);
   sh.getRange(first, 1, n, 1).setHorizontalAlignment('center');
   sh.getRange(first, 5, n, 8).setHorizontalAlignment('center');
-  sh.getRange(first, 8, n, 1).setNumberFormat('0'); sh.getRange(first, 12, n, 1).setNumberFormat('0');
+  sh.getRange(first, one ? 11 : 8, n, 1).setNumberFormat('0'); if (!one) sh.getRange(first, 12, n, 1).setNumberFormat('0');
   for (var k = 0; k < 3; k++) {
     var fr = foot + k;
     ['A' + fr + ':B' + fr, 'C' + fr + ':D' + fr, 'E' + fr + ':F' + fr, 'G' + fr + ':H' + fr, 'J' + fr + ':L' + fr].forEach(function (a) { sh.getRange(a).merge(); });
