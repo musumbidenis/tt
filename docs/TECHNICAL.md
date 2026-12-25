@@ -185,7 +185,7 @@ Bump these with every release:
 | `sw.js` | `CACHE` (`rvnp-attendance-vX.Y.Z`) | **Required** for devices to fetch new files: a new cache name installs a new service worker. |
 | `worker/worker.js` | `VERSION` | Reported by `?action=ping`. |
 | `worker/worker.js` | `SCHEMA_VERSION` | Bump whenever `SCHEMA`, `MIGRATIONS` or `DATA_MIGRATIONS` change, so they run once. |
-| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → Google Drive. |
+| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → System → Google Drive. |
 
 ---
 
@@ -220,7 +220,7 @@ Use the school Workspace account that owns the folders (**ictpoe@rvnp.ac.ke**).
 4. Run **`setup`** once and allow access. The log shows the **SECRET**. `setup()` also installs a single hourly `sync` trigger.
 5. In Cloudflare add the Secret `BRIDGE_SECRET` with that value.
 6. **Deploy → New deployment → Web app**: Execute as **Me**, Who has access **Anyone**. If *Anyone* is missing, the Workspace administrator must allow sharing outside the domain for Drive and Apps Script; students upload without a Google sign-in, but every upload and preview still needs a ticket signed by the Worker.
-7. Within minutes **Manage → Google Drive** shows *Connected*.
+7. Within minutes **Manage → System → Google Drive** shows *Connected*.
 
 ### 4.4 Student notifications (optional, about 5 minutes)
 
@@ -239,7 +239,7 @@ As ictpoe@rvnp.ac.ke, at console.cloud.google.com:
 2. **OAuth consent screen**: User type **Internal**, app name **The ARK**. Internal apps are limited to the college's accounts and need no Google verification, even for `drive.readonly`.
 3. **Credentials → Create OAuth client ID → Web application**, Authorised JavaScript origins: `https://ark26.pages.dev`, `https://rvnp-attendance-demo.ictpoe.workers.dev` (and `https://musumbidenis.github.io` while the old address is in use).
 4. Put the client ID in `config.js` (`googleClientId`) and in `wrangler.demo.toml` (`GOOGLE_CLIENT_ID`); `GOOGLE_DOMAIN` is in both `wrangler.toml` files. Bump `APP_VERSION` and `CACHE`, commit and push.
-5. In the app, the MIS Officer sets the **Backup account** in Manage → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
+5. In the app, the MIS Officer sets the **Backup account** in Manage → System → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
 
 The client ID is not secret. With it empty, students send evidence through the Drive bridge as before.
 
@@ -608,7 +608,7 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 
 - **When**: `meta.backup_plan` holds `repeat` and `hour` (East Africa Time) and `nowAt` (Back up now, which also nudges the bridge). A backup is due when `nowAt` is newer than the last start, when one is still running, or when the repeat says so (daily: not yet today; weekly: 6.5 days since the last; monthly: not yet this month), from the chosen hour.
 - **How**: at the end of every bridge run (hourly or nudged), `backup_()` reports `DriveApp.getStorageUsed()` and `getStorageLimit()` to `backupJob`, then copies each file with the Drive REST API (`files.copy`, the script's own OAuth token), checking its size and md5 first. It reports in groups of 20 to `backupDone`, and keeps asking for batches until nothing is due or the run's time is up; an unfinished backup books another run in two minutes.
-- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
+- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → System → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
 - **Changing account**: copies are made by the bridge, so a new backup account means deploying the bridge as that account (4.3) and setting the Backup account to it. If the two differ, the Worker refuses to hand out work and Manage says so.
 - `meta.backup_report` keeps the last start and finish, the counts, storage and any error. Per document: `archived_at`, `archive_id`, `archive_tries`, `archive_error`.
 
@@ -730,7 +730,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 | **Look at data** | Cloudflare → D1 → `rvnp-attendance` → **Explore Data**, or **Console** for SQL. |
 | **Undo a mistake** | D1 → **Time Travel** restores the whole database to any minute in the last 7 days. |
 | **MIS locked out** | D1 Console: `DELETE FROM staff WHERE code = 'MIS';`, then sign in as `MIS` with `ADMIN_PIN` (change the secret first if forgotten). |
-| **A student changed device** | The HOD or MIS Officer taps **Reset phone** in Manage → Student phones. (By hand: `DELETE FROM devices WHERE adm_no = '…';`.) They then set up the new device. |
+| **A student changed device** | The HOD or MIS Officer taps **Reset phone** in Manage → People → Students. (By hand: `DELETE FROM devices WHERE adm_no = '…';`.) They then set up the new device. |
 | **Worker logs** | Cloudflare → the Worker → **Logs** (live), and **Deployments** for build logs. |
 | **Bridge logs** | Apps Script → **Executions**; **Triggers** should show one hourly `sync` (plus at most one pending `syncOnce`). |
 | **Check versions** | `?action=ping` on the Worker; GET on the bridge's `/exec`; Profile in the app shows `app vX.Y.Z`. |
@@ -742,7 +742,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 
 - **No secrets in the repository.** `config.js` holds only public addresses and the VAPID public key. Secrets live in Cloudflare and in Apps Script Script Properties. `.clasp.json` and clasp credentials are git-ignored.
 - **Staff actions** need a signed token; roles are checked on the server for every action.
-- **Student actions** are limited to the registered device-student pair. One device belongs to one student and one student to one device. The device ID is random and kept in that browser's storage (IndexedDB and `localStorage`), so each browser on a phone is a separate device; web pages cannot read a hardware ID that all browsers share. A reset (Manage → Student phones) frees the student for a new one.
+- **Student actions** are limited to the registered device-student pair. One device belongs to one student and one student to one device. The device ID is random and kept in that browser's storage (IndexedDB and `localStorage`), so each browser on a phone is a separate device; web pages cannot read a hardware ID that all browsers share. A reset (Manage → People → Students) frees the student for a new one.
 - **QR codes** cannot be forged or reused: they are HMACs that change every 20 seconds and are checked against the trainer's record.
 - **Drive access** is only through tickets the Worker signs (upload 6 hours, view 10 minutes), so the bridge's open web address cannot read or write anything else.
 - **Google sign-in**: students grant `drive.file` (the app's own files only); staff also grant `drive.readonly`, needed to open files students shared with them. Access tokens stay in the browser tab (`sessionStorage`); the Worker receives one only to check a file or an account with Google, and never stores it. Only `GOOGLE_DOMAIN` accounts are accepted, on the device and on the server.
@@ -759,7 +759,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 | `"The database is not connected"` | The Worker has no D1 binding named `DB`. |
 | `First sign-in: add the ADMIN_PIN secret` | Set `ADMIN_PIN` and try `MIS` again. |
 | Devices keep the old version | `CACHE` in `sw.js` was not bumped, or a new file is missing from `ASSETS`. |
-| Manage → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
+| Manage → System → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
 | Sheets stop updating | Apps Script → Triggers: run `setup()` once if the hourly `sync` is missing; check **Executions** for errors. |
 | clasp says "The caller does not have permission" | clasp is signed in as an account without access to the project. Sign in as the owner (`clasp login`) or share the project with that account as Editor. |
 | Students cannot upload evidence | The bridge's address is the school-only form (`/a/macros/…`), or the deployment is not open to Anyone; redeploy as described in [4.3](#43-google-drive-bridge-about-10-minutes). |

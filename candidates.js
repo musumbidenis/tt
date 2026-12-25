@@ -1,5 +1,5 @@
 /* Candidates for the summative assessment (Manage tab: Assessment Officers, the HOD and the MIS Officer).
- * Pick a class and unit and set the rules - the least attendance this term, which POE items must be in (all of them or at
+ * Choose a class unit; the rules say - the least attendance this term, which POE items must be in (all of them or at
  * least one, sent or approved), which marks must be in - and get the list of who can sit it, with the reasons for anyone
  * who cannot. Export to Excel or print / save as PDF. Uses app.js (api, state, $, $$, esc, toast, me, initials) and Tables. */
 'use strict';
@@ -10,29 +10,45 @@ const Candidates = (() => {
   const label = (i) => itemName(String(i).toUpperCase().replace(/^(CAT|PRAC)(\d)$/, '$1 $2'), unitTypeAt(cs.cls, cs.unit));
   /** What the unit is assessed on: a theory unit has no practicals to ask for. */
   const itemsOf = (list) => (unitTypeAt(cs.cls, cs.unit) === 'T' ? list.filter((i) => !/^prac/i.test(i)) : list);
-  const cs = { cls: '', unit: '', res: null, show: 'yes', rules: { minAtt: 75, poe: { items: ['CAT1', 'CAT2'], need: 'all', approvedOnly: false }, marks: { items: ['cat1', 'cat2'], need: 'all' } } };
+  const cs = { open: false, busy: false, err: '', q: '', only: '', cls: '', unit: '', res: null, show: 'yes', rules: { minAtt: 75, poe: { items: ['CAT1', 'CAT2'], need: 'all', approvedOnly: false }, marks: { items: ['cat1', 'cat2'], need: 'all' } } };
   try { const saved = JSON.parse(localStorage.getItem('candRules') || 'null'); if (saved) cs.rules = saved; } catch { /* private mode */ }
   const allowed = () => hasRole('IAO') || hasRole('HOD') || hasRole('MIS');
 
-  const classes = () => [...new Set(state.units.map((u) => u.classCode))].sort();
-  const unitsOf = (cls) => state.units.filter((u) => u.classCode === cls).sort((a, b) => a.name.localeCompare(b.name));
+  const list = () => [...new Map(state.units.map((u) => [`${u.classCode}|${u.code}`, u])).values()];
+  const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  /** First the class units, to choose one; then who can sit it, with the rules in one line. */
   function html() {
-    if (!cs.cls) cs.cls = classes()[0] || '';
-    if (!unitsOf(cs.cls).some((u) => u.code === cs.unit)) cs.unit = unitsOf(cs.cls)[0]?.code || '';
-    const r = cs.rules, tick = (name, list, items) => list.map((i) => `<label class="kchip"><input type="checkbox" name="${name}" value="${i}"${items.includes(i) ? ' checked' : ''}><span>${label(i)}</span></label>`).join('');
-    return `<p class="muted small help">Who can sit a unit's summative assessment: set the rules, then get the list. The rules are remembered on this device.</p>
-      <div class="cand-form">
-        <div class="poe-filters"><select id="cdClass" aria-label="Class">${classes().map((c) => `<option${c === cs.cls ? ' selected' : ''}>${esc(c)}</option>`).join('') || '<option value="">No classes this term</option>'}</select>
-          <select id="cdUnit" aria-label="Unit">${unitsOf(cs.cls).map((u) => `<option value="${esc(u.code)}"${u.code === cs.unit ? ' selected' : ''}>${esc(u.code)} - ${esc(u.name)}</option>`).join('')}</select></div>
-        <label class="cd-att">Least attendance this term (%)<input id="cdAtt" type="number" min="0" max="100" step="1" value="${r.minAtt}"></label>
-        <fieldset class="cd-rule"><legend>POE sent</legend><div class="chips">${tick('cdPoe', itemsOf(POE), r.poe.items)}</div>
-          <select id="cdPoeNeed" aria-label="POE rule"><option value="all"${r.poe.need === 'all' ? ' selected' : ''}>All ticked</option><option value="any"${r.poe.need === 'any' ? ' selected' : ''}>At least one of them</option></select>
+    if (!cs.open) {
+      const all = list(), classes = [...new Set(all.map((u) => u.classCode))].sort();
+      if (!all.length) return '<p class="muted">Class units show here once the trainer loading is uploaded.</p>';
+      return `<p class="muted small help">Who can sit a unit's summative assessment: choose the class unit to see the list. The rules (attendance, POE and marks) can be changed there and are remembered on this device.</p>
+        <p class="muted m-now">Who can sit? Choose the class unit.</p>
+        <div class="list-tools cd-tools"><input type="search" id="cdSearch" placeholder="Find a class or unit" aria-label="Find a class or unit" value="${esc(cs.q)}">
+          <select id="cdClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === cs.only ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div id="cdUnits"></div>`;
+    }
+    const u = list().find((x) => x.classCode === cs.cls && x.code === cs.unit);
+    return `<div class="cd-head"><button type="button" class="m-back" data-cdback aria-label="Choose another class unit">${BACK}</button><div><h3>${esc(u?.name || cs.unit)}</h3><p class="muted small">${esc(cs.cls)} - ${esc(cs.unit)}</p></div></div>
+      <p class="cd-rules"><span>${esc(ruleText(shownRules()).replace(/^(?!no rules)/, 'Needs ').replace('no rules', 'No rules: everyone can sit'))}</span> <button type="button" class="m-more" data-cdrules>Change</button></p>
+      <div id="cdOut">${cs.busy ? '<p class="muted" role="status">Loading…</p>' : cs.err ? `<div class="m-failed"><p class="err-text">${esc(cs.err)}</p><button type="button" class="btn small" id="cdGo">Try again</button></div>` : cs.res ? resultHtml() : ''}</div>`;
+  }
+  function drawUnits() {
+    const el = $('#cdUnits'); if (!el) return;
+    const w = cs.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = Tables.sort('candUnits', list().filter((u) => (!cs.only || u.classCode === cs.only) && w.every((k) => `${u.classCode} ${u.code} ${u.name} ${u.trainerName || ''}`.toLowerCase().includes(k))), { cls: (u) => `${u.classCode} ${u.name}`, unit: (u) => `${u.name} ${u.classCode}` }, 'cls');
+    el.innerHTML = rows.length ? `<ul class="mlist">${Tables.slice('candUnits', rows).map((u) => `<li class="ml-row"><button type="button" data-cdunit="${esc(u.classCode)}|${esc(u.code)}"><span class="ml-t"><b>${esc(u.name || u.code)}</b><small>${esc(u.classCode)} - ${esc(u.code)}</small></span><svg class="ml-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></li>`).join('')}</ul>${Tables.bar('candUnits', rows)}` : '<p class="muted">Nothing matches.</p>';
+  }
+  /** The rules as they apply to this unit: a theory unit has no practicals to ask for. */
+  const shownRules = () => ({ ...cs.rules, poe: { ...cs.rules.poe, items: itemsOf(POE).filter((i) => cs.rules.poe.items.includes(i)) }, marks: { ...cs.rules.marks, items: itemsOf(MARKS).filter((i) => cs.rules.marks.items.includes(i)) } });
+  function rulesWin() {
+    const r = cs.rules, tick = (name, all, items) => all.map((i) => `<label class="kchip"><input type="checkbox" name="${name}" value="${i}"${items.includes(i) ? ' checked' : ''}><span>${label(i)}</span></label>`).join('');
+    const need = (id, now, what) => `<select id="${id}" aria-label="${what}"><option value="all"${now === 'all' ? ' selected' : ''}>All ticked</option><option value="any"${now === 'any' ? ' selected' : ''}>At least one of them</option></select>`;
+    Admin.win('Who can sit', 'These rules are remembered on this device.', `<form id="cdForm" class="cand-form">
+        <label class="cd-att">Least attendance this term (%)<input id="cdAtt" type="number" min="0" max="100" step="1" inputmode="numeric" value="${r.minAtt}"></label>
+        <fieldset class="cd-rule"><legend>POE sent</legend><div class="chips">${tick('cdPoe', itemsOf(POE), r.poe.items)}</div>${need('cdPoeNeed', r.poe.need, 'POE rule')}
           <label class="check small"><input type="checkbox" id="cdApproved"${r.poe.approvedOnly ? ' checked' : ''}> Approved only</label></fieldset>
-        <fieldset class="cd-rule"><legend>Marks in</legend><div class="chips">${tick('cdMark', itemsOf(MARKS), r.marks.items)}</div>
-          <select id="cdMarkNeed" aria-label="Marks rule"><option value="all"${r.marks.need === 'all' ? ' selected' : ''}>All ticked</option><option value="any"${r.marks.need === 'any' ? ' selected' : ''}>At least one of them</option></select></fieldset>
-        <div class="row-actions"><button type="button" class="btn primary" id="cdGo">Get the list</button></div>
-      </div>
-      <div id="cdOut">${cs.res ? resultHtml() : ''}</div>`;
+        <fieldset class="cd-rule"><legend>Marks in</legend><div class="chips">${tick('cdMark', itemsOf(MARKS), r.marks.items)}</div>${need('cdMarkNeed', r.marks.need, 'Marks rule')}</fieldset>
+        <button class="btn primary">Show the list</button></form>`);
   }
   function readRules() {
     // Ticks for items this unit does not have stay as they were, for the next unit.
@@ -48,17 +64,19 @@ const Candidates = (() => {
   const ruleText = (r) => [r.minAtt ? `attendance at least ${r.minAtt}%` : '',
     r.poe.items.length ? `POE ${r.poe.approvedOnly ? 'approved' : 'sent'} for ${r.poe.need === 'all' ? r.poe.items.map(label).join(' and ') : 'at least one of ' + r.poe.items.map(label).join(', ')}` : '',
     r.marks.items.length ? `marks in for ${r.marks.need === 'all' ? r.marks.items.map(label).join(' and ') : 'at least one of ' + r.marks.items.map(label).join(', ')}` : ''].filter(Boolean).join(' - ') || 'no rules';
-  async function go(btn) {
-    if (!cs.cls || !cs.unit) { toast('Choose the class and unit', 'err'); return; }
-    btn.disabled = true;
+  const draw = () => window.Admin?.redrawCandidates();
+  async function go() {
+    const key = `${cs.cls}|${cs.unit}`, here = () => cs.open && `${cs.cls}|${cs.unit}` === key;
+    cs.busy = true; cs.err = ''; cs.res = null; draw();
     try {
-      const r = await api('candidates', { classCode: cs.cls, unitCode: cs.unit, rules: readRules() });
+      const r = await api('candidates', { classCode: cs.cls, unitCode: cs.unit, rules: cs.rules });
+      if (!here()) return;
       if (!r.ok) throw new Error(r.error);
       cs.res = r; cs.show = r.students.some((s) => s.eligible) ? 'yes' : ''; Tables.reset('cand');   // nobody can sit: show everyone, with the reasons
-      $('#cdOut').innerHTML = resultHtml();
-    } catch (e) { toast(e.message, 'err'); }
-    btn.disabled = false;
+    } catch (e) { if (!here()) return; cs.err = e.message; }
+    cs.busy = false; draw();
   }
+  function open(cls, unit) { Object.assign(cs, { open: true, cls, unit }); go(); }
   const SYM = { approved: '✓', submitted: '•', returned: '↺' };
   const poeText = (s, r) => (r.rules.poe.items.length ? r.rules.poe.items : POE.filter((i) => s.poe[i])).map((i) => `${label(i)} ${SYM[s.poe[i]] || '–'}`).join(' ');
   const markText = (s, r) => (r.rules.marks.items.length ? r.rules.marks.items : MARKS.filter((c) => s.marks[c] !== null)).map((c) => `${label(c)} ${s.marks[c] ?? '–'}`).join(' ');
@@ -67,10 +85,9 @@ const Candidates = (() => {
     const r = cs.res, yes = r.students.filter((s) => s.eligible).length, list = shown(), page = Tables.slice('cand', list);
     const chips = [['yes', 'Can sit', yes], ['no', 'Cannot sit', r.students.length - yes], ['', 'All', r.students.length]]
       .map(([k, l, n]) => `<button type="button" class="chipbtn${cs.show === k ? ' on' : ''}" data-cdshow="${k}">${l} <span class="n">${n}</span></button>`).join('');
-    return `<div class="cand-res"><p><b>${yes} of ${r.students.length}</b> can sit ${esc(r.unitCode)} - ${esc(r.unitName)} (${esc(r.classCode)}, ${esc(r.term.name)}, ${r.lessonsHeld} lessons so far).</p>
-      <p class="muted small">Rules: ${esc(ruleText(r.rules))}. POE: ✓ approved - • with the trainer - ↺ returned - – not sent.</p>
+    return `<div class="cand-res"><p class="muted small help">In the POE column: ✓ approved, • with the trainer, ↺ returned, – not sent. The figures are for ${esc(r.term.name)}, ${plural(r.lessonsHeld, 'lesson')} so far.</p>
       <div class="chips" role="group" aria-label="Show">${chips}</div>
-      ${list.length ? `<div class="table-wrap"><table class="report-table cand-table"><thead><tr><th>S/NO</th><th>Admission no.</th><th>Name</th><th class="num">Attendance</th><th>POE</th><th>Marks</th><th>Can sit</th></tr></thead>
+      ${list.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Candidates"><table class="report-table cand-table"><thead><tr><th>S/NO</th><th>Admission no.</th><th>Name</th><th class="num">Attendance</th><th>POE</th><th>Marks</th><th>Can sit</th></tr></thead>
       <tbody>${page.map((s) => `<tr class="${s.eligible ? '' : 'below'}"><td>${r.students.indexOf(s) + 1}</td><td class="tadm">${esc(s.admNo)}</td><td><b>${esc(s.name)}</b></td>
         <td class="num">${s.att === null ? '–' : s.att + '%'}</td><td class="small">${esc(poeText(s, r))}</td><td class="small">${esc(markText(s, r))}</td>
         <td>${s.eligible ? '<span class="pill synced">Yes</span>' : `<span class="pill rejected">No</span><br><small>${esc(s.reasons.join(' - '))}</small>`}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('cand', list)}`
@@ -103,12 +120,16 @@ const Candidates = (() => {
 
   function wire() {
     document.addEventListener('change', (e) => {
-      if (e.target.id === 'cdClass') { cs.cls = e.target.value; cs.unit = ''; cs.res = null; Admin.redrawCandidates?.(); }
-      if (e.target.id === 'cdUnit') { readRules(); cs.unit = e.target.value; cs.res = null; Admin.redrawCandidates?.(); $('#cdUnit')?.focus(); }
+      if (e.target.id === 'cdClass') { cs.only = e.target.value; Tables.reset('candUnits'); drawUnits(); }
     });
+    document.addEventListener('input', (e) => { if (e.target.id === 'cdSearch') { cs.q = e.target.value; Tables.reset('candUnits'); drawUnits(); } });
+    document.addEventListener('submit', (e) => { if (e.target.id === 'cdForm') { e.preventDefault(); readRules(); $('#adminDialog').close(); go(); } });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#m-candidates')) return;
-      if (e.target.closest('#cdGo')) go(e.target.closest('#cdGo'));
+      const u = e.target.closest('[data-cdunit]'); if (u) { open(...u.dataset.cdunit.split('|')); window.scrollTo(0, 0); $('#m-candidates .m-back')?.focus({ preventScroll: true }); return; }
+      if (e.target.closest('[data-cdback]')) { const was = `${cs.cls}|${cs.unit}`; cs.open = false; draw(); [...$$('[data-cdunit]')].find((b) => b.dataset.cdunit === was)?.focus(); return; }
+      if (e.target.closest('[data-cdrules]')) { rulesWin(); return; }
+      if (e.target.closest('#cdGo')) go();
       const sh = e.target.closest('[data-cdshow]'); if (sh) { cs.show = sh.dataset.cdshow; Tables.reset('cand'); $('#cdOut').innerHTML = resultHtml(); }
       const a = e.target.closest('[data-cdact]');
       if (a && cs.res) {
@@ -116,9 +137,10 @@ const Candidates = (() => {
         if (a.dataset.cdact === 'xlsx') { const { head, rows } = sheet(list); Tables.exportXlsx(title, head, rows); } else print(list);
       }
     });
+    Tables.on('candUnits', drawUnits);
     Tables.on('cand', () => { if ($('#cdOut') && cs.res) $('#cdOut').innerHTML = resultHtml(); });
   }
   wire();
-  return { html, allowed };
+  return { html, allowed, open, drawn: drawUnits };
 })();
 window.Candidates = Candidates;

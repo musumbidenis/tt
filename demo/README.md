@@ -19,7 +19,7 @@ Both show an orange **DEMO** tag beside the app name.
 | Registers | Two lessons a week for weeks 1 to 3 (L6 stream B's CYB only weeks 1 and 2, so the HOD's overview shows it behind). This week is left empty for the demo. |
 | Also | CAT 1 and PRAC 1 marks for the first unit of each class, an L5 stream A DBM register waiting for the HOD's approval, a student waiting for the MIS Officer |
 
-Students set up a phone by choosing a class and any name on its list. The HOD or MIS Officer can free a name again with **Manage → Student phones → Reset phone**.
+Students set up a phone by choosing a class and any name on its list. The HOD or MIS Officer can free a name again with **Manage → People → Students → Reset phone**.
 
 ## Running a paired demo
 

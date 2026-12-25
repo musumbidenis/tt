@@ -233,7 +233,7 @@ const PoeTrainer = (() => {
         <label id="tgTrainersWrap">Trainers (pick one or more)<select id="tgTrainers" multiple size="4">${trOpts}</select></label>
         <label>Days<input type="number" id="tgDays" value="2" min="1" max="30" style="width:5rem"></label>
         <button type="button" class="btn primary small" data-act="tgrant">Grant access</button></div>`
-      : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Staff and roles.</p>'}
+      : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Manage - People - Staff.</p>'}
       ${live.length ? `<h4 class="small">In force</h4><ul class="mlist">${live.map(grantRow).join('')}</ul>` : ''}
       ${past.length ? `<details class="fold"><summary>Earlier grants (${past.length})</summary><ul class="mlist">${past.map(grantRow).join('')}</ul></details>` : ''}`;
   }

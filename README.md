@@ -31,7 +31,7 @@ Phone (works offline) ──when online──▶ Cloudflare Worker ──▶ D1 
 | **HOD** | staff code + PIN | Everything a trainer can for their own units. Plus: approve or return submitted term registers, see every class's register, and see the department overview (which units are behind on marking). |
 | **MIS Officer** | staff code + PIN | Set up the term (12 teaching weeks and the breaks). Upload the trainer loading workbook and the class register PDFs. Approve students added by trainers. Issue PINs and give roles. Receive the POE evidence trainers approved. |
 
-One person can have several roles; for example, an HOD who also teaches. Roles are set under **Manage → Staff and roles**.
+One person can have several roles; for example, an HOD who also teaches. Roles are set under **Manage → People → Staff**.
 
 ---
 
@@ -136,7 +136,7 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
    - **List of Subject**.
 
    Check the preview, then tap **Upload loading**. Every trainer gets an account; anyone listed as HOD gets the HOD role.
-3. **Class lists**: choose one or more class register PDFs from the MIS system. The same register saved as Excel, or a CSV, also works. For each file:
+3. **Class lists** (Manage → People → Classes): choose one or more class register PDFs from the MIS system. The same register saved as Excel, or a CSV, also works. For each file:
    - the app reads the class code (for example *CSCL6-25-S-RS*) and every student;
    - it ticks the streams in the loading that the class belongs to (*ICT L6CS-25SA / SB / SC*);
    - tap **Check changes** to see what will happen: who is new, who is already on the list, names spelt differently, and anyone missing from the file;
@@ -144,7 +144,7 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
    - tap **Save class list**: students are placed exactly as shown.
 
    Uploading a newer list later keeps everyone in the stream they are in; only new students are shared out, and you can still move anyone before saving. **Nobody is removed** unless you tick them as having left. To move a student between streams later, or withdraw or restore them, tap the class.
-4. **Staff and roles**: tap **Issue PIN** for each staff member and give them the PIN privately. They choose their own PIN the first time they sign in. Here you can also tick roles, or switch an account off (it is signed out everywhere).
+4. **Staff** (Manage → People → Staff): tap each staff member, then **Issue PIN**, and give them the PIN privately. They choose their own PIN the first time they sign in. Here you can also tick roles, or switch an account off (it is signed out everywhere).
 5. **Students added by trainers** appear at the top of Manage. For each one:
    - **Approve** adds them to the class (or moves them if they're on another list);
    - **Same as…** is for a typo or duplicate: their marks count for the student you pick;
@@ -188,14 +188,14 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 ## 4. HOD
 
 - **Manage → Registers to approve** lists submitted term registers. Open one, read it, add the HOD's comment, and **Approve** or **Return to trainer** (returning needs a comment).
-- **Department overview** shows, for every class and unit in the loading:
+- **Manage → Reports → Class units** shows, with those behind first, for every class and unit in the loading:
   - the trainer;
   - lessons marked against lessons due so far, highlighted when behind;
   - the last lesson marked;
   - the attendance rate;
   - the approval status.
 
-  Tap a row to open that register.
+  Tap a row for its details, its report, who can sit and its files.
 - **Reports** covers every class in the department, not just your own units.
 
 ## QR check-in (students mark themselves)
@@ -219,7 +219,7 @@ Syncing is automatic on both sides. During a live lesson, the trainer's phone ch
 
 **Trainers** open **Reports → Marks**, choose the class and unit, and type each student's **CAT 1–3** and **PRAC 1–3** as percentages (0–100). Enter moves down the column. Every mark is saved on the phone straight away, also with no internet, and sent to the server when there is. **AVG** is the sum of the three divided by 3 (a CAT not done counts as 0). **Export Excel marksheet** gives RVNP's *Continuous Assessment Marks Sheet per Unit of Competency*: crest, Course Code and Name, Unit Code and Title, Assessment Series, the table and the Prepared / Received / Approved block.
 
-**The MIS Officer** sets the **Assessment series** in **Manage → Term** (for example *Nov/Dec 2026*), and uploads the CDACC **registration codes** under **Manage → Class lists → Upload registration codes**: any Excel or CSV with admission numbers and registration codes, a filled marksheet included. Marks can be entered before the codes are in; they are matched by admission number.
+**The MIS Officer** sets the **Assessment series** in **Manage → Term** (for example *Nov/Dec 2026*), and uploads the CDACC **registration codes** under **Manage → People → Classes → Registration codes**: any Excel or CSV with admission numbers and registration codes, a filled marksheet included. Marks can be entered before the codes are in; they are matched by admission number.
 
 With Google Drive connected, each trainer's folder also gets **Marksheets - <term>**: one tab per class and unit in the same layout, refreshed from the app within a few minutes of marks being entered. Enter marks in the app; edits in the sheet are replaced.
 
@@ -310,7 +310,7 @@ What can still lose unsent data: clearing the browser's data or uninstalling the
 
 ## Keeping D1 reads low
 
-D1's free plan allows **5 million rows read per day**. Rows read — not requests — is what counts: a query that scans a table reads every row it looks through. The System health page (**Manage → System**) shows today's reads against the limit and, in the per-action table, a **Rows read** column so the MIS Officer can see which action is heaviest.
+D1's free plan allows **5 million rows read per day**. Rows read — not requests — is what counts: a query that scans a table reads every row it looks through. The page **Manage → System → Server figures** shows today's reads against the limit and, in the per-action table, a **Rows read** column so the MIS Officer can see which action is heaviest.
 
 The Worker is already careful: phones ask a one-row "anything new?" (`pulse`) before pulling anything, the roster is skipped entirely when its version has not changed, syncs pull only what changed, and old QR check-ins are folded away so scans stay small.
 
@@ -318,7 +318,7 @@ The Worker is already careful: phones ask a one-row "anything new?" (`pulse`) be
 
 1. Create the namespace: in the dashboard, **Storage & Databases → KV → Create namespace**, name it `CACHE` (or run `npx wrangler kv namespace create CACHE`).
 2. In [`wrangler.toml`](wrangler.toml), paste the namespace id and uncomment the three `[[kv_namespaces]]` lines.
-3. Push to GitHub (or `npx wrangler deploy`). The System health page then shows **Cache on**.
+3. Push to GitHub (or `npx wrangler deploy`). **Manage → System → Server figures** then shows **Cache on**.
 
 Alternatively, bind it in the dashboard: Worker → **Bindings → Add binding → KV namespace**, variable name `CACHE`, namespace `CACHE`.
 
@@ -379,7 +379,6 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Wide screens** (a computer or a tablet held sideways) show the trainer app's tabs as a side bar on the left; phones keep the bar along the bottom.
 - **The Registers tab is gone.** A register taken earlier is reopened from the timetable on the Mark tab (choose its class, unit and week, then tap its slot). Registers are sent automatically; if one has been waiting for two days, a warning appears at the top of the app.
 - **Long tables are shown ten rows at a time** (or 25 or 50, chosen under the table): the term register, the POE students table, the department overview and the class list. Exports always contain every row.
-- **Manage → Department overview, Class lists and Staff** start folded away; tap the heading to open one. The app remembers which you opened until you leave the page.
 - There is no CSV export any more (Excel and PDF are the formats), and **Print QR ID cards** is visible but switched off. To bring it back, delete the word `disabled` on the `printQR` button in index.html; the code is still there.
 
 ## Changes in 4.8.0
@@ -393,10 +392,10 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 ## Changes in 4.9.0 (Worker 6.0.0)
 
 - **One trainer, several devices.** Each device now brings down the registers the trainer made on their other devices, so the timetable shows them everywhere. Every mark carries the time it was set; when two copies of a register meet (on the server or on a device), each student keeps the latest mark, so one device can no longer wipe out another's work.
-- **Earlier terms.** Reports has a **Term** choice (and Manage → Department overview has one too) for looking back at a term that has ended. Earlier terms need internet.
+- **Earlier terms.** Reports has a **Term** choice (and Manage → Reports has one too) for looking back at a term that has ended. Earlier terms need internet.
 - **Ended terms are locked.** Registers and marks entered in a term that has ended cannot be changed. The HOD or MIS Officer can open an earlier term's report and tap **Unlock for 7 days** (or **Lock again**); in Marks, locked cells show with a dashed border and the HOD or MIS Officer can unlock them from the notice above the table.
 - **One marksheet per unit for its whole life.** A unit that spans terms, with different trainers, keeps CAT 1–3 and PRAC 1–3 on one sheet; each mark remembers the term it was entered in. Marks already entered are moved across automatically the first time the new Worker runs.
-- **Archive and delete a class** (MIS Officer). Open a class under Manage → Class lists and tap **Archive**: it disappears from day-to-day screens, nothing is deleted, and **Bring back** undoes it. An archived class can then be **deleted for good**: you type its name to confirm, a file with everything about it is saved to the device first, and the Google Drive copies are never touched.
+- **Archive and delete a class** (MIS Officer). Open a class under Manage → People → Classes and tap **Archive**: it disappears from day-to-day screens, nothing is deleted, and **Bring back** undoes it. An archived class can then be **deleted for good**: you type its name to confirm, a file with everything about it is saved to the device first, and the Google Drive copies are never touched.
 - **Sortable tables.** Tap a column heading to sort (tap again to reverse) in the POE students table, the class list, the marks table and the department overview.
 
 ## Changes in 4.10.0 (Worker 6.1.0)
@@ -407,7 +406,7 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 ## Changes in 4.11.0 (Worker 6.2.0)
 
 - **Absences tab** (HOD and MIS Officer). Set "Tell me about students who have missed more than N lessons of a unit"; the tab's dot shows how many students are over it. The list is searchable, sortable, 30 to a page, can look back at earlier terms, and saves as **Excel** or **PDF**. A double lesson counts as two.
-- **First-time PIN** (Manage → Staff and roles). The MIS Officer sets one PIN; anyone without their own PIN signs in with it and then chooses their own. Resetting a PIN (MIS Officer only) sends someone back to the first-time PIN, or issues a one-off PIN.
+- **First-time PIN** (Manage → People → Staff → First-time PIN). The MIS Officer sets one PIN; anyone without their own PIN signs in with it and then chooses their own. Resetting a PIN (MIS Officer only) sends someone back to the first-time PIN, or issues a one-off PIN.
 - **Hours per lesson** is set by the MIS Officer with the term (Manage → Term). The register legend now reads "Late counts - 50%, Excused counts - 100%".
 - **Lunch** can be chosen on the timetable for a CAT or extra attendance (never a lesson).
 - **Tables start at 30 rows a page.**
@@ -437,7 +436,7 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 
 ## Changes in 4.15
 
-- **Reset phone** in **Manage → Student phones** (HOD and MIS Officer): frees a student whose phone was changed, lost or reset, or who needs another browser. The next phone they set up becomes theirs; their records stay. Each reset is audited.
+- **Reset phone** in **Manage → People → Students** (HOD and MIS Officer): frees a student whose phone was changed, lost or reset, or who needs another browser. The next phone they set up becomes theirs; their records stay. Each reset is audited.
 - Messages to students now say a phone or browser is already registered, and to ask the HOD or MIS Officer.
 - **Demo copy** for showing trainers and students: the same apps and server at their own address with their own database of invented data (3 classes, 2 units each, 10 trainers). `python demo/demo.py setup` makes it, `reset` refills it before each demo. See [demo/README.md](demo/README.md).
 
@@ -595,6 +594,16 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **CAT and practical columns come from CAT Attendances.** Each is a column in the week it was done, headed *CAT 1* or *PRAC 3*, with each student's mark. They do not count in the hours or the percentage. There are no CAT weeks to tick in the term settings any more.
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
+
+## Changes in 4.87 (server 7.44.0, bridge 1.18.0)
+
+- **Manage → Reports, People and System are laid out again.** Reports (Class units, Candidates, Files) and People (Students, Staff, Classes, Helpers) show one list at a time, chosen by small tabs. Each row opens a window with the details and what can be done.
+- **Reports opens with who is behind** (HOD). From a class unit: its report, who can sit, and its files.
+- **One search finds any student, staff member or class** (MIS Officer).
+- **System is a short list**: whether everything is working, then Backup, Google Drive, Errors and Server figures, each with its own page.
+- Files starts with nothing ticked. A student's phone, registration code and POE helper are in one place. Deleting a staff account sits apart from the everyday buttons.
+- What could not be read says why and has **Try again**.
+- Only the layout changed: who may do what, the PIN steps, the records and the reports are as before. No database, server or Drive bridge change.
 
 ## Changes in 4.86 (server 7.44.0, bridge 1.18.0)
 

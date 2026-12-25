@@ -49,7 +49,15 @@ const Finder = (() => {
     { tab: 'manage', at: '#m-signoffs .list-tools', search: '#soSearch', status: '#soStatus', sort: '#soSort', pick: 'so', key: 'signoffs', list: '#soList', noun: 'register' },
     { tab: 'manage', at: '#m-marksheets .ms-pick', search: '#msSearch', status: '#msStatus', pick: 'ms', key: 'marksheets', list: '#m-marksheets .ms-out', noun: 'marksheet',
       sort: [['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1]] },
-    { tab: 'manage', at: '#m-staff .list-tools', search: '#staffSearch', sort: '#staffSort', pick: 'staff', list: '#m-staff ul.staff', noun: 'staff member', count: () => $('#m-staff ul.staff').querySelectorAll(':scope > li:not([hidden])').length },
+    { tab: 'manage', at: '#m-overview .ov-tools', search: '#ovSearch', status: '#ovStatus', key: 'overview', list: '#ovList', noun: 'class unit',
+      sort: () => [...($('#ovStatus') ? [['Behind first', 'behind', -1]] : []), ['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1], ...($('#ovStatus') ? [['Lowest attendance', 'pct', 1], ['Longest since marked', 'last', 1]] : [])] },
+    { tab: 'manage', at: '#m-candidates .cd-tools', search: '#cdSearch', key: 'candUnits', list: '#cdUnits', noun: 'class unit', sort: [['Class', 'cls', 1], ['Unit', 'unit', 1]] },
+    { tab: 'manage', at: '#m-bulk .bk-tools', search: '#bkSearch', pick: 'files', key: 'files', list: '#bkList', noun: () => $('#m-bulk [data-bkby][aria-pressed="true"]')?.dataset.bkby || 'class', many: () => ({ unit: 'units', trainer: 'trainers' })[$('#m-bulk [data-bkby][aria-pressed="true"]')?.dataset.bkby] || 'classes',
+      sort: [['Name', 'label', 1], ['Most units', 'n', -1]] },
+    { tab: 'manage', at: '#m-phones .stu-tools', search: '#phoneSearch', status: '#phoneStatus', pick: 'phone', key: 'phones', list: '#phoneList', noun: 'student',
+      sort: [['Name', 'name', 1], ['Class', 'cls', 1], ['Phone used last', 'seen', -1]] },
+    { tab: 'manage', at: '#m-classes .cls-tools', search: '#clsSearch', key: 'classes', list: '#clsList', noun: 'class', many: 'classes', sort: [['Name', 'g', 1], ['Most students', 'n', -1]] },
+    { tab: 'manage', at: '#m-staff .list-tools', search: '#staffSearch', status: '#staffStatus', sort: '#staffSort', pick: 'staff', list: '#m-staff ul.staff', noun: 'staff member', count: () => $('#m-staff ul.staff').querySelectorAll(':scope > li:not([hidden])').length },
     { tab: 'manage', at: '#unitsBox .un-tools', search: '#unitsSearch', status: '#unitsStatus', pick: 'units', key: 'units', list: '#unitsList', noun: 'unit',
       sort: [['Name', 'name', 1], ['Code', 'code', 1]] },
   ];
@@ -137,7 +145,8 @@ const Finder = (() => {
       : `<button type="button" class="fx-tok must" data-fx="only.${n}" aria-label="${esc(p.label)}: ${esc(p.token)}. Change"><span>${esc(p.token)}</span>${DOWN}</button>`)).join('')
       + (other ? `<button type="button" class="fx-tok" data-fx="all" aria-label="Remove ${esc(other.label)}"><span>${esc(other.label)}</span>${X}</button>` : ''));
     const some = list.some((p) => p.kind !== 'number' && p.token), can = list.length > 0;
-    const hint = !search ? 'Filter' : some ? 'Search' : can ? 'Search or filter' : search.placeholder;
+    const said = search?.placeholder.startsWith('Find ') ? search.placeholder : '';   // a list that says what can be found keeps its words
+    const hint = !search ? 'Filter' : said && !some ? said : some ? 'Search' : can ? 'Search or filter' : search.placeholder;
     if (st.input.placeholder !== hint) { st.input.placeholder = hint; st.input.setAttribute('aria-label', search ? (can ? 'Search or filter' : search.getAttribute('aria-label') || hint) : 'Filter'); }
     if (search && !st.focus && st.input.value !== search.value) st.input.value = search.value;
     hide(st.fld, !search && !can);

@@ -533,13 +533,17 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 - **Search** by class, unit or trainer; the order can be newest first, oldest first, by class, by unit or by trainer. The list shows 30 at a time.
 - Tap one to open the register, read it, add the HOD's comment, then **Approve register** or **Return to trainer** (returning needs a comment).
 
-### 9.2 Department overview
+### 9.2 Reports: class units, candidates and files
 
-**Manage → Department overview** shows, for every class and unit in the loading: the trainer, lessons marked against lessons due so far, the last lesson marked, the attendance rate and the approval status. Rows that are behind on marking are highlighted.
+**Manage → Reports** has three small tabs. The Internal Assessment Officer sees Candidates only.
 
-- Tap **Show the class units** to open the table (it starts folded away).
-- Tap a column heading to sort; choose a **Term** to look back.
-- Tap a row to open that register in Reports.
+**Class units** (HOD) opens with the class units that are behind on marking first. The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer, and choose an earlier term under the search box to look back. The MIS Officer has the same list without the marking figures.
+
+Tap a class unit to see lessons marked against lessons due, the last lesson, the attendance rate, whether the term register is approved, and each student's attendance. From there: **Open the report**, **Who can sit**, or **Make files**.
+
+**Candidates** answers who can sit a unit's summative assessment. Tap the class unit; the list shows straight away, with the rules in one line above it. **Change** sets the least attendance and the POE and marks needed; the rules are remembered on this device. **Excel** and **PDF** download the list.
+
+**Files** makes the registers and marksheets of many class units at once, as one zip file. Choose **By class**, **By unit** or **By trainer**, tick the rows, tap **Make files**, then choose what goes in: registers, marksheets, Excel, PDF, and whether to save them in Google Drive too.
 
 ### 9.3 Unlocking an earlier term's registers and marks
 
@@ -550,7 +554,11 @@ When a new term starts, every register and mark from the previous term is **lock
 
 The unlock lasts 7 days, then the register locks again by itself. Registers that a device had not sent before the term ended are still accepted: only changes are locked.
 
-### 9.4 Student phones (HOD and MIS Officer)
+### 9.4 Students and their phones (HOD and MIS Officer)
+
+**Manage → People → Students** lists every student, with those who have **No phone** counted under the coloured line. Tap a student to see their class, admission number, registration code, phone and POE helper.
+
+The MIS Officer's search box finds a student, a staff member or a class from any of the lists in People: matches from the other lists show above the list.
 
 A student checks in and sends evidence only from the phone they set up, and only in the browser they set it up in. Another browser on the same phone counts as another phone. If a student:
 
@@ -560,9 +568,10 @@ A student checks in and sends evidence only from the phone they set up, and only
 
 they see *"already registered on another phone or browser"*. To free them:
 
-1. Open **Manage → Student phones** and tap **Show registered phones**.
-2. **Search** by name, admission number or class (tap a heading to sort).
-3. Tap **Reset phone** on the student's row and confirm.
+1. Open **Manage → People → Students** and find the student by name, admission number or class.
+2. Tap the student, then **Reset phone**, and confirm.
+
+To reset several at once, tick them and use the bar at the bottom.
 
 The next phone or browser the student sets up becomes theirs. Their old phone stops checking in. Their check-ins, evidence and attendance stay. Each reset is recorded with who did it and when.
 
@@ -574,21 +583,23 @@ The next phone or browser the student sets up becomes theirs. Their old phone st
 
 Students keep their documents in their own Drive, and a student's college account is removed when they leave. So approved documents are copied into the **backup account's** Drive (for example ictpoe@rvnp.ac.ke), in a folder called **The ARK - Archive**, sorted by class and student. Only the approved version is copied.
 
-**Manage → Backup** shows:
+**Manage → System** says in one line whether everything is working. Under it is one line for each part, with a coloured dot and what needs a look: **Backup**, and for the MIS Officer also **Google Drive**, **Errors** and **Server figures**. Tap a line to open its page; **Check again** asks the server afresh.
 
-- **How full the backup account's Drive is**, as a bar (for example *41 GB of 50 GB used*): the account's own use against the space typed in Manage → Google Drive.
+**Manage → System → Backup** shows:
+
+- **How full the backup account's Drive is**, as a bar (for example *41 GB of 50 GB used*): the account's own use against the space typed in Manage → System → Google Drive.
 - **The last backup**: how many documents were copied, how many had been changed by the student after sending, and how many could not be copied. **Try these again** retries the ones that failed (usually because the student deleted the file or stopped sharing it).
-- How many approved documents are **waiting** for the next backup.
+- How many approved documents are **waiting** for the next backup, and when the **trainers' files** were last copied.
 
 To back up:
 
-- Tap **Back up now**. It starts within a few minutes; a large backup carries on over several runs.
+- Tap **Back up now** (or **Back up trainers' files**). It starts within a few minutes; a large backup carries on over several runs.
 - Or choose **Repeat** (every day, week or month) and the hour, and tap **Save**.
 
 **When the Drive fills up.** From **80% full**, a warning appears here and a dot on the Manage tab, for the HOD and the MIS Officer. At **95%** backups stop, so the Drive never fills up halfway through. Then either:
 
 - ask IT to give the backup account **more Google Drive space**, or
-- **switch to another college account**: set up the Drive bridge under that account (Technical Documentation, 4.3) and change the **Backup account** in Manage → Google Drive. Copies already made stay in the old account.
+- **switch to another college account**: set up the Drive bridge under that account (Technical Documentation, 4.3) and change the **Backup account** in Manage → System → Google Drive. Copies already made stay in the old account.
 
 <p align="center">
 <img src="images/manage-backup.png" width="280" alt="Backup: storage gauge, last backup and schedule">
@@ -636,16 +647,16 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 - **A slash** (*ICT L5LIS-26S/L6LIM-26S*): the two classes learn **every unit together**. The app treats it as **one class**: one register, one report and one marksheet per unit. Upload **both** MIS class lists (here *LISL5-…* and *LISL6-…*) into it; the app suggests it for either list, and the second list does not mark the first list's students as missing.
 - **A comma** (*ICT L6ICT-26J, ICT L6ICT-26M-CT*): the classes learn **that unit together**, and other units apart. Each class gets the unit, with its own register, report and marksheet; the trainer marks them together as one lesson (see [3.1](#31-choose-the-lesson)). No class called "A, B" is made, and ones left by earlier loadings are removed when nothing uses them.
 
-**Class lists**
-1. Tap **Choose class register files** and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
+**Class lists** (Manage → People → Classes)
+1. Tap **Class lists** and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
 2. For each file the app reads the class code (for example *CSCL6-25-S-RS*) and every student, and ticks the streams in the loading the class belongs to (*ICT L6CS-25SA / SB / SC*).
 3. Tap **Check changes** to see who is new, who is already on the list, names spelt differently, and anyone missing from the file.
 4. For a class with streams, every student is listed with the stream they will go to. The first time, the list is divided into equal parts in list order (for example 82 students in 3 streams: 28, 27, 27). Tap **A / B / C** next to a student to move them, or **Split the list evenly again**.
 5. Tap **Save class list**.
 
-Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. Tap **Show the classes** to see every class with its streams and number of students, and tap a class to move a student between streams, or withdraw or restore them.
+Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. The list shows every class with its streams and number of students; tap a class to move a student between streams, or withdraw or restore them.
 
-**CDACC registration codes**: tap **Upload registration codes** and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works).
+**CDACC registration codes**: tap **Registration codes** on the same page and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works).
 
 ### 10.2 Students added by trainers
 
@@ -658,15 +669,15 @@ A newer class list that includes a pending student confirms them automatically.
 
 ### 10.3 Staff and roles
 
-Tap **Show the staff** to open the list. Each row shows the name, staff code and roles. Tap a row to change the roles, the end date, the PIN or the account. Use the box to search, and the order above the list (by name, staff code, role, or no PIN yet first).
+**Manage → People → Staff** lists everyone with their staff code and roles, and says who has no PIN yet, has ended or is switched off. Tap a row to change the roles, the end date, the PIN or the account. Use the box to search, and the order above the list (by name, staff code, role, or no PIN yet first).
 
 | Task | How |
 |---|---|
-| **First-time PIN** | In the box at the top, enter 4 to 8 digits and tap **Set** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
+| **First-time PIN** | Tap **First-time PIN**, enter 4 to 8 digits and tap **Set the PIN** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
 | **Reset a PIN** | Tap the person's row, then **Reset PIN**. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
 | **Roles** | Tap the person's row, then tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. An External Assessment Officer's row has **Account ends**: after that date the account stops working (it shows *Ended*). |
 | **Switch an account off** | Tap the person's row. **Switch off** signs them out on every device. **Switch on** restores the account. |
-| **Add a staff member** | **Add a staff member**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
+| **Add a staff member** | **Add staff**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
 
 
 <p align="center">
@@ -677,7 +688,7 @@ Tap **Show the staff** to open the list. Each row shows the name, staff code and
 
 When a class has finished:
 
-1. Tap the class under **Class lists**, then **Archive**. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
+1. Tap the class under **People → Classes**, then **Archive**. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
 2. Archived classes are listed under **Archived classes**, where **Bring back** undoes the archive.
 3. **Delete…** removes an archived class from the database for good: its students, loading in every term, registers, check-ins, marks, sign-offs and evidence records. You type the class name to confirm, and a file with everything being deleted is saved to your device first.
 
@@ -685,7 +696,7 @@ When a class has finished:
 
 ### 10.5 Google Drive
 
-**Manage → Google Drive** shows whether the Drive link is **Connected** and when it last updated.
+**Manage → System → Google Drive** shows whether the Drive link is **Connected** and when it last updated.
 
 Each trainer's Drive folder gets **Attendance register - <term>** and **Marksheets - <term>**, rewritten from the database within a few minutes of a change (edits made in the sheets are replaced). Evidence is stored as **POE / Class / Adm No - Name / Unit - CAT1 - v1.pdf**, listed in the sheet **POE - Evidence index**.
 
@@ -745,7 +756,7 @@ If a check-in is refused, the app says why:
 | Not your class | The code is for another class. |
 | Code not valid | The code was expired or not from your trainer. |
 | This device is registered to another student | Only the registered student can check in on this device. |
-| You are registered on another phone or browser | Ask the HOD or MIS Officer to reset your phone (Manage → Student phones). |
+| You are registered on another phone or browser | Ask the HOD or MIS Officer to reset your phone (Manage → People → Students). |
 | You are not on the class list any more | See your trainer. |
 
 ### 12.3 Send POE evidence
@@ -825,7 +836,7 @@ The **Submissions** tab has three lists. Tap a tab to change from one to another
 | **A slot cannot be chosen** | It is a future day, lunch for a lesson, or outside the teaching weeks; or the unit already has 5 lessons that week. |
 | **The app looks old after an update** | Close the app completely and open it again while online. It updates itself. |
 | **A student's check-in says "waiting for trainer to sync"** | It is confirmed once the trainer's device has sent the lesson. |
-| **A student changed phones, or wants another browser** | The HOD or MIS Officer taps **Reset phone** for them in **Manage → Student phones** ([9.4](#94-student-phones-hod-and-mis-officer)). |
+| **A student changed phones, or wants another browser** | The HOD or MIS Officer taps **Reset phone** for them in **Manage → People → Students** ([9.4](#94-students-and-their-phones-hod-and-mis-officer)). |
 | **"Unable to complete previous operation due to low memory"** | Chrome closed while the phone's camera app was open. Update the app (it now uses its own camera, which avoids this) and take the pages with **Take photo of a page**. |
 | **POE says it needs internet** | Evidence lives in Google Drive; connect and try again. |
 

@@ -6,7 +6,7 @@
 'use strict';
 
 const Bulk = (() => {
-  const bs = { by: 'class', picked: null, busy: false, last: null };
+  const bs = { by: 'class', q: '', busy: false, last: null, jobs: [] };
   const allowed = () => hasRole('MIS') || hasRole('HOD');
   const pairs = () => state.units.filter((u) => u.trainerCode || u.trainerName);
   /** The groups for the chosen way: each with its label and its class-units. */
@@ -20,27 +20,37 @@ const Bulk = (() => {
     }
     return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
   }
+  const WAYS = { class: ['By class', 'class', 'classes'], unit: ['By unit', 'unit', 'units'], trainer: ['By trainer', 'trainer', 'trainers'] };
   function html() {
-    const gs = groups();
-    if (!bs.picked) bs.picked = new Set(gs.map((g) => g.key));
-    const n = gs.filter((g) => bs.picked.has(g.key)).reduce((a, g) => a + g.items.length, 0);
-    const way = [['class', 'By class'], ['unit', 'By unit'], ['trainer', 'By trainer']]
-      .map(([k, l]) => `<button type="button" class="chipbtn${bs.by === k ? ' on' : ''}" data-bkby="${k}">${l}</button>`).join('');
-    return `<p class="muted small help">Every term register (with its CAT register) and marksheet of the chosen ${bs.by === 'class' ? 'classes' : bs.by === 'unit' ? 'units' : 'trainers'}, in Excel and PDF, in one go: a zip file to download, and the same files in Google Drive.</p>
-      <div class="chips" role="group" aria-label="Group the reports">${way}</div>
-      <div class="bk-picks"><label class="kchip"><input type="checkbox" data-bkall${gs.every((g) => bs.picked.has(g.key)) ? ' checked' : ''}><span>All (${gs.length})</span></label>
-        ${gs.map((g) => `<label class="kchip"><input type="checkbox" data-bkpick="${esc(g.key)}"${bs.picked.has(g.key) ? ' checked' : ''}><span>${esc(g.label)} <small>${g.items.length}</small></span></label>`).join('') || '<span class="muted">No loading for this term yet.</span>'}</div>
-      <div class="bk-opts">
-        <label class="check small"><input type="checkbox" id="bkReg" checked> Term registers and CAT registers</label>
-        <label class="check small"><input type="checkbox" id="bkMarks" checked> Marksheets</label>
-        <label class="check small"><input type="checkbox" id="bkXlsx" checked> Excel</label>
-        <label class="check small"><input type="checkbox" id="bkPdf" checked> PDF</label>
-        <label class="check small"><input type="checkbox" id="bkDrive" checked> Save in Google Drive too</label>
-      </div>
-      <div class="row-actions"><button type="button" class="btn small primary" id="bkGo"${n && !bs.busy ? '' : ' disabled'}>Make reports for ${n} class unit${n === 1 ? '' : 's'}</button>${n ? '' : ' <span class="muted small">Pick at least one.</span>'}</div>
-      <div id="bkOut" aria-live="polite">${bs.last || ''}</div>`;
+    return `<p class="muted small help">Every term register (with its CAT register) and marksheet of the ${WAYS[bs.by][2]} you select, in Excel and PDF, in one go: a zip file to download, and the same files in Google Drive.</p>
+      <div class="m-subs in" role="group" aria-label="Group the files">${Object.entries(WAYS).map(([k, [l]]) => `<button type="button" data-bkby="${k}" aria-pressed="${k === bs.by}">${l}</button>`).join('')}</div>
+      <div id="bkLast" aria-live="polite">${bs.last || ''}</div>
+      <div class="list-tools bk-tools"><input type="search" id="bkSearch" placeholder="Find a ${WAYS[bs.by][1]}" aria-label="Find a ${WAYS[bs.by][1]}" value="${esc(bs.q)}"></div>
+      <div id="bkList"></div>`;
   }
-  const redraw = () => { const s = $('#m-bulk'); if (s) { [...s.children].slice(1).forEach((c) => c.remove()); s.insertAdjacentHTML('beforeend', html()); } };
+  const shown = () => { const w = bs.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return groups().filter((g) => (Picks.only('files') ? Picks.has('files', g.key) : w.every((k) => g.label.toLowerCase().includes(k)))); };
+  function drawList() {
+    const el = $('#bkList'); if (!el) return;
+    const list = Tables.sort('files', shown(), { label: (g) => g.label, n: (g) => g.items.length }, 'label');
+    el.innerHTML = list.length ? `<ul class="mlist">${Tables.slice('files', list).map((g) => `<li class="ml-row" data-pktap>${Picks.box('files', g.key, g.label)}<span class="ml-t"><b>${esc(g.label)}</b></span><span class="ml-v muted">${plural(g.items.length, bs.by === 'unit' ? 'class' : 'unit', bs.by === 'unit' ? 'classes' : 'units')}</span></li>`).join('')}</ul>${Tables.bar('files', list)}`
+      : `<p class="muted">${bs.q ? 'Nothing matches.' : 'These show once the trainer loading is uploaded.'}</p>`;
+    Picks.sync();
+  }
+  const redraw = () => { const s = $('#m-bulk'); if (s) { [...s.children].slice(1).forEach((c) => c.remove()); s.insertAdjacentHTML('beforeend', html()); drawList(); } };
+  /** What to put in the files; opened for what is ticked in the list, or for one class unit. */
+  function options(jobs) {
+    if (bs.busy) { toast('Files are being made already', 'err'); return; }
+    bs.jobs = jobs;
+    const tick = (id, l) => `<label class="check"><input type="checkbox" id="${id}" checked> ${l}</label>`;
+    Admin.win('Make files', `${plural(jobs.length, 'class unit')}${jobs.length === 1 ? ` - ${esc(jobs[0].u.classCode)} - ${esc(jobs[0].u.name || jobs[0].u.code)}` : ''}, in one zip file`, `<div class="bk-opts">
+        ${tick('bkReg', 'Term registers and CAT registers')}${tick('bkMarks', 'Marksheets')}<hr>${tick('bkXlsx', 'Excel')}${tick('bkPdf', 'PDF')}<hr>${tick('bkDrive', 'Save in Google Drive too')}</div>
+      ${jobs.length > 12 ? `<p class="muted small">About ${jobs.length * 4} files. This may be slow on a phone.</p>` : ''}
+      <button type="button" class="btn primary wide-btn" id="bkGo">Make files</button><div id="bkOut" aria-live="polite"></div>`);
+  }
+  const ask = (cls, unit) => { const u = pairs().find((x) => x.classCode === cls && x.code === unit) || state.units.find((x) => x.classCode === cls && x.code === unit); if (u) options([{ g: { label: u.classCode }, u }]); };
+  const rowsOf = (list) => list.map((g) => ({ id: g.key, name: g.label, g }));
+  Picks.on('files', { root: '#bkList', get noun() { return WAYS[bs.by][1]; }, get many() { return WAYS[bs.by][2]; }, all: () => rowsOf(groups()), match: () => rowsOf(shown()), draw: drawList, ready: () => state.units.length > 0,
+    acts: () => [{ k: 'make', label: 'Make files', main: true, open: (rows) => options(rows.flatMap((r) => r.g.items.map((u) => ({ g: r.g, u })))) }] });
   const b64 = async (blob) => {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let s = '';
@@ -54,11 +64,10 @@ const Bulk = (() => {
     if (!want.reg && !want.marks) { toast('Tick registers, marksheets or both', 'err'); return; }
     if (!want.xlsx && !want.pdf) { toast('Tick Excel, PDF or both', 'err'); return; }
     if (!navigator.onLine) { toast('Making reports in bulk needs internet (the latest registers and marks come from the server)', 'err'); return; }
-    const jobs = groups().filter((g) => bs.picked.has(g.key)).flatMap((g) => g.items.map((u) => ({ g, u })));
-    if (!jobs.length) return;
-    if (jobs.length > 12 && !confirm(`This makes about ${jobs.length * 4} files and may be slow on a phone. Continue?`)) return;
+    const jobs = bs.jobs;
+    if (!jobs.length || bs.busy) return;
     bs.busy = true; btn.disabled = true;
-    const out = $('#bkOut'), zip = new JSZip(), run = `${todayISO()} ${new Date().toTimeString().slice(0, 5).replace(':', '.')} - ${bs.by === 'class' ? 'by class' : bs.by === 'unit' ? 'by unit' : 'by trainer'}`;
+    const say = (h) => { const o = $('#bkOut'); if (o) o.innerHTML = h; }, zip = new JSZip(), run = `${todayISO()} ${new Date().toTimeString().slice(0, 5).replace(':', '.')} - ${bs.by === 'class' ? 'by class' : bs.by === 'unit' ? 'by unit' : 'by trainer'}`;
     let ticket = null, driveUrl = '', folderUrl = '', files = 0;
     const problems = [];
     try {
@@ -69,7 +78,7 @@ const Bulk = (() => {
       const regTpl = want.reg && want.xlsx ? await (await fetch('templates/class-register.xlsx')).arrayBuffer() : null;
       for (let i = 0; i < jobs.length; i++) {
         const { g, u } = jobs[i], tag = `${u.classCode} ${u.code}`;
-        out.innerHTML = `<div class="bk-prog"><progress max="${jobs.length}" value="${i}"></progress><span>${i + 1} of ${jobs.length} - ${esc(tag)}</span></div>`;
+        say(`<div class="bk-prog"><progress max="${jobs.length}" value="${i}"></progress><span>${i + 1} of ${jobs.length} - ${esc(tag)}</span></div>`);
         await new Promise((res) => setTimeout(res));
         const made = [];
         try {
@@ -95,28 +104,26 @@ const Bulk = (() => {
           } catch (e) { problems.push(`Google Drive, ${tag}: ${e.message}`); }
         }
       }
-      out.innerHTML = '<p class="muted">Putting the zip file together…</p>';
+      say('<p class="muted">Putting the zip file together…</p>');
       const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
       download(`Reports ${run}.zip`, blob);
       bs.last = `<p class="ok-text"><b>${files} file${files === 1 ? '' : 's'}</b> made for ${jobs.length} class unit${jobs.length === 1 ? '' : 's'} - the zip file is downloading.</p>
         ${folderUrl ? `<p><a class="btn small" href="${esc(folderUrl)}" target="_blank" rel="noopener">Open the folder in Google Drive</a></p>` : ''}
         ${problems.length ? `<details class="fold"><summary class="warn-text">${problems.length} problem${problems.length === 1 ? '' : 's'}</summary><ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}`;
-      out.innerHTML = bs.last;
+      say(bs.last); const at = $('#bkLast'); if (at) at.innerHTML = bs.last;
+      Picks.clear('files');
       toast(`Reports made: ${files} files`, problems.length ? 'err' : 'ok');
-    } catch (e) { out.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
+    } catch (e) { say(`<p class="err-text">${esc(e.message)}</p>`); toast(e.message, 'err'); }
     finally { bs.busy = false; btn.disabled = false; }
   }
 
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#m-bulk')) return;
-    const by = e.target.closest('[data-bkby]'); if (by) { bs.by = by.dataset.bkby; bs.picked = null; bs.last = null; redraw(); return; }
+    const by = e.target.closest('#m-bulk [data-bkby]');
+    if (by) { bs.by = by.dataset.bkby; bs.last = null; bs.q = ''; Picks.clear('files'); Tables.reset('files'); redraw(); $(`#m-bulk [data-bkby="${bs.by}"]`)?.focus({ preventScroll: true }); return; }
     const g = e.target.closest('#bkGo'); if (g) go(g);
   });
-  document.addEventListener('change', (e) => {
-    const t = e.target; if (!t.closest?.('#m-bulk')) return;
-    if (t.matches('[data-bkpick]')) { if (t.checked) bs.picked.add(t.dataset.bkpick); else bs.picked.delete(t.dataset.bkpick); redraw(); }
-    if (t.matches('[data-bkall]')) { bs.picked = new Set(t.checked ? groups().map((x) => x.key) : []); redraw(); }
-  });
-  return { html, allowed, redraw };
+  document.addEventListener('input', (e) => { if (e.target.id === 'bkSearch') { bs.q = e.target.value; Tables.reset('files'); drawList(); } });
+  Tables.on('files', drawList);
+  return { html, allowed, redraw, drawList, ask };
 })();
 window.Bulk = Bulk;

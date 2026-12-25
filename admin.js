@@ -9,17 +9,27 @@ const Admin = (() => {
   const ROLE_LABEL = { TRAINER: 'Trainer', HOD: 'HOD', MIS: 'MIS Officer', IAO: 'Internal Assessment Officer', EAO: 'External Assessment Officer', GUEST: 'Guest (practical marks)' };
   let cache = { signoffs: [], marksheets: [], requests: [], overview: null, staff: [], phones: [], backup: null };
   let loadingPreview = null;
-  let ovSort = { key: 'classCode', dir: 1 };
   const secOpen = new Set();   // which folded-away sections the person has opened, so a refresh keeps them as they were
   const fold = (key, label, inner) => `<details class="fold" data-sec="${key}"${secOpen.has(key) ? ' open' : ''}><summary>${label}</summary>${inner}</details>`;
   const classImports = [];
 
-  const section = (id, title, inner, extra = '') => `<section class="card msec" id="${id}">
-    <div class="msec-head"><h2>${title}</h2>${extra}</div>${inner}</section>`;
+  const section = (id, title, inner) => `<section class="card msec" id="${id}" aria-label="${title}">
+    <div class="msec-head">${PAGES[id] ? '<button type="button" class="m-back" data-syspage="" aria-label="Back to System"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' : ''}<h2>${title}</h2></div>${inner}</section>`;
+  const PAGES = { 'm-backup': 1, 'm-drive': 1, 'm-errors': 1, 'm-health': 1 };   // opened from the System list
   const busy = (btn, on, label) => { if (!btn) return; btn.disabled = on; if (label) btn.dataset.label = btn.dataset.label || btn.textContent; btn.textContent = on ? label : (btn.dataset.label || btn.textContent); };
   const need = (res) => { if (!res.ok) throw new Error(res.error || 'The server refused that'); return res; };
-  const dialog = (html) => { $('#adminDialogBody').innerHTML = html; $('#adminDialog').showModal(); };
-  const closeDialog = () => $('#adminDialog').close();
+  const dialog = (html) => { const d = $('#adminDialog'); $('#adminDialogBody').innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; };
+  const closeDialog = () => { if ($('#adminDialog').open) $('#adminDialog').close(); };
+  /** A window about one thing: its name, a line under it, and the rest. */
+  const win = (title, sub, body) => dialog(`<div class="scan-head"><strong>${esc(title)}</strong><button type="button" class="btn small ghost" data-close>Close</button></div>${sub ? `<p class="muted win-sub">${sub}</p>` : ''}${body}`);
+  /** One line of a list that opens something: what it is, what is under it, what is on the right. */
+  const GO = '<svg class="ml-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const line = (attr, title, sub, right = '', before = '') => `<li class="ml-row">${before}<button type="button" ${attr}><span class="ml-t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${right ? `<span class="ml-v">${right}</span>` : ''}${GO}</button></li>`;
+  const facts = (list) => `<dl class="m-facts">${list.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  const icon = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  /** Could not be read: what the server said, and a way to ask again. */
+  const failed = (id, e) => fill(id, `<div class="m-failed"><p class="err-text">${esc(e.message)}</p><button type="button" class="btn small" data-mretry="${id}">Try again</button></div>`);
+  const words = (q) => { const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean); return (...x) => { const t = x.join(' ').toLowerCase(); return w.every((k) => t.includes(k)); }; };
 
   async function render() {
     if (!(hasRole('HOD') || hasRole('MIS') || hasRole('IAO'))) { box().innerHTML = ''; return; }
@@ -30,29 +40,28 @@ const Admin = (() => {
     const parts = [];
     if (hasRole('HOD')) parts.push(section('m-signoffs', 'Registers to approve', '<p class="muted">Loading…</p>'));
     if (hasRole('HOD') || hasRole('IAO')) parts.push(section('m-marksheets', hasRole('HOD') ? 'Marksheets' : 'Marksheets to receive', '<p class="muted">Loading…</p>'));
-    if (hasRole('HOD')) parts.push(section('m-overview', 'Department overview', '<p class="muted">Loading…</p>'));
-    if (window.Candidates?.allowed()) parts.push(section('m-candidates', 'Summative assessment candidates', Candidates.html()));
-    if (window.Bulk?.allowed()) parts.push(section('m-bulk', 'Reports in bulk', Bulk.html()));
+    if (hasRole('HOD') || hasRole('MIS')) parts.push(section('m-overview', 'Class units', '<p class="muted">Loading…</p>'));
+    if (window.Candidates?.allowed()) parts.push(section('m-candidates', 'Candidates', Candidates.html()));
+    if (window.Bulk?.allowed()) parts.push(section('m-bulk', 'Files', Bulk.html()));
     if (window.Units?.allowed()) parts.push(section('m-units', 'Units', Units.html()));
+    const wait = '<p class="muted">Loading…</p>';
     if (hasRole('MIS')) {
-      parts.push(section('m-requests', 'Students added by trainers', '<p class="muted">Loading…</p>'));
+      parts.push(section('m-requests', 'Students added by trainers', wait));
       parts.push(section('m-term', 'Term', termHtml()));
       parts.push(section('m-loading', 'Trainer loading', loadingHtml()));
-      parts.push(section('m-classes', 'Class lists', classesHtml()));
-      parts.push(section('m-phones', 'Student phones', '<p class="muted">Loading…</p>'));
-      parts.push(section('m-poelinks', 'POE submission helpers', '<p class="muted">Loading…</p>'));
-      parts.push(section('m-staff', 'Staff and roles', '<p class="muted">Loading…</p>'));
-      if (window.Health?.allowed()) parts.push(section('m-health', 'System health', Health.html()));
-      parts.push(section('m-backup', 'Backup', '<p class="muted">Loading…</p>'));
-      parts.push(section('m-drive', 'Google Drive', '<p class="muted">Loading…</p>'));
-    } else if (hasRole('HOD')) parts.push(section('m-requests', 'Students waiting for the MIS Officer', '<p class="muted">Loading…</p>'), section('m-phones', 'Student phones', '<p class="muted">Loading…</p>'), section('m-poelinks', 'POE submission helpers', '<p class="muted">Loading…</p>'), section('m-backup', 'Backup', '<p class="muted">Loading…</p>'));
+      parts.push(section('m-phones', 'Students', wait), section('m-staff', 'Staff', wait), section('m-classes', 'Classes', classesHtml()), section('m-poelinks', 'Helpers', wait));
+      parts.push(section('m-system', 'System', wait), section('m-backup', 'Backup', wait), section('m-drive', 'Google Drive', wait));
+      if (window.Health?.allowed()) parts.push(section('m-errors', 'Errors', wait), section('m-health', 'Server figures', wait));
+    } else if (hasRole('HOD')) parts.push(section('m-requests', 'Students waiting for the MIS Officer', wait), section('m-phones', 'Students', wait), section('m-poelinks', 'Helpers', wait), section('m-system', 'System', wait), section('m-backup', 'Backup', wait));
     if (hasRole('HOD') || hasRole('MIS')) parts.push(section('m-registers', 'Saved registers', regsHtml()));
-    box().innerHTML = groupTabs(parts) + parts.join('');
+    sysPage = '';
+    box().innerHTML = groupTabs(parts) + subTabs(parts) + parts.join('');
+    drawSystem(); drawClassList(); window.Bulk?.drawList(); window.Candidates?.drawn();
     showGroup_();
     const jobs = [];
-    if (hasRole('HOD')) jobs.push(loadSignoffs(), loadOverview());
+    if (hasRole('HOD')) jobs.push(loadSignoffs());
     if (hasRole('HOD') || hasRole('IAO')) jobs.push(loadMarksheets());
-    if (hasRole('HOD') || hasRole('MIS')) jobs.push(loadRequests(), loadPhones(), loadBackup(), loadPoeLinks());
+    if (hasRole('HOD') || hasRole('MIS')) jobs.push(loadOverview(), loadRequests(), loadPhones(), loadBackup(), loadPoeLinks());
     if (hasRole('MIS')) jobs.push(loadStaff().then(loadDrive));
     if (window.Health?.allowed()) jobs.push(Health.load());
     if (window.Units?.allowed()) jobs.push(Units.load());
@@ -62,24 +71,52 @@ const Admin = (() => {
 
   /* Manage is split into groups, like Reports: only one group's sections show at a time (less to scroll through). */
   const GROUPS = [['approvals', 'Approvals', ['m-signoffs', 'm-marksheets', 'm-requests']], ['reports', 'Reports', ['m-overview', 'm-candidates', 'm-bulk']],
-    ['setup', 'Term and classes', ['m-term', 'm-loading', 'm-registers']], ['units', 'Units', ['m-units']], ['people', 'People', ['m-classes', 'm-staff', 'm-phones', 'm-poelinks']], ['system', 'System', ['m-health', 'm-backup', 'm-drive']]];
+    ['setup', 'Term and classes', ['m-term', 'm-loading', 'm-registers']], ['units', 'Units', ['m-units']], ['people', 'People', ['m-phones', 'm-staff', 'm-classes', 'm-poelinks']], ['system', 'System', ['m-system', 'm-backup', 'm-drive', 'm-errors', 'm-health']]];
+  /* Reports and People show one list at a time, chosen by small tabs. System opens on a short list; each line has its own page. */
+  const SUBS = { reports: [['m-overview', 'Class units'], ['m-candidates', 'Candidates'], ['m-bulk', 'Files']], people: [['m-phones', 'Students'], ['m-staff', 'Staff'], ['m-classes', 'Classes'], ['m-poelinks', 'Helpers']] };
+  const sub = { reports: '', people: '' };
+  let sysPage = '';
   let group = (() => { try { return localStorage.getItem('manageGroup') || ''; } catch { return ''; } })();
   function groupTabs(parts) {
     const html = parts.join(''), have = GROUPS.filter(([, , ids]) => ids.some((id) => html.includes(`id="${id}"`)));
     if (!have.some(([k]) => k === group)) group = have[0]?.[0] || '';
     return have.length > 1 ? `<div id="manageMode" class="view-tabs manage-mode" role="group" aria-label="Show">${have.map(([k, l]) => `<button type="button" data-mgroup="${k}" aria-pressed="${k === group}">${l}${k === 'approvals' ? ' <span class="mg-n" hidden></span>' : ''}</button>`).join('')}</div>` : '';
   }
+  function subTabs(parts) {
+    const html = parts.join('');
+    return Object.entries(SUBS).map(([g, list]) => {
+      const have = list.filter(([id]) => html.includes(`id="${id}"`));
+      if (!have.some(([id]) => id === sub[g])) sub[g] = have[0]?.[0] || '';
+      return have.length > 1 ? `<div class="m-subs" data-of="${g}" role="group" aria-label="Show" hidden>${have.map(([id, l]) => `<button type="button" data-msub="${id}">${l}</button>`).join('')}</div>` : '';
+    }).join('');
+  }
   function showGroup_() {
     const ids = GROUPS.find(([k]) => k === group)?.[2] || [];
-    for (const s of box().querySelectorAll('section.msec')) s.hidden = !!$('#manageMode') && !ids.includes(s.id);
+    const on = (id) => (!$('#manageMode') || ids.includes(id)) && (!(group in SUBS) || id === sub[group]) && (group !== 'system' || id === (sysPage || 'm-system'));
+    for (const s of box().querySelectorAll('section.msec')) s.hidden = !on(s.id);
+    for (const t of box().querySelectorAll('.m-subs[data-of]')) {
+      t.hidden = t.dataset.of !== group;
+      for (const b of t.children) b.setAttribute('aria-pressed', String(b.dataset.msub === sub[t.dataset.of]));
+    }
     $$('#manageMode [data-mgroup]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mgroup === group)));
   }
   document.addEventListener('click', (e) => {
+    const t = e.target.closest('.m-subs [data-msub]');
+    if (t) { sub[group] = t.dataset.msub; showGroup_(); return; }
+    const pg = e.target.closest('#manage [data-syspage]');
+    if (pg) {
+      const from = sysPage; sysPage = pg.dataset.syspage; showGroup_(); window.scrollTo(0, 0);
+      (sysPage ? $(`#${sysPage} .m-back`) : $(`#m-system [data-syspage="${from}"]`))?.focus({ preventScroll: true });
+      return;
+    }
     const b = e.target.closest('#manageMode [data-mgroup]'); if (!b) return;
-    group = b.dataset.mgroup;
+    group = b.dataset.mgroup; sysPage = '';
     try { localStorage.setItem('manageGroup', group); } catch { /* private mode */ }
     showGroup_();
   });
+
+  /** Opens one list of a part: a person found while searching another list, or a class unit's candidates. */
+  function goTo(g, id) { group = g; if (g in SUBS) sub[g] = id; closeDialog(); showGroup_(); window.scrollTo(0, 0); }
 
   function fill(id, html) { const el = $('#' + id); if (el) replaceBody(el, html); }
   function replaceBody(el, html) {
@@ -100,8 +137,14 @@ const Admin = (() => {
     return (!q || li.dataset.q.includes(q)) && (!grpConn || li.dataset.conn === grpConn);
   };
   function filterGrp() { $$('#adminDialog .students li').forEach((li) => { li.hidden = !grpHit(li); }); Picks.sync(); }
-  const staffHit = (li) => { const q = ($('#staffSearch')?.value || '').trim().toLowerCase(); return Picks.only('staff') ? Picks.has('staff', li.dataset.code) : !q || li.dataset.q.includes(q); };
-  function filterStaff() { $$('#m-staff .staff > li').forEach((li) => { li.hidden = !staffHit(li); }); Picks.sync(); }
+  const staffHit = (li) => (Picks.only('staff') ? Picks.has('staff', li.dataset.code) : (!staffShow || li.dataset.kind === staffShow) && words(staffQ)(li.dataset.q));
+  function filterStaff() {
+    const rows = $$('#m-staff .staff > li'); if (!rows.length) return;
+    rows.forEach((li) => { li.hidden = !staffHit(li); });
+    $('#staffNone').hidden = rows.some((li) => !li.hidden);
+    $('#staAlso').innerHTML = Picks.only('staff') ? '' : also(staffQ, 'sta');
+    Picks.sync();
+  }
   const notMe = (s) => lower(s.code) !== lower(me()?.code || '');
   const canMove = (r) => hasRole('MIS') || (hasRole('HOD') && isStreamMove(r.admNo, r.classCode, r.existing?.classCode));
   const reqRows = () => (cache.requests || []).filter((r) => r.status === 'pending' && canMove(r)).map((r) => ({ id: r.id, name: r.name, sub: `${r.admNo} - ${r.classCode}`, moves: !!r.existing }));
@@ -337,38 +380,64 @@ const Admin = (() => {
       closeDialog(); drawMarksheets(); refreshBadge();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
+  /* ---------- class units: the HOD sees who is behind first; the MIS Officer finds a class unit to work on ---------- */
   let ovTerm = '';
+  const ov = { q: '', cls: '', show: '' };
   async function loadOverview() {
     try {
-      const o = cache.overview = need(await api('overview', ovTerm ? { termId: ovTerm } : {}));
+      cache.overview = hasRole('HOD') ? need(await api('overview', ovTerm ? { termId: ovTerm } : {})) : { term: state.meta.term, plain: true };
       Tables.reset('overview');
       drawOverview();
-    } catch (e) { fill('m-overview', `<p class="err-text">${esc(e.message)}</p>`); }
+    } catch (e) { failed('m-overview', e); }
   }
+  const ovAll = () => (cache.overview.plain ? state.units.map((u) => ({ classCode: u.classCode, unitCode: u.code, unitName: u.name, trainerName: u.trainerName || '' })) : cache.overview.rows);
+  const isBehind = (r) => r.lessons < r.due - 1;
+  const ovRows = (show = ov.show) => { const hit = words(ov.q); return ovAll().filter((r) => (!ov.cls || r.classCode === ov.cls) && (!show || (show === 'behind') === isBehind(r)) && hit(r.classCode, r.unitCode, r.unitName, r.trainerName)); };
   function drawOverview() {
-    const o = cache.overview; if (!o) return;
-    if (!o.term) { fill('m-overview', '<p class="muted">The MIS Officer has not set up the term yet.</p>'); return; }
-    const { key, dir } = ovSort;
-    const val = (r) => (key === 'last' ? r.last || '' : key === 'pct' ? (r.pct === null ? -1 : r.pct) : key === 'signoff' ? r.signoff || '' : r[key]);
-    const rows = o.rows.sort((a, b) => {
-      const x = val(a), y = val(b);
-      const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
-      return (c || a.classCode.localeCompare(b.classCode) || a.unitCode.localeCompare(b.unitCode)) * dir;
-    });
-    const behind = rows.filter((r) => r.lessons < r.due - 1).length;
-    const page = Tables.slice('overview', rows);
-    const th = (k, label, cls = '') => `<th${cls ? ` class="${cls}"` : ''} data-sort="${k}" tabindex="0" aria-sort="${key === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="sort-ind">${key === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</span></th>`;
-    const past = (state.meta.terms || []).filter((x) => x.id !== state.meta.term?.id);
-    const termPick = past.length ? `<label class="ov-term">Term <select id="ovTerm" aria-label="Term"><option value="">${esc(state.meta.term?.duration || state.meta.term?.name || 'Current')} (current)</option>${past.map((x) => `<option value="${esc(x.id)}"${x.id === ovTerm ? ' selected' : ''}>${esc(x.duration || x.name)}</option>`).join('')}</select></label>` : '';
-    fill('m-overview', termPick + `<p class="muted">${esc(o.term.name)} - ${ovTerm ? 'ended' : `Week ${o.week} of 12`}${behind ? ` (<b class="warn-text">${behind} behind on registers</b>)` : ''}</p>`
-      + fold('overview', `Show the class units (${rows.length})`, `<div class="table-wrap"><table class="report-table overview-table"><thead><tr>${th('classCode', 'Class')}${th('unitCode', 'Unit')}${th('trainerName', 'Trainer')}${th('lessons', 'Marked', 'num')}${th('due', 'Due', 'num')}${th('last', 'Last')}${th('pct', 'Att.', 'num')}${th('signoff', 'HOD')}</tr></thead>
-        <tbody>${page.map((r) => `<tr class="${r.lessons < r.due - 1 ? 'behind' : ''}" tabindex="0" role="link" data-open="${esc(r.classCode)}|${esc(r.unitCode)}">
-          <td>${esc(r.classCode)}</td><td>${esc(r.unitCode)}<small class="sub-trainer muted">${esc(r.trainerName)}</small></td><td>${esc(r.trainerName)}</td><td class="num">${r.lessons}</td><td class="num">${r.due}</td>
-          <td>${r.last ? fmtShort(r.last) : '–'}</td><td class="num">${r.pct === null ? '–' : r.pct + '%'}</td><td>${r.signoff ? esc(r.signoff) : ''}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('overview', rows)}`));
+    const o = cache.overview; if (!o || !$('#m-overview')) return;
+    if (!o.term) { fill('m-overview', `<p class="muted">${hasRole('MIS') ? 'Set up the term first, under Term.' : 'The MIS Officer has not set up the term yet.'}</p>`); return; }
+    if (!ovAll().length && !ovTerm) { fill('m-overview', '<p class="muted">Class units show here once the trainer loading is uploaded.</p>'); return; }
+    const past = o.plain ? [] : (state.meta.terms || []).filter((x) => x.id !== state.meta.term?.id), classes = [...new Set(ovAll().map((r) => r.classCode))].sort();
+    fill('m-overview', `${o.plain ? '' : `<p class="muted m-now">${esc(o.term.name)} - ${ovTerm ? 'ended' : `Week ${o.week} of 12`}</p>`}
+      <div class="list-tools ov-tools"><input type="search" id="ovSearch" placeholder="Find a class, unit or trainer" aria-label="Find a class, unit or trainer" value="${esc(ov.q)}">
+        <select id="ovClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === ov.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        ${past.length ? `<select id="ovTerm" aria-label="Earlier term"><option value="">This term</option>${past.map((x) => `<option value="${esc(x.id)}"${x.id === ovTerm ? ' selected' : ''}>${esc(x.duration || x.name)}</option>`).join('')}</select>` : ''}
+        ${o.plain ? '' : '<select id="ovStatus" aria-label="Registers"></select>'}</div>
+      <div id="ovList"></div>`);
+    drawOvList();
   }
+  function drawOvList() {
+    const el = $('#ovList'); if (!el) return;
+    const plain = cache.overview.plain, any = ovRows(''), behind = any.filter(isBehind).length;
+    if (!plain) $('#ovStatus').innerHTML = `<option value="">All</option>${[['behind', 'Behind', 'a', behind], ['ok', 'Up to date', 'g', any.length - behind]].map(([k, l, c, n]) => `<option value="${k}" data-c="${c}" data-n="${n}"${k === ov.show ? ' selected' : ''}>${l}</option>`).join('')}`;
+    const list = Tables.sort('overview', ovRows().sort((a, b) => a.classCode.localeCompare(b.classCode) || a.unitName.localeCompare(b.unitName)),
+      { behind: (r) => (isBehind(r) ? r.due - r.lessons : 0), cls: (r) => r.classCode, unit: (r) => r.unitName, trainer: (r) => r.trainerName, last: (r) => r.last || '0', pct: (r) => r.pct }, plain ? 'cls' : '-behind');
+    el.innerHTML = list.length ? `<ul class="mlist">${Tables.slice('overview', list).map((r) => line(`data-ovopen="${esc(r.classCode)}|${esc(r.unitCode)}"`, r.unitName || r.unitCode, `${r.classCode} - ${r.trainerName || 'no trainer'}`,
+      plain ? '' : `<span class="ml-x">${r.last ? `Last marked ${fmtShort(r.last)}` : 'Not marked yet'}</span><span class="ml-x">${r.pct === null ? '' : `${r.pct}% attendance`}</span><span${isBehind(r) ? ' class="warn-text"' : ''}>${r.lessons} of ${r.due}<small>${isBehind(r) ? `${r.due - r.lessons} behind` : 'marked'}</small></span>`)).join('')}</ul>${Tables.bar('overview', list)}`
+      : `<p class="muted">${ov.show === 'behind' && !ov.q && !ov.cls ? 'Nobody is behind.' : 'Nothing matches.'}</p>`;
+  }
+  /** One class unit: its figures, its students' attendance, and what can be done with it. */
+  async function openUnitWin(key) {
+    const r = ovAll().find((x) => `${x.classCode}|${x.unitCode}` === key); if (!r) return;
+    const plain = cache.overview.plain;
+    win(r.unitName || r.unitCode, `${esc(r.classCode)} - ${esc(r.unitCode)} - ${esc(r.trainerName || 'no trainer')}`, `${ovTerm ? '' : `<div class="win-acts"><button type="button" class="btn primary" data-open="${esc(key)}">Open the report</button>
+        ${window.Candidates?.allowed() ? `<button type="button" class="btn" data-ovcand="${esc(key)}">Who can sit</button>` : ''}${window.Bulk?.allowed() ? `<button type="button" class="btn" data-ovfiles="${esc(key)}">Make files</button>` : ''}</div>`}
+      ${plain ? '' : facts([['Lessons marked', `<span${isBehind(r) ? ' class="warn-text"' : ''}>${r.lessons} of ${r.due}</span>`], ['Last marked', r.last ? fmtShort(r.last) : 'Not yet'], ['Attendance', r.pct === null ? 'None yet' : `${r.pct}%`], ['Term register', r.signoff ? esc(SIGNED[r.signoff] || r.signoff) : 'Not sent']])}
+      <div id="ovStudents" data-key="${esc(key)}"></div>`);
+    if (plain || ovTerm || state.reportTerm) return;
+    try {
+      const { r: rep } = await reportFor(r.classCode, r.unitCode), at = $('#ovStudents');
+      if (!at || at.dataset.key !== key || !rep.list.some((x) => pctOf(x) !== null)) return;
+      const low = Number(state.settings.threshold || 75);
+      at.innerHTML = `<ul class="mlist m-plain">${rep.list.map((x) => ({ x, p: pctOf(x) })).sort((a, b) => (a.p ?? 101) - (b.p ?? 101)).map(({ x, p }) => `<li class="ml-row"><span class="ml-t"><b>${esc(x.name)}</b><small>${esc(x.admNo)}</small></span><span class="ml-v${p !== null && p < low ? ' err-text' : ''}">${p === null ? '–' : `${p}%`}</span></li>`).join('')}</ul>`;
+    } catch { /* offline or not marked: the figures above are enough */ }
+  }
+  const SIGNED = { submitted: 'With the HOD', approved: 'Approved', returned: 'Returned' };
+  const pctOf = (x) => (Number.isFinite(x.pct) ? Math.round(x.pct) : null);
 
   function openReport(key) {
     const [cls, unit] = key.split('|');
+    closeDialog();
     window.openReport(cls, unit);
   }
 
@@ -525,7 +594,7 @@ const Admin = (() => {
       if (archived) $('#m-loading').insertAdjacentHTML('beforeend', fold('archivedClasses', `Archived - gone from this loading (${archived})`,
         `<p class="muted small">These classes were in the term's earlier loading but not in this one, so they were archived. Their registers and marks are kept; restore a class under Classes if it was dropped by mistake.</p>
         <ul class="mlist">${res.archivedClasses.map((c) => `<li><span><b>${esc(c)}</b></span></li>`).join('')}</ul>`));
-      replaceBody($('#m-classes'), classesHtml());
+      drawClasses();
       loadStaff();
     } catch (e) { toast(e.message, 'err'); busy(btn, false); }
   }
@@ -541,24 +610,25 @@ const Admin = (() => {
     }
     return groups;
   }
+  let clsQ = '';
+  function drawClasses() { drawClasses(); drawClassList(); }
+  function drawClassList() {
+    const el = $('#clsList'); if (!el) return;
+    const n = new Map(); for (const t of state.trainees) if (t.active !== false) n.set(t.classCode, (n.get(t.classCode) || 0) + 1);
+    const hit = words(clsQ), all = Tables.sort('classes', [...classGroups().entries()].filter(([g, codes]) => hit(g, ...codes)).map(([g, codes]) => ({ g, codes, n: codes.reduce((a, c) => a + (n.get(c) || 0), 0) })), { g: (x) => x.g, n: (x) => x.n }, 'g');
+    $('#clsAlso').innerHTML = also(clsQ, 'cls');
+    el.innerHTML = all.length ? `<ul class="mlist">${Tables.slice('classes', all).map((x) => line(`data-group="${esc(x.g)}"`, x.g, x.codes.length > 1 ? x.codes.map((c) => `${c.split(' ').pop()} ${n.get(c) || 0}`).join(' - ') : x.codes[0] === x.g ? '' : x.codes[0], plural(x.n, 'student'))).join('')}</ul>${Tables.bar('classes', all)}` : `<p class="muted">${clsQ ? 'No class matches.' : 'No classes yet. Upload the class lists to begin.'}</p>`;
+  }
   function classesHtml() {
-    const groups = classGroups();
     const count = (code) => state.trainees.filter((t) => t.classCode === code && t.active !== false).length;
     return `<p class="muted help">Upload the class registers from the MIS system (PDF, or the same register saved as Excel). New students are added; nobody is removed without your say.</p>
-      <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose class register files<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label>
+      <p class="muted help">Registration codes are the CDACC codes on the marksheets: upload any Excel or CSV with admission numbers and codes (a filled marksheet works). Trainers can enter marks before this.</p>
+      <div class="m-acts"><label class="btn small file-btn">${icon('upload')}Class lists<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label>
+        <label class="btn small file-btn">${icon('upload')}Registration codes<input type="file" id="regFiles" accept=".xlsx,.xlsm,.csv" multiple></label></div>
+      <p id="regResult" class="small" role="status"></p>
       <div id="classImports">${classImports.map(importCard).join('')}</div>
-      <div class="regcodes"><p class="small"><b>CDACC registration codes</b></p>
-        <p class="small help">CDACC registration codes for the marksheets: upload any Excel or CSV with admission numbers and registration codes (a filled marksheet works). Trainers can enter marks before this.</p>
-        <label class="btn small file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Upload registration codes<input type="file" id="regFiles" accept=".xlsx,.xlsm,.csv" multiple></label>
-        <span id="regResult" class="small"></span></div>
-      ${groups.size ? (() => {
-        const all = Tables.sort('classes', [...groups.entries()].map(([g, codes]) => ({ g, codes, n: codes.reduce((a, c) => a + count(c), 0) })),
-          { g: (x) => x.g, streams: (x) => x.codes.length, n: (x) => x.n }, 'g');
-        const page = Tables.slice('classes', all);
-        return fold('classes', `Show the classes (${all.length})`, `<div class="table-wrap"><table class="report-table class-table"><thead><tr>${Tables.th('classes', 'g', 'Class')}${Tables.th('classes', 'streams', 'Streams')}${Tables.th('classes', 'n', 'Students', 'num')}</tr></thead>
-          <tbody>${page.map(({ g, codes, n }) => `<tr data-group="${esc(g)}" tabindex="0" role="button"><td><b>${esc(g)}</b></td>
-            <td class="muted small">${codes.map((c) => `${esc(c.split(' ').pop())} ${count(c)}`).join(' - ')}</td><td class="num">${n}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('classes', all)}`);
-      })() : ''}
+      <div class="list-tools cls-tools"><input type="search" id="clsSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(clsQ)}"></div>
+      <div id="clsAlso"></div><div id="clsList"></div>
       ${(() => {
         const arch = archivedGroups();
         return arch.length ? fold('archived', `Archived classes (${arch.length})`, `<ul class="mlist archived-list">${arch.map((g) => `<li><span><b>${esc(g.label)}</b>
@@ -569,7 +639,7 @@ const Admin = (() => {
       ${(() => {
         const empty = state.classes.filter((c) => state.units.some((u) => u.classCode === c.code) && !/[,/]/.test(c.code) && !count(c.code)).map((c) => c.code).sort();
         return empty.length ? `<details class="mdone"><summary>${empty.length} classes in the loading have no students yet</summary><p class="small">${empty.map(esc).join(' - ')}</p>
-          <p class="muted small">Trainers see an empty register for these. Upload their class registers above and tick the matching stream.</p></details>` : '';
+          <p class="muted small">Trainers see an empty register for these. Upload their class lists and tick the matching stream.</p></details>` : '';
       })()}`;
   }
 
@@ -598,7 +668,7 @@ const Admin = (() => {
     return `<div class="card import" data-i="${i}">
       <div class="import-head"><b>${esc(imp.fileName)}</b><button type="button" class="btn small ghost" data-remove>Remove</button></div>
       <div class="grid2"><label>Class code (MIS)<input class="misCode" value="${esc(imp.misClass)}"></label><label>Duration<input value="${esc(imp.duration)}" disabled></label></div>
-      <p class="muted small">${imp.students.length} students read - first: ${esc(imp.students[0].name)} (${esc(imp.students[0].admNo)})</p>
+      <p class="muted small">${plural(imp.students.length, "student")} read - first: ${esc(imp.students[0].name)} (${esc(imp.students[0].admNo)})</p>
       ${streamsBox}${diff}
       <div class="row-actions">${d ? `<button type="button" class="btn primary" data-apply>Save class list</button>` : ''}<button type="button" class="btn${d ? '' : ' primary'}" data-preview>${d ? 'Check again' : 'Check changes'}</button></div>
     </div>`;
@@ -666,7 +736,7 @@ const Admin = (() => {
         toast(`${imp.misClass}: ${res.added.length} added${res.back?.length ? `, ${res.back.length} back for this term` : ''}${res.moved.length ? `, ${res.moved.length} moved` : ''}${imp.withdraw.length ? `, ${imp.withdraw.length} withdrawn` : ''}${split}`, 'ok');
         classImports.splice(Number(card.dataset.i), 1);
         await pullRoster({ silent: true });
-        replaceBody($('#m-classes'), classesHtml());
+        drawClasses();
         loadRequests();
       } else {
         imp.diff = res;
@@ -720,7 +790,7 @@ const Admin = (() => {
       toast(on ? `${label} archived` : `${label} is back`, 'ok');
       closeDialog();
       await pullRoster({ silent: true });
-      const el = $('#m-classes'); if (el) replaceBody(el, classesHtml());
+      drawClasses();
     } catch (e) { toast(e.message, 'err'); }
   }
   function askDelete(g) {
@@ -743,7 +813,7 @@ const Admin = (() => {
       toast(`${label} deleted. The copy is in this device's downloads.`, 'ok');
       closeDialog();
       await pullRoster({ silent: true });
-      const el = $('#m-classes'); if (el) replaceBody(el, classesHtml());
+      drawClasses();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = 'Save a copy and delete'; }
   }
   async function updateStudent(li, patch) {
@@ -758,78 +828,113 @@ const Admin = (() => {
   /* ---------- HOD and MIS: student phones ----------
    * Each student checks in from one registered phone (one browser on it). Reset frees them to set up another:
    * a new or lost phone, a reset phone, cleared browser data, or a different browser. */
-  let phoneQuery = '';
+  const people = { q: '', cls: '', show: '' };
+  const FINDALL = () => (hasRole('MIS') ? 'Find a student, staff member or class' : 'Find a student');
   async function loadPhones() {
-    try {
-      cache.phones = need(await api('phones')).phones;
-      fill('m-phones', `<p class="muted help">A student checks in only from the phone (and browser) they set up. If they change phones, clear the browser's data, or need a different browser, reset their phone here; the next one they set up becomes theirs. Their check-ins and evidence stay.</p>
-        ${fold('phones', `Show registered phones (${cache.phones.length})`, `<input type="search" id="phoneSearch" placeholder="Search name, admission no. or class" aria-label="Search student phones"><div id="phoneList"></div>`)}`);
-      $('#phoneSearch').value = phoneQuery;
-      drawPhones();
-    } catch (e) { fill('m-phones', `<p class="err-text">${esc(e.message)}</p>`); }
+    try { cache.phones = need(await api('phones')).phones; drawPeople(); } catch (e) { failed('m-phones', e); }
   }
-  const phoneList = () => {
-    const q = phoneQuery.trim().toLowerCase();
-    return (cache.phones || []).filter((p) => (Picks.only('phone') ? Picks.has('phone', p.admNo) : !q || [p.name, p.admNo, p.classCode].some((x) => String(x || '').toLowerCase().includes(q))));
+  /** Everyone on a class list, with their phone and their POE helper; also a phone whose student has left the lists. */
+  function pupils() {
+    const phone = new Map((cache.phones || []).map((p) => [lower(p.admNo), p])), help = new Map(pl.links.map((l) => [lower(l.beneficiaryAdm), l])), on = new Set();
+    const list = state.trainees.filter((t) => t.active !== false).map((t) => { const k = lower(t.admNo); on.add(k); return { admNo: t.admNo, name: t.name, classCode: t.classCode, regCode: t.regCode, phone: phone.get(k), help: help.get(k) }; });
+    for (const p of cache.phones || []) if (!on.has(lower(p.admNo))) list.push({ admNo: p.admNo, name: p.name, classCode: p.classCode, phone: p, left: true });
+    return list;
+  }
+  const pupilList = (show = people.show, all = pupils()) => {
+    if (Picks.only('phone') && show !== '') return all.filter((s) => Picks.has('phone', s.admNo));
+    const hit = words(people.q);
+    return all.filter((s) => (!people.cls || s.classCode === people.cls) && (!show || (show === 'none') === !s.phone) && hit(s.name, s.admNo, s.classCode));
   };
+  const phoneList = () => pupilList(Picks.only('phone') ? 'picked' : people.show).filter((s) => s.phone);
+  function drawPeople() {
+    if (!$('#m-phones') || !cache.phones) return;
+    const classes = [...new Set(pupils().map((s) => s.classCode))].sort();
+    fill('m-phones', `<p class="muted help">A student checks in only from the phone (and browser) they set up. If they change phones, clear the browser's data, or need a different browser, open the student and reset their phone; the next one they set up becomes theirs. Their check-ins and evidence stay.</p>
+      <div class="list-tools stu-tools"><input type="search" id="phoneSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(people.q)}">
+        <select id="phoneClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === people.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="phoneStatus" aria-label="Phone"></select></div>
+      <div id="stuAlso"></div><div id="phoneList"></div>`);
+    drawPhones();
+  }
   function drawPhones() {
-    const box = $('#phoneList'); if (!box) return;
-    const q = phoneQuery.trim(), list = Tables.sort('phones', phoneList(),
-      { name: (p) => p.name, cls: (p) => p.classCode, seen: (p) => p.lastSeen }, 'name');
-    if (!list.length) { box.innerHTML = `<p class="muted">${q ? 'Nothing matches that search.' : 'No student phones are registered yet.'}</p>`; return; }
-    const page = Tables.slice('phones', list), first = list.indexOf(page[0]);
-    box.innerHTML = `<div class="pk-line">${Picks.head('phone', `<span role="status">${plural(list.length, 'phone')}</span>`)}</div><div class="table-wrap"><table class="report-table phone-table"><thead><tr><th class="pick"><span class="sr">Select</span></th><th class="num">S/N</th>${Tables.th('phones', 'name', 'Student')}<th><span class="sr">Reset</span></th>${Tables.th('phones', 'cls', 'Class')}${Tables.th('phones', 'seen', 'Last used')}</tr></thead>
-      <tbody>${page.map((p, i) => `<tr data-adm="${esc(p.admNo)}"><td class="pick">${Picks.box('phone', p.admNo, p.name)}</td><td class="num">${first + i + 1}</td><td><b>${esc(p.name)}</b><br><small class="muted">${esc(p.admNo)}</small></td>
-        <td><button type="button" class="btn small" data-resetphone>Reset phone</button></td><td>${esc(p.classCode)}</td>
-        <td class="small" title="Set up ${esc(fmtShort(p.registeredAt))}">${esc(fmtShort(p.lastSeen))}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('phones', list)}`;
+    const box = $('#phoneList'); if (!box || !cache.phones) return;
+    const every = pupils(), any = pupilList('', every), none = any.filter((s) => !s.phone).length, only = Picks.only('phone');
+    $('#phoneStatus').innerHTML = `<option value="">All</option>${[['none', 'No phone', 'a', none], ['set', 'Phone set up', 'g', any.length - none]].map(([k, l, c, n]) => `<option value="${k}" data-c="${c}" data-n="${n}"${k === people.show ? ' selected' : ''}>${l}</option>`).join('')}`;
+    $('#stuAlso').innerHTML = only ? '' : also(people.q, 'stu');
+    const list = Tables.sort('phones', pupilList(only ? 'picked' : people.show, every), { name: (p) => p.name, cls: (p) => p.classCode, seen: (p) => p.phone?.lastSeen }, 'name');
+    if (!list.length) {
+      box.innerHTML = every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-mgo="m-classes">Upload the class lists</button>' : ''}</div>`;
+      Picks.sync(); return;
+    }
+    box.innerHTML = `<ul class="mlist">${Tables.slice('phones', list).map((s) => line(`data-stuopen="${esc(s.admNo)}"`, s.name, `${s.classCode} - ${s.admNo}${s.left ? ' - not on a list' : ''}`,
+      `${s.phone ? `<span class="ml-x">Last used ${fmtShort(s.phone.lastSeen)}</span>` : ''}${s.help ? '<span class="muted">Has a helper</span>' : s.phone ? '' : '<span class="warn-text">No phone</span>'}`, s.phone ? Picks.box('phone', s.admNo, s.name) : '<span class="pk-hit"></span>')).join('')}</ul>${Tables.bar('phones', list)}`;
     Picks.sync();
   }
+  function studentWin(adm) {
+    const s = pupils().find((x) => x.admNo === adm); if (!s) return;
+    const group = [...classGroups()].find(([, codes]) => codes.includes(s.classCode))?.[0];
+    win(s.name, '', facts([['Class', esc(s.classCode)], ['Admission no.', esc(s.admNo)], s.left ? null : ['Registration code', s.regCode ? esc(s.regCode) : '<span class="muted">None yet</span>'],
+      ['Phone', s.phone ? `Last used ${esc(fmtShort(s.phone.lastSeen))}` : '<span class="warn-text">None</span>'], s.phone ? ['Set up', esc(fmtShort(s.phone.registeredAt))] : null, ['POE helper', s.help ? esc(s.help.hostName) : 'None']])
+      + `<div class="win-acts">${s.phone ? `<button type="button" class="btn" data-resetphone="${esc(s.admNo)}">Reset phone</button>` : ''}
+        ${s.help ? `<button type="button" class="btn" data-plremove="${esc(s.admNo)}" data-who="${esc(s.name)}">Remove helper</button>` : s.left ? '' : `<button type="button" class="btn" data-pladd="${esc(s.classCode)}|${esc(s.admNo)}">Set a helper</button>`}
+        ${hasRole('MIS') && group ? `<button type="button" class="btn" data-group="${esc(group)}">Open the class</button>` : ''}</div>`);
+  }
   async function resetPhone(btn) {
-    const tr = btn.closest('tr'), adm = tr.dataset.adm, p = (cache.phones || []).find((x) => x.admNo === adm), who = p ? `${p.name} (${p.admNo})` : adm;
+    const adm = btn.dataset.resetphone, p = (cache.phones || []).find((x) => x.admNo === adm), who = p ? `${p.name} (${p.admNo})` : adm;
     if (!confirm(`Reset the phone for ${who}?\n\nTheir current phone stops checking in. The next phone or browser they set up becomes theirs. Their check-ins and evidence stay.`)) return;
     busy(btn, true, 'Resetting…');
     try {
       need(await api('resetPhone', { admNo: adm }));
       cache.phones = cache.phones.filter((x) => x.admNo !== adm);
-      const sum = $('#m-phones summary'); if (sum) sum.textContent = `Show registered phones (${cache.phones.length})`;
-      drawPhones();
+      closeDialog(); drawPhones();
       toast(`${p ? p.name : adm} can now set up a new phone`, 'ok');
     } catch (e) { busy(btn, false); toast(e.message, 'err'); }
+  }
+  /** Searching one list also finds people and classes that are on another (MIS Officer). */
+  function also(q, here) {
+    if (!q.trim() || !hasRole('MIS')) return '';
+    const hit = words(q), out = [], some = (id, title, rows, one) => { if (rows.length) out.push(`<h3 class="h-sub">${title}</h3><ul class="mlist">${rows.slice(0, 3).map(one).join('')}</ul>${rows.length > 3 ? `<button type="button" class="m-more" data-mgo="${id}" data-q="${esc(q)}">Show all ${rows.length}</button>` : ''}`); };
+    if (here !== 'sta') some('m-staff', 'Staff', (cache.staff || []).filter((s) => hit(s.name, s.code)), (s) => line(`data-staopen="${esc(s.code)}"`, s.name, staffSub(s)));
+    if (here !== 'cls') some('m-classes', 'Classes', [...classGroups()].filter(([g, codes]) => hit(g, ...codes)), ([g]) => line(`data-group="${esc(g)}"`, g, ''));
+    if (here !== 'stu' && cache.phones) some('m-phones', 'Students', pupils().filter((s) => hit(s.name, s.admNo, s.classCode)), (s) => line(`data-stuopen="${esc(s.admNo)}"`, s.name, `${s.classCode} - ${s.admNo}`));
+    return out.length ? `<div class="m-also" aria-label="Also found">${out.join('')}</div>` : '';
   }
 
   /* ---------- POE submission helpers: a classmate submits POE for a device-less student (POE only) ---------- */
   // A device-less student keeps their own identity everywhere; here we only say which classmate sends their POE, and to
   // which college email it is also delivered. Everything else (check-in, marks) still needs the student's own phone.
-  const pl = { cls: '', classes: [], students: [], classmates: [], links: [] };
+  const pl = { cls: '', ben: '', classes: [], students: [], classmates: [], links: [] };
   async function loadPoeLinks() {
     try {
       pl.links = need(await api('poeLinks')).links || [];
       if (!pl.classes.length) pl.classes = (need(await api('poeClass', {})).classes) || [];
       drawPoeLinks();
-    } catch (e) { fill('m-poelinks', `<p class="err-text">${esc(e.message)}</p>`); }
+    } catch (e) { failed('m-poelinks', e); }
   }
   const plOpts = (list, sel, blank) => `<option value="">${esc(blank)}</option>${list.map((s) => `<option value="${esc(s.admNo)}"${s.admNo === sel ? ' selected' : ''}>${esc(s.name)} (${esc(s.admNo)})</option>`).join('')}`;
   // The host list spans every stream of the class; show the stream when it differs from the chosen one.
   const plHostOpts = (list, blank) => `<option value="">${esc(blank)}</option>${list.map((s) => `<option value="${esc(s.admNo)}">${esc(s.name)} (${esc(s.admNo)})${s.stream && s.stream !== pl.cls ? ' - ' + esc(s.stream) : ''}</option>`).join('')}`;
   function drawPoeLinks() {
-    const links = pl.links.map((l) => `<tr><td><b>${esc(l.beneficiaryName)}</b><br><small class="muted">${esc(l.beneficiaryAdm)}</small></td>
-        <td>${esc(l.classCode)}</td><td>${esc(l.hostName)}<br><small class="muted">${esc(l.hostAdm)}</small></td><td class="small">${esc(l.email)}</td>
-        <td><button type="button" class="btn small ghost danger-text" data-plremove="${esc(l.beneficiaryAdm)}" data-who="${esc(l.beneficiaryName)}">Remove</button></td></tr>`).join('');
-    fill('m-poelinks', `<p class="muted help">For a student who has no phone of their own: choose a classmate in the same class (the same stream, or another stream of it) to scan and send that student's POE. The work is still filed as the student's own. The email is optional - add it when the student has one and their POE is shared to it and copied into their own Drive. This affects POE only — check-in and marks still need the student's own phone.</p>
-      <form id="plForm" class="pl-form">
-        <label>Class<select id="plClass"><option value="">Choose a class…</option>${pl.classes.map((c) => `<option value="${esc(c)}"${c === pl.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-        <label>Student who needs help<select id="plBen" ${pl.cls ? '' : 'disabled'}>${plOpts(pl.students, '', pl.cls ? 'Choose the student…' : 'Choose a class first')}</select></label>
-        <label>Classmate who will submit for them<select id="plHost" ${pl.cls ? '' : 'disabled'}>${plHostOpts(pl.classmates, pl.cls ? 'Choose the classmate (any stream)…' : 'Choose a class first')}</select></label>
-        <label>Student's college Google email <span class="muted">(optional)</span><input type="email" id="plEmail" placeholder="name@rvnp.ac.ke - leave blank if none yet" autocomplete="off"></label>
-        <button type="submit" class="btn primary" ${pl.cls ? '' : 'disabled'}>Link them</button>
-      </form>
-      ${pl.links.length ? `<div class="table-wrap"><table class="report-table"><thead><tr><th>Student</th><th>Class</th><th>Submitted by</th><th>Their email</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${links}</tbody></table></div>`
-        : '<p class="muted small">No helpers set up yet.</p>'}`);
+    fill('m-poelinks', `<p class="muted help">For a student who has no phone of their own: a classmate in the same class (the same stream, or another stream of it) scans and sends that student's POE. The work is still filed as the student's own. This affects POE only: check-in and marks still need the student's own phone.</p>
+      <div class="m-acts"><button type="button" class="btn small" data-pladd="">${icon('plus')}Add a helper</button></div>
+      ${pl.links.length ? `<ul class="mlist">${pl.links.map((l) => line(`data-stuopen="${esc(l.beneficiaryAdm)}"`, l.beneficiaryName, `${l.classCode} - POE sent by ${l.hostName}${l.email ? ` - ${l.email}` : ''}`)).join('')}</ul>` : '<p class="muted">No helpers yet.</p>'}`);
+    drawPhones();
   }
-  async function plClassChange(cls) {
-    pl.cls = cls; pl.students = []; pl.classmates = [];
+  const plSub = 'A classmate scans and sends POE for a student who has no phone.';
+  function drawPoeForm() {
+    win('POE helper', plSub, `<form id="plForm" class="pl-form">
+        <label>Class<select id="plClass"><option value="">Choose a class…</option>${pl.classes.map((c) => `<option value="${esc(c)}"${c === pl.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label>Student who needs help<select id="plBen" ${pl.cls ? '' : 'disabled'}>${plOpts(pl.students, pl.ben, pl.cls ? 'Choose the student…' : 'Choose a class first')}</select></label>
+        <label>Classmate who will send for them<select id="plHost" ${pl.cls ? '' : 'disabled'}>${plHostOpts(pl.classmates, pl.cls ? 'Choose the classmate (any stream)…' : 'Choose a class first')}</select></label>
+        <label>Student's college Google email <span class="muted">(optional)</span><input type="email" id="plEmail" placeholder="name@rvnp.ac.ke" autocomplete="off"></label>
+        <p class="muted small">With an email, the POE is shared with the student and copied into their own Drive.</p>
+        <button type="submit" class="btn primary" ${pl.cls ? '' : 'disabled'}>Save the helper</button>
+      </form>`);
+  }
+  async function plClassChange(cls, ben = '') {
+    pl.cls = cls; pl.ben = ben; pl.students = []; pl.classmates = [];
     if (cls) { try { const r = need(await api('poeClass', { classCode: cls })); pl.students = r.students || []; pl.classmates = r.classmates || r.students || []; } catch (e) { toast(e.message, 'err'); } }
-    drawPoeLinks();
+    drawPoeForm();
   }
   async function plSave(form) {
     const beneficiaryAdm = $('#plBen')?.value || '', hostAdm = $('#plHost')?.value || '', email = ($('#plEmail')?.value || '').trim();
@@ -838,14 +943,14 @@ const Admin = (() => {
     const btn = form.querySelector('button[type=submit]'); busy(btn, true, 'Linking…');
     try {
       need(await api('poeLinkSave', { beneficiaryAdm, hostAdm, email }));
-      toast('Linked. The classmate can now send this student\'s POE.', 'ok');
+      closeDialog(); toast('Saved. The classmate can now send this student\'s POE.', 'ok');
       await loadPoeLinks();
     } catch (e) { busy(btn, false); toast(e.message, 'err'); }
   }
   async function plRemove(btn) {
     if (!confirm(`Stop ${btn.dataset.who || 'this student'} being submitted for by a classmate? Past POE stays as theirs.`)) return;
     busy(btn, true, 'Removing…');
-    try { need(await api('poeLinkRemove', { beneficiaryAdm: btn.dataset.plremove })); await loadPoeLinks(); toast('Removed', 'ok'); }
+    try { need(await api('poeLinkRemove', { beneficiaryAdm: btn.dataset.plremove })); closeDialog(); await loadPoeLinks(); toast('Helper removed', 'ok'); }
     catch (e) { busy(btn, false); toast(e.message, 'err'); }
   }
 
@@ -855,9 +960,9 @@ const Admin = (() => {
   async function loadBackup() {
     try {
       const b = cache.backup = need(await api('backupStatus'));
-      drawBackup(b);
+      cache.backupErr = ''; drawBackup(b);
       refreshBadge();
-    } catch (e) { fill('m-backup', `<p class="err-text">${esc(e.message)}</p>`); }
+    } catch (e) { cache.backupErr = e.message; failed('m-backup', e); drawSystem(); }
   }
   function drawBackup(b) {
     const r = b.report || {}, who = r.email || b.archiveEmail || 'the backup account', pct = r.limit ? Math.round((r.used / r.limit) * 100) : 0;
@@ -868,26 +973,20 @@ const Admin = (() => {
     const gauge = r.limit && Number.isFinite(Number(r.used)) && r.used !== undefined ? `<div class="gauge ${b.level}" role="img" aria-label="${pct}% used"><span style="width:${Math.min(100, pct)}%"></span></div>
       <p class="small">${esc(who)}: <b>${gb(r.used)}</b> of ${gb(r.limit)} used (${pct}%)${r.checkedAt ? ` <span class="muted">- checked ${esc(fmtTime(r.checkedAt))}</span>` : ''}</p>`
       : '<p class="muted small">The Drive bridge has not reported the backup account\'s storage yet. It does on its next hourly run.</p>';
-    const last = r.running ? `<p><b>Backing up now…</b> ${r.copied || 0} copied so far.</p>`
-      : r.finishedAt ? `<p>Last backup ${esc(fmtTime(r.finishedAt))}: <b>${r.copied || 0}</b> copied${r.changed ? `, ${r.changed} changed after sending` : ''}${r.failed ? `, <span class="err-text">${r.failed} could not be copied</span>` : ''}.</p>`
-        : r.paused ? '<p class="err-text">The last backup stopped because the Drive is nearly full.</p>' : '<p class="muted">No backup yet.</p>';
+    const bad = (n) => (n ? ` - <span class="err-text">${n} could not be copied</span>` : ''), t = r.trainers || {};
+    const last = r.running ? `Backing up now - ${r.copied || 0} so far` : r.finishedAt ? `${esc(fmtTime(r.finishedAt))} - ${r.copied || 0} copied${r.changed ? ` - ${r.changed} changed after sending` : ''}${bad(r.failed)}` : r.paused ? '<span class="err-text">Stopped: the Drive is nearly full</span>' : 'No backup yet';
     // Trainers' folders (their sheets and anything they keep there) and the Reports folder, copied at the same times.
-    const t = r.trainers || {};
-    const tline = t.running ? `<b>Copying now…</b> ${t.copied || 0} copied so far.`
-      : t.finishedAt ? `Last copied ${esc(fmtTime(t.finishedAt))} - <b>${t.copied || 0}</b> new or changed${t.same ? ` - ${t.same} unchanged` : ''}${t.failed ? ` - <span class="err-text">${t.failed} could not be copied</span>` : ''}.`
-        : t.paused ? '<span class="err-text">Stopped because the Drive is nearly full.</span>' : 'Not copied yet - they go with the next backup.';
-    const trainersBox = `<h3 class="h-sub">Trainers' files</h3><p class="muted small help">Each trainer's Drive folder (attendance and marks sheets, and anything they keep there) and the Reports folder are copied into <b>The ARK - Archive</b> too. A file is copied again only after it changes.</p>
-      <p class="small">${tline}</p>${t.errors?.length ? fold('trainerBackupErr', `${t.errors.length} problem${t.errors.length === 1 ? '' : 's'}`, `<ul class="h-facts">${t.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`) : ''}
-      <div class="row-actions"><button type="button" class="btn" data-act="trainerBackupNow"${t.running ? ' disabled' : ''}>Backup Now - Personal Drives</button></div>`;
+    const tlast = t.running ? `Copying now - ${t.copied || 0} so far` : t.finishedAt ? `${esc(fmtTime(t.finishedAt))} - ${t.copied || 0} new or changed${bad(t.failed)}` : t.paused ? '<span class="err-text">Stopped: the Drive is nearly full</span>' : 'With the next backup';
     const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === Number(b.plan.hour) ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     fill('m-backup', `${banner}
       <p class="muted help">Approved POE documents that students keep in their own Drive are copied into <b>The ARK - Archive</b> in ${esc(who)}'s Drive, so the college keeps them after a student leaves. If you change the backup account, copies already made stay where they are.</p>
+      <p class="muted help">Each trainer's Drive folder (attendance and marks sheets, and anything they keep there) and the Reports folder are copied there too. A file is copied again only after it changes.</p>
       ${gauge}
-      ${r.wrongAccount ? `<p class="err-text small">The Drive bridge runs as ${esc(r.email)}, but students share their files with ${esc(r.wrongAccount)}. Make them the same account (Manage - Google Drive - Backup account).</p>` : ''}
+      ${r.wrongAccount ? `<p class="err-text small">The Drive bridge runs as ${esc(r.email)}, but students share their files with ${esc(r.wrongAccount)}. Make them the same account (System - Google Drive - Backup account).</p>` : ''}
       ${r.lastError && !r.wrongAccount ? `<p class="err-text small">${esc(r.lastError)}</p>` : ''}
-      ${last}
-      <p class="small">${b.waiting ? `<b>${b.waiting}</b> approved and waiting for the next backup.` : 'Every approved document is backed up.'}</p>
-      ${trainersBox}
+      ${facts([['Last backup', last], ['Waiting', b.waiting ? plural(b.waiting, 'approved document') : 'Nothing'], ["Trainers' files", tlast]])}
+      <div class="win-acts"><button type="button" class="btn primary" data-act="backupNow"${b.level === 'full' ? ' disabled' : ''}>Back up now</button><button type="button" class="btn" data-act="trainerBackupNow"${t.running ? ' disabled' : ''}>Back up trainers' files</button></div>
+      ${t.errors?.length ? fold('trainerBackupErr', plural(t.errors.length, "problem with trainers' files", "problems with trainers' files"), `<ul class="h-facts">${t.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`) : ''}
       ${b.gaveUp.length ? fold('backupFailed', `${b.gaveUp.length} could not be copied`, `<ul class="mlist">${b.gaveUp.map((g) => `<li><span><b>${esc(g.name)}</b><small>${esc(g.admNo)} - ${esc(g.what)} - ${esc(g.error)}</small></span></li>`).join('')}</ul>
         <p class="muted small">Usually the student deleted the file or stopped sharing it.</p><button type="button" class="btn small" data-act="backupRetry">Try these again</button>`) : ''}
       <form id="backupForm" class="inline-form">
@@ -895,8 +994,8 @@ const Admin = (() => {
         <label class="grow">At<select id="backupHour">${hours}</select></label>
         <button class="btn">Save</button>
       </form>
-      <div class="row-actions"><button type="button" class="btn primary" data-act="backupNow"${b.level === 'full' ? ' disabled' : ''}>Back up now</button></div>
 `);
+    drawSystem();
   }
   async function backupAction(patch, btn, msg) {
     busy(btn, true, 'Saving…');
@@ -919,45 +1018,58 @@ const Admin = (() => {
       const res = need(await api('staff'));
       cache.staff = res.staff; cache.defaultPin = res.defaultPin;
       drawStaff();
-    } catch (e) { fill('m-staff', `<p class="err-text">${esc(e.message)}</p>`); }
+    } catch (e) { failed('m-staff', e); }
   }
   const STAFF_SORT = {
     name: (a, b) => (b.active - a.active) || a.name.localeCompare(b.name), code: (a, b) => (b.active - a.active) || a.code.localeCompare(b.code, undefined, { numeric: true }),
     role: (a, b) => (b.active - a.active) || ['MIS', 'HOD', 'IAO', 'EAO', 'TRAINER'].findIndex((r) => a.roles.includes(r)) - ['MIS', 'HOD', 'IAO', 'EAO', 'TRAINER'].findIndex((r) => b.roles.includes(r)) || a.name.localeCompare(b.name),
     pin: (a, b) => (b.active - a.active) || Number(a.hasPin) - Number(b.hasPin) || a.name.localeCompare(b.name) };
-  // Each person is one row; tap it for their roles, end date and PIN. A saved change redraws the list, so the open rows are kept.
-  const staffOpen = new Set();
-  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('.st-more') && d.isConnected) staffOpen[d.open ? 'add' : 'delete'](d.closest('li').dataset.code); }, true);
+  // Each person is one row; tap it for their roles, end date and PIN, in a window that follows each saved change.
+  const staffSub = (s) => `${s.code} - ${s.roles.map((r) => ROLE_LABEL[r] || r).join(', ') || 'no role yet'}${s.endsOn && s.endsOn >= todayISO() ? ` - until ${fmtShort(s.endsOn)}` : ''}`;
+  const staffKind = (s) => (!s.active ? 'off' : s.endsOn && s.endsOn < todayISO() ? 'ended' : s.hasPin ? 'ok' : 'nopin');
+  let staffShow = '', staffQ = '';
   function drawStaff() {
-    try {
-      const q = $('#staffSearch')?.value || '';
-      cache.staff.sort(STAFF_SORT[staffSort] || STAFF_SORT.name);
-      const noPin = cache.staff.filter((s) => s.active && !s.hasPin).length, def = cache.defaultPin;
-      const firstPin = `<form id="defaultPinForm" class="default-pin"><div><b>First-time PIN</b>
-          <p class="muted small">${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p><p class="muted small help">Anyone without a PIN of their own signs in with the first-time PIN, then chooses their own.</p></div>
-        <span class="dp-row"><input id="defaultPin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" aria-label="First-time PIN" autocomplete="off">
-        <button class="btn small primary">${def ? 'Change' : 'Set'}</button>${def ? '<button type="button" class="btn small ghost" data-act="clearDefaultPin">Remove</button>' : ''}</span></form>`;
-      fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${plural(noPin, 'staff member')} can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
-        ${fold('staff', `Show the staff (${cache.staff.length})`, `<div class="list-tools"><input type="search" id="staffSearch" placeholder="Search staff" aria-label="Search staff">
-        <select id="staffSort" aria-label="Sort staff"><option value="name">Name</option><option value="code">Staff code</option><option value="role">Role</option><option value="pin">No PIN yet first</option></select></div>
-        <ul class="mlist staff">${cache.staff.map((s, i) => `<li data-code="${esc(s.code)}" data-q="${esc((s.name + ' ' + s.code).toLowerCase())}" class="${s.active ? '' : 'gone'}">
-          ${notMe(s) ? Picks.box('staff', s.code, s.name) : '<span class="pk-hit"></span>'}
-          <details class="st-more"${staffOpen.has(s.code) ? ' open' : ''}><summary><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="pill">Off</span>'}${s.active && !s.hasPin ? ' <span class="pill pending">No PIN yet</span>' : ''}${s.endsOn && s.endsOn < todayISO() ? ' <span class="pill rejected">Ended</span>' : ''}
-            <small>${esc(s.code)} - ${s.roles.map((r) => ROLE_LABEL[r] || r).join(', ') || 'no role yet'}${s.endsOn && s.endsOn >= todayISO() ? ` - until ${esc(fmtShort(s.endsOn))}` : ''}</small></summary>
+    const def = cache.defaultPin;
+    cache.staff.sort(STAFF_SORT[staffSort] || STAFF_SORT.name);
+    // Without a first-time PIN, staff who have none of their own cannot sign in at all.
+    const n = (k) => cache.staff.filter((s) => staffKind(s) === k).length, KIND = { nopin: ['No PIN yet', def ? 'a' : 'r'], ended: ['Ended', 'a'], ok: ['Can sign in', 'g'], off: ['Switched off', 'n'] };
+    fill('m-staff', `<p class="muted help">Anyone without a PIN of their own signs in with the first-time PIN, then chooses their own.</p>
+      <div class="m-acts"><button type="button" class="btn small" data-act="addStaff">${icon('plus')}Add staff</button><button type="button" class="btn small" data-act="firstPin">First-time PIN${def ? '' : ': not set'}</button></div>
+      <div class="list-tools"><input type="search" id="staffSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(staffQ)}">
+        <select id="staffSort" aria-label="Sort staff"><option value="name">Name</option><option value="code">Staff code</option><option value="role">Role</option><option value="pin">No PIN yet first</option></select>
+        <select id="staffStatus" aria-label="Sign-in"><option value="">All</option>${Object.entries(KIND).map(([k, [l, c]]) => `<option value="${k}" data-c="${c}" data-n="${n(k)}"${k === staffShow ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div id="staAlso"></div>
+      <ul class="mlist staff">${cache.staff.map((s) => {
+        const k = staffKind(s);
+        return line(`data-staopen="${esc(s.code)}"`, s.name, staffSub(s), k === 'ok' ? '' : `<span class="${k === 'off' ? 'muted' : k === 'nopin' && !def ? 'err-text' : 'warn-text'}">${KIND[k][0]}</span>`, notMe(s) ? Picks.box('staff', s.code, s.name) : '<span class="pk-hit"></span>')
+          .replace('<li class="ml-row">', `<li class="ml-row${s.active ? '' : ' gone'}" data-code="${esc(s.code)}" data-kind="${k}" data-q="${esc((s.name + ' ' + s.code).toLowerCase())}">`);
+      }).join('')}</ul><p id="staffNone" class="muted" hidden>No staff member matches.</p>`);
+    $('#staffSort').value = staffSort;
+    filterStaff();
+    const open = $('#adminDialog[open] .staff-one > li');
+    if (open) { if (cache.staff.some((s) => s.code === open.dataset.code)) staffWin(open.dataset.code); else closeDialog(); }
+  }
+  function staffWin(code) {
+    const s = (cache.staff || []).find((x) => x.code === code); if (!s) return;
+    const def = cache.defaultPin, k = staffKind(s);
+    win(s.name, `${esc(s.code)}${k === 'ok' ? '' : ` - ${{ off: 'switched off', ended: 'account ended', nopin: def ? 'signs in with the first-time PIN' : '<span class="err-text">cannot sign in: no PIN yet</span>' }[k]}`}`,
+      `<ul class="staff staff-one"><li data-code="${esc(s.code)}"><b class="sr">${esc(s.name)}</b>
           <span class="roles">${['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO', 'GUEST'].map((r) => `<label class="rolechip"><input type="checkbox" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}>${ROLE_LABEL[r]}</label>`).join('')}
             ${['EAO', 'TRAINER', 'GUEST'].some((r) => s.roles.includes(r)) ? `<label class="ends small">Account ends<input type="date" data-ends value="${esc(s.endsOn || '')}"></label>` : ''}</span>
-          <span class="st-actions"><button type="button" class="btn small" data-pin>${s.hasPin ? 'Reset PIN' : def ? 'Issue own PIN' : 'Issue PIN'}</button>
-          <button type="button" class="btn small" data-active="${s.active ? '0' : '1'}">${s.active ? 'Switch off' : 'Switch on'}</button>
-          ${lower(s.code) === lower(me()?.code || '') ? '' : `<button type="button" class="btn small ghost danger-text" data-delstaff="${esc(s.code)}" data-name="${esc(s.name)}">Delete</button>`}</span></details></li>`).join('')}</ul>`)}
-        <details class="mdone"><summary>Add a staff member</summary><form id="addStaff" class="grid2">
+          <span class="win-acts"><button type="button" class="btn" data-pin>${s.hasPin ? 'Reset PIN' : def ? 'Issue own PIN' : 'Issue PIN'}</button>
+          <button type="button" class="btn" data-active="${s.active ? '0' : '1'}">${s.active ? 'Switch off' : 'Switch on'}</button></span>
+          ${notMe(s) ? `<div class="m-far"><button type="button" class="btn danger-text" data-delstaff="${esc(s.code)}" data-name="${esc(s.name)}">Delete this account</button></div>` : ''}</li></ul>`);
+  }
+  const addStaffWin = () => win('Add a staff member', '', `<form id="addStaff" class="grid2">
           <label>Staff code<input id="nsCode" required autocapitalize="characters" placeholder="ICT070"></label><label>Name<input id="nsName" required placeholder="ICT OTIENO .J"></label>
           <label>Role<select id="nsRole"><option value="TRAINER">Trainer</option><option value="IAO">Internal Assessment Officer</option><option value="EAO">External Assessment Officer (a visitor)</option><option value="GUEST">Guest - enters practical marks only</option></select></label>
           <label id="nsEndsBox">Account ends - needed for an External officer or a Guest, optional for a Trainer<input type="date" id="nsEnds"></label>
-          <button class="btn primary">Add and issue PIN</button></form></details>`);
-      $('#staffSort').value = staffSort;
-      $('#staffSearch').value = q;
-      filterStaff();
-    } catch (e) { fill('m-staff', `<p class="err-text">${esc(e.message)}</p>`); }
+          <button class="btn primary">Add and issue PIN</button></form>`);
+  function firstPinWin() {
+    const def = cache.defaultPin;
+    win('First-time PIN', 'Staff with no PIN of their own sign in with this, then choose their own.', `<p>${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p>
+      <form id="defaultPinForm"><label>${def ? 'New PIN' : 'PIN'}<input id="defaultPin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" autocomplete="off"></label>
+        <div class="win-acts"><button class="btn primary">${def ? 'Change' : 'Set the PIN'}</button>${def ? '<button type="button" class="btn" data-act="clearDefaultPin">Remove</button>' : ''}</div></form>`);
   }
   function showPin(name, code, pin) {
     dialog(`<div class="scan-head"><strong>PIN for ${esc(name)}</strong><button type="button" class="btn small ghost" data-close>Done</button></div>
@@ -998,7 +1110,7 @@ const Admin = (() => {
   /* ---------- MIS: the Google Drive bridge (attendance sheets per trainer, POE files) ---------- */
   async function loadDrive() {
     try {
-      const d = need(await api('driveStatus')), { secret, report: r, archiveEmail, quotaGb } = d;
+      const d = cache.drive = need(await api('driveStatus')), { secret, report: r, archiveEmail, quotaGb } = d;
       // Students connect their college Google account before the app lets them do anything (MIS can switch this off).
       const st2 = d.students || { total: 0, connected: 0 };
       const gateBox = d.googleReady ? `<div class="gate-setting"><label class="check"><input type="checkbox" id="requireGoogle"${d.requireGoogle ? ' checked' : ''}> Students must connect their college Google account before using the app</label>
@@ -1026,7 +1138,8 @@ const Admin = (() => {
           <span class="drive-pick">${(r.folders || []).length ? `<select data-drivefolder aria-label="Drive folder for ${esc(u.name)}">${opts(staff.get(lower(u.code))?.driveFolder || '')}</select>` : ''}
           <input type="text" data-drivelink placeholder="or paste folder link" aria-label="Folder link for ${esc(u.name)}"></span></li>`).join('')}</ul>` : ''}
         ${gateBox}${archiveBox}`);
-    } catch (e) { fill('m-drive', `<p class="err-text">${esc(e.message)}</p>`); }
+    } catch (e) { cache.drive = { error: e.message }; failed('m-drive', e); }
+    finally { drawSystem(); }
   }
 
   async function setDriveFolder(input) {
@@ -1048,6 +1161,47 @@ const Admin = (() => {
     try { need(await api('setRequireGoogle', { on })); toast(on ? 'Students must connect Google first' : 'Students can use the app without Google', 'ok'); await loadDrive(); }
     catch (err) { toast(err.message, 'err'); e.target.checked = !on; e.target.disabled = false; }
   });
+
+  /* ---------- System: is everything working, and one line for each part of it ---------- */
+  const UNREAD = 'Could not be read';
+  function sysLines() {
+    const out = [], b = cache.backup, d = cache.drive, wait = ['', 'Checking…', ''];
+    const add = (id, title, [c, small, right]) => out.push({ id, title, c, small, right });
+    if ($('#m-backup')) {
+      const r = b?.report || {}, pct = r.limit ? Math.round((r.used / r.limit) * 100) : 0;
+      add('m-backup', 'Backup', cache.backupErr ? ['a', UNREAD, ''] : !b ? wait
+        : b.level === 'full' ? ['r', `Stopped: the Drive is ${pct}% full`, ''] : r.wrongAccount ? ['r', 'The Drive bridge runs in another account', ''] : r.lastError ? ['r', 'The last backup had a problem', '']
+          : b.level === 'warn' ? ['a', `The Drive is ${pct}% full`, REPEAT[b.plan.repeat]] : b.gaveUp.length ? ['a', `${b.gaveUp.length} could not be copied`, REPEAT[b.plan.repeat]]
+            : ['g', r.running ? 'Backing up now' : r.finishedAt ? `Last ${fmtTime(r.finishedAt)}` : 'No backup yet', REPEAT[b.plan.repeat]]);
+    }
+    const h = window.Health?.allowed() ? Health.state() : null;
+    if ($('#m-drive')) {
+      const r = d?.report, bad = h?.problems.filter((p) => p[2] === 'drive') || [], lost = r?.unmatched?.length || 0;
+      add('m-drive', 'Google Drive', !d ? wait : d.error ? ['a', UNREAD, ''] : !r ? ['a', 'Not connected yet', ''] : bad.length ? [bad.some((p) => p[0] === 'full') ? 'r' : 'a', bad[0][1], '']
+        : /\/a\/macros\//.test(r.url || '') ? ['r', 'Students cannot send evidence', ''] : lost ? ['a', `${plural(lost, 'trainer')} without a folder`, 'Connected'] : ['g', d.students?.total ? `${d.students.connected} of ${d.students.total} students connected` : '', 'Connected']);
+    }
+    if (h) {
+      const of = (k) => h.problems.filter((p) => p[2] === k), e = of('errors'), s = of('server');
+      add('m-errors', 'Errors', h.error ? ['a', UNREAD, ''] : !h.ready ? wait : e.length ? ['a', e[0][1], ''] : ['g', '', h.errors ? 'None today' : 'None']);
+      add('m-health', 'Server figures', h.error ? ['a', UNREAD, ''] : !h.ready ? wait : s.length ? [s[0][0] === 'full' ? 'r' : 'a', s.length > 1 ? `${s[0][1]}, and ${s.length - 1} more` : s[0][1], ''] : ['g', 'Limits, speed and versions', '']);
+    }
+    return out;
+  }
+  function drawSystem() {
+    if (!$('#m-system')) return;
+    const list = sysLines(), red = list.some((x) => x.c === 'r'), look = list.filter((x) => x.c === 'r' || x.c === 'a').length, wait = list.some((x) => !x.c), checking = wait && !red;
+    const unread = list.some((x) => x.small === UNREAD);
+    const said = checking ? 'Checking…' : red ? 'Something needs fixing' : unread ? 'Not everything could be checked' : look ? `Working, with ${plural(look, 'thing')} to look at` : 'Everything is working', c = checking ? '' : red ? 'r' : look ? 'a' : 'g';
+    const html = `<div class="sys-head" role="status"><svg class="sys-${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${c === 'g' ? 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M8 12.200l2.800 2.800L16 9.500' : c ? 'M12 4L2.500 20h19zM12 10v4.500M12 17.200v.1' : 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7.500V12l3 2'}"/></svg><b>${said}</b></div>
+      <ul class="mlist sys-list">${list.map((x) => line(`data-syspage="${x.id}"`, x.title, x.small, esc(x.right), `<i class="sys-dot fx-${x.c || 'n'}"></i>`)).join('')}</ul>
+      <div class="sys-foot"><button type="button" class="m-more" data-act="sysRefresh">Check again</button></div>`;
+    if (drawSystem.was !== html || !$('#m-system .sys-list')) { drawSystem.was = html; const at = document.activeElement?.closest?.('#m-system') && document.activeElement.dataset; fill('m-system', html); if (at) $(at.syspage ? `#m-system [data-syspage="${at.syspage}"]` : '#m-system [data-act="sysRefresh"]')?.focus({ preventScroll: true }); }
+  }
+  async function refreshSystem(btn) {
+    busy(btn, true, 'Checking…');
+    await Promise.allSettled([loadBackup(), ...(hasRole('MIS') ? [loadDrive()] : []), ...(window.Health?.allowed() ? [Health.load()] : [])]);
+    drawSystem.was = ''; drawSystem();
+  }
 
   /* ---------- badge on the Manage tab ---------- */
   /** Is this request a move from one stream of a class to another? */
@@ -1083,7 +1237,7 @@ const Admin = (() => {
     const ds = t.closest('[data-delstaff]');
     if (ds) {
       if (!confirm(`Delete ${ds.dataset.name} (${ds.dataset.delstaff})? They can no longer sign in. Their registers and marks stay under their name.`)) return;
-      api('deleteStaff', { code: ds.dataset.delstaff }).then((r) => { need(r); toast('Staff member deleted', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
+      api('deleteStaff', { code: ds.dataset.delstaff }).then((r) => { need(r); closeDialog(); toast('Staff member deleted', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
       return;
     }
     const dt = t.closest('[data-delstudent]');
@@ -1104,15 +1258,32 @@ const Admin = (() => {
     if (del) { const g = archivedGroups().find((x) => x.label === del.dataset.delete); if (g) askDelete(g); return; }
     const go = t.closest('[data-delete-go]');
     if (go) { deleteGroup(go.dataset.deleteGo); return; }
-    const sortTh = t.closest('th[data-sort]');
-    if (sortTh) { const k = sortTh.dataset.sort; ovSort = { key: k, dir: ovSort.key === k ? -ovSort.dir : 1 }; Tables.reset('overview'); drawOverview(); return; }
+    const at = (a) => t.closest(`[data-${a}]`)?.dataset[a];
+    const again = at('mretry');
+    if (again) { ({ 'm-overview': loadOverview, 'm-phones': loadPhones, 'm-poelinks': loadPoeLinks, 'm-staff': loadStaff, 'm-backup': loadBackup, 'm-drive': loadDrive })[again]?.(); return; }
+    if (at('ovopen')) { openUnitWin(at('ovopen')); return; }
+    if (at('ovcand')) { const [c, u] = at('ovcand').split('|'); goTo('reports', 'm-candidates'); Candidates.open(c, u); return; }
+    if (at('ovfiles')) { const [c, u] = at('ovfiles').split('|'); Bulk.ask(c, u); return; }
+    if (at('stuopen')) { studentWin(at('stuopen')); return; }
+    if (at('staopen')) { staffWin(at('staopen')); return; }
+    const mg = t.closest('[data-mgo]');
+    if (mg) {
+      const q = mg.dataset.q; goTo('people', mg.dataset.mgo);
+      if (q) { if (mg.dataset.mgo === 'm-staff') { staffQ = q; staffShow = ''; drawStaff(); } else if (mg.dataset.mgo === 'm-classes') { clsQ = q; drawClasses(); } else { people.q = q; people.show = people.cls = ''; Tables.reset('phones'); drawPeople(); } }
+      return;
+    }
+    if (t.closest('[data-act="addStaff"]')) { addStaffWin(); return; }
+    if (t.closest('[data-act="firstPin"]')) { firstPinWin(); return; }
+    if (t.closest('[data-act="sysRefresh"]')) { refreshSystem(t.closest('[data-act="sysRefresh"]')); return; }
+    const pa = t.closest('[data-pladd]');
+    if (pa) { const [c, a] = pa.dataset.pladd.split('|'); pl.cls = ''; pl.ben = ''; pl.students = []; pl.classmates = []; drawPoeForm(); if (c) plClassChange(c, a); return; }
     const open = t.closest('[data-open]'); if (open) { openReport(open.dataset.open); return; }
     const bn = t.closest('[data-act="backupNow"]'); if (bn) { backupAction({ now: true }, bn, 'Backup asked for: it starts within a few minutes'); return; }
-    const tbn = t.closest('[data-act="trainerBackupNow"]'); if (tbn) { backupAction({ trainerBackupNow: true }, tbn, 'Personal Drives backup asked for: it starts within a few minutes'); return; }
+    const tbn = t.closest('[data-act="trainerBackupNow"]'); if (tbn) { backupAction({ trainerBackupNow: true }, tbn, 'Backup of trainers\' files asked for: it starts within a few minutes'); return; }
     const br = t.closest('[data-act="backupRetry"]'); if (br) { backupAction({ retry: true, now: true }, br, 'They will be tried again in the next backup'); return; }
     if (t.closest('[data-act="clearDefaultPin"]')) {
       if (confirm('Remove the first-time PIN? Staff without their own PIN will not be able to sign in.')) {
-        api('setDefaultPin', { pin: '' }).then((r) => { need(r); toast('First-time PIN removed', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
+        api('setDefaultPin', { pin: '' }).then((r) => { need(r); closeDialog(); toast('First-time PIN removed', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
       }
       return;
     }
@@ -1166,6 +1337,9 @@ const Admin = (() => {
     if (t.id === 'loadingFile' && t.files[0]) { readLoading(t.files[0]); t.value = ''; }
     if (t.closest('#loadingDepts')) drawLoadingSummary();
     if (t.id === 'ovTerm') { ovTerm = t.value; loadOverview(); }
+    if (t.id === 'ovClass' || t.id === 'ovStatus') { ov[t.id === 'ovClass' ? 'cls' : 'show'] = t.value; Tables.reset('overview'); drawOvList(); }
+    if (t.id === 'phoneClass' || t.id === 'phoneStatus') { people[t.id === 'phoneClass' ? 'cls' : 'show'] = t.value; Tables.reset('phones'); drawPhones(); }
+    if (t.id === 'staffStatus') { staffShow = t.value; filterStaff(); }
     if (t.id === 'msClass') { msCls = t.value; msUnit = ''; drawMarksheets(); return; }
     if (t.id === 'msUnit') { msUnit = t.value; drawMarksheets(); return; }
     if (t.id === 'msStatus') { msShow = t.value; drawMarksheets(); return; }
@@ -1197,22 +1371,24 @@ const Admin = (() => {
       const q = t.value.trim().toLowerCase();
       t.closest('.placement').querySelectorAll('.pl-list li').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); });
     }
-    if (t.id === 'phoneSearch') { phoneQuery = t.value; Tables.reset('phones'); drawPhones(); return; }
+    if (t.id === 'phoneSearch') { people.q = t.value; Tables.reset('phones'); drawPhones(); return; }
+    if (t.id === 'ovSearch') { ov.q = t.value; Tables.reset('overview'); drawOvList(); return; }
+    if (t.id === 'clsSearch') { clsQ = t.value; Tables.reset('classes'); drawClassList(); return; }
     if (t.id === 'soSearch') { soQuery = t.value; Tables.reset('signoffs'); drawSignoffs(); return; }
     if (t.id === 'msSearch') { msQuery = t.value; drawMarksheets(); return; }
     if (t.id === 'grpSearch') { filterGrp(); return; }
-    if (t.id === 'staffSearch') filterStaff();
+    if (t.id === 'staffSearch') { staffQ = t.value; filterStaff(); }
   });
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (d.matches?.('details.fold[data-sec]')) { if (d.open) secOpen.add(d.dataset.sec); else secOpen.delete(d.dataset.sec); }
   }, true);
-  Tables.on('overview', drawOverview);
+  Tables.on('overview', drawOvList);
   Tables.on('signoffs', drawSignoffs);
   Tables.on('phones', drawPhones);
-  Tables.on('classes', () => { const el = $('#m-classes'); if (el) replaceBody(el, classesHtml()); });
+  Tables.on('classes', drawClassList);
   document.addEventListener('keydown', (e) => {
-    const row = e.target.closest?.('tr[data-group], tr[data-open]');
+    const row = e.target.closest?.('tr[data-open]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
   });
   document.addEventListener('submit', (e) => {
@@ -1235,7 +1411,7 @@ const Admin = (() => {
       e.preventDefault();
       const pin = $('#defaultPin').value.trim();
       if (!/^[0-9]{4,8}$/.test(pin)) { toast('Use 4 to 8 digits for the first-time PIN', 'err'); return; }
-      api('setDefaultPin', { pin }).then((r) => { need(r); toast('First-time PIN saved. Tell staff privately.', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
+      api('setDefaultPin', { pin }).then((r) => { need(r); closeDialog(); toast('First-time PIN saved. Tell staff privately.', 'ok'); loadStaff(); }).catch((err) => toast(err.message, 'err'));
     }
     if (e.target.id === 'plForm') { e.preventDefault(); plSave(e.target); return; }
     if (e.target.id === 'termForm') saveTerm(e);
@@ -1246,6 +1422,13 @@ const Admin = (() => {
     }
   });
 
-  return { render, refreshBadge, redrawCandidates: () => fill('m-candidates', Candidates.html()) };
+  /** The class lists arrived after Manage was drawn: the lists made from them fill in. */
+  function listsCame() {
+    if (!$('#manage section')) return;
+    if (cache.overview?.plain) { cache.overview.term = state.meta.term; if (!$('#ovSearch') || !$('#ovList .ml-row')) drawOverview(); }
+    if (!$('#phoneList .ml-row')) drawPeople(); else drawPhones();
+    drawClassList();
+  }
+  return { render, refreshBadge, drawSystem, listsCame, win, redrawCandidates: () => { if ($('#m-candidates')) fill('m-candidates', Candidates.html()); Candidates.drawn(); } };
 })();
 window.Admin = Admin;

@@ -615,13 +615,12 @@ details.advanced[open] summary { margin-bottom: .75rem; }
 .mrow:hover { background: var(--sunk); }
 .mrow b, .mlist li > span > b, .req b { font-weight: 600; }
 .mrow small, .mlist small { display: block; color: var(--muted); font-size: .8125rem; }
-.mlist .req, .mlist.students li, .mlist.staff li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding: .7rem 1rem; }
-@media (min-width: 560px) { .mlist .req, .mlist.students li, .mlist.staff li { padding: .7rem 1.25rem; } }
+.mlist .req, .mlist.students li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding: .7rem 1rem; }
+@media (min-width: 560px) { .mlist .req, .mlist.students li { padding: .7rem 1.25rem; } }
 .mlist .req > div:first-child { flex: 1 1 260px; min-width: 0; }
 .req-actions, .st-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .st-actions select { width: auto; margin: 0; height: 40px; font-size: .875rem; }
 .mlist .gone b { text-decoration: line-through; color: var(--muted); }
-.mlist.staff li > span:first-child { flex: 1 1 220px; }
 .roles { display: flex; gap: .3rem; flex-wrap: wrap; }
 .rolechip { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-size: .8125rem; font-weight: 600; padding: .25rem .6rem; border: 1px solid var(--line-strong); border-radius: 99px; cursor: pointer; min-height: 36px; }
 .rolechip input { width: auto; height: auto; margin: 0; }
@@ -654,9 +653,6 @@ fieldset .more[open] summary { flex-basis: 100%; }
 .diff { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: .5rem .75rem; margin-bottom: .75rem; }
 .diff p { margin: .2rem 0; }
 .d-add b { color: var(--p); }
-.overview-table tr { cursor: pointer; }
-.overview-table tr.behind td { background: var(--l-soft); background: color-mix(in srgb, var(--l-soft) 60%, var(--surface)); }
-.overview-table tr:hover td { background: var(--sunk); }
 /* tables inside a card run edge to edge and scroll sideways there, not a bordered box in a card */
 .msec .table-wrap { border: 0; border-block: 1px solid var(--line); border-radius: 0; margin: .5rem -1rem 0; }
 @media (min-width: 560px) { .msec .table-wrap, .preview .table-wrap { margin-inline: -1.25rem; } }
@@ -982,7 +978,6 @@ body:not(.student) main:has(#tab-reports.active) { max-width: none; }
 .marks-table tr.dirty .mt-name b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: .4rem; border-radius: 50%; background: var(--l); vertical-align: middle; }
 .marks-table tr.gone .mt-name b { color: var(--muted); }
 .marks-actions { margin-top: .75rem; }
-.regcodes { margin: .75rem 0; padding: .75rem; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); } .regcodes p { margin: 0 0 .5rem; }
 
 /* ---------- tables: folding, paging, export ---------- */
 .fold { margin-top: .5rem; }
@@ -1013,8 +1008,6 @@ body:not(.student) main:has(#tab-reports.active) { max-width: none; }
 .poe-table tr.stu-detail .table-wrap { border: 1px solid var(--line); border-radius: var(--r-sm); }
 .poe-table td .pill { padding: .05rem .5rem; }
 .term-now { font-size: 1.0625rem; margin: .25rem 0 .75rem; }
-.class-table tr[data-group] { cursor: pointer; }
-.class-table tr[data-group]:hover td { background: var(--sunk); }
 
 /* smaller choices: the evidence filters, and the CAT weeks */
 .poe-chips { gap: .3rem; }
@@ -1090,8 +1083,6 @@ th[data-tsort]:hover { color: var(--ink); }
 .marks-table input.mk.locked { background: var(--sunk); color: var(--muted); border-style: dashed; }
 .report-lock { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; justify-content: space-between; padding: .6rem .85rem; margin: .5rem 0; border-radius: var(--r-sm); background: var(--l-soft); color: var(--ink); font-size: .9rem; }
 .archive-row { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
-.ov-term { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font-weight: 600; }
-.ov-term select { width: auto; margin: 0; height: 38px; }
 .archived-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
 .archived-list li small { display: block; color: var(--muted); }
 .list-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .25rem 0 .5rem; }
@@ -1105,11 +1096,6 @@ th[data-tsort]:hover { color: var(--ink); }
 .timetable.lunch-open { grid-template-columns: 3.1rem repeat(3, minmax(0, 1fr)) minmax(2.4rem, .75fr) repeat(3, minmax(0, 1fr)); }
 .tt-cell.lunch:not(.have):not(.picked) { background: var(--l-soft); background: color-mix(in srgb, var(--l-soft) 55%, var(--surface)); }
 .item-tag.small-tag { font-size: .65rem; padding: 0 .35rem; line-height: 1.4; vertical-align: .15em; }
-.default-pin { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; justify-content: space-between; padding: .75rem; margin: 0 0 .75rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sunk); }
-.default-pin p { margin: .15rem 0 0; }
-.default-pin .dp-row { display: flex; gap: .4rem; align-items: center; }
-.default-pin input { width: 9rem; height: 38px; margin: 0; }
-.mlist.staff li .sn { flex: 0 0 auto; width: 1.75rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .alert-limit { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 .alert-limit label { margin: 0; flex: 1 1 18rem; }
 .alert-limit .input-suffix input { width: 5rem; }
@@ -1136,7 +1122,6 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 .crop-actions { flex-wrap: wrap; }
 
 /* ---------- 4.12: staff code column, lunch, the college logo in the student profile ---------- */
-.mlist.staff li .st-code { width: 4.5rem; font-weight: 600; color: var(--ink-2); }
 .tt-cell.lunch.off { cursor: default; opacity: .75; }
 .tt-cell.lunch.off:hover { border-style: dashed; border-color: var(--line-strong); }
 .profile { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
@@ -1306,12 +1291,6 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 
 /* Approving: ready comments, ticking several, the PIN, signatures as initials */
 /* System health (MIS) */
-.h-status { padding: .75rem 1rem; border-radius: var(--r-sm); margin: .25rem 0 .5rem; border: 1px solid var(--line); }
-.h-status.ok { background: var(--p-soft); border-color: var(--p); border-color: color-mix(in srgb, var(--p) 35%, var(--line)); }
-.h-status.ok span { display: block; color: var(--ink-2); font-size: .875rem; }
-.h-status.warn { background: var(--l-soft); border-color: var(--l); border-color: color-mix(in srgb, var(--l) 40%, var(--line)); }
-.h-status ul { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .9375rem; }
-.h-status li.full { color: var(--a); font-weight: 600; }
 .h-sub { font-size: 1rem; margin: 1.25rem 0 .5rem; text-wrap: balance; }
 .h-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem 1.5rem; }
 .hg-top { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .9375rem; }
@@ -1397,9 +1376,6 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 }
 
 /* Reports in bulk */
-.bk-picks { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; max-height: 14rem; overflow: auto; }
-.bk-picks small { color: var(--muted); }
-.bk-opts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .4rem 0 .6rem; }
 .bk-prog { display: flex; align-items: center; gap: .6rem; margin-top: .6rem; }
 .bk-prog progress { flex: 1; max-width: 22rem; }
 
@@ -1416,10 +1392,7 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .cd-rule { padding: .25rem .5rem .4rem; gap: .3rem .5rem; font-size: .875rem; }
 .cd-rule legend { font-size: .875rem; }
 .cd-rule select { height: 32px; font-size: .8125rem; width: auto; margin: 0; padding-top: 0; padding-bottom: 0; }
-.cd-rule .check, #m-bulk .bk-opts .check { font-size: .8125rem; }
-.default-pin { padding: .45rem .6rem; gap: .35rem .6rem; font-size: .875rem; }
-.default-pin p { font-size: .78rem; }
-.default-pin input { height: 32px; width: 8rem; }
+.cd-rule .check { font-size: .8125rem; }
 
 #bkGo { min-height: 32px; height: 32px; padding: 0 .8rem; font-size: .8125rem; }
 .ls-head { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; }
@@ -1483,7 +1456,6 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .marks-table thead th, .marks-table .mt-name small, .mt-n, .pm-mark, .poe-matrix thead th, .poe-item-chip, .item-tag.small-tag, .board-tag,
   .poe-decided-by, .poe-changed.small, .an-table td small, .an-table .an-unit small, #poe .ver-ph, .chk.small,
   #poeItems .kchip-btn, .item-chips .kchip-btn, #poe .vt-tools .kchip span, #poe .vcheck .kchip span { font-size: 12px; }
-  .default-pin p { font-size: 14px; }
   /* :not(#_) only adds weight, so one size wins over the tighter sizes the separate screens set for a mouse */
   .btn.small:not(#_, #_ #_):not(.del-regs), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
   .stats-who:not(#_, #_ #_), .stats-dept:not(#_, #_ #_), label.small:not(#_, #_ #_) { font-size: 13px; }
@@ -1491,8 +1463,8 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .kchip span, .kchip span small, .kind-row .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, .catweeks .kchip span,
   .poe-doc .row-actions .btn,
   .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small, #poe .ver-table td small,
-  .marks-table td.avg, .an-table th, .an-short, small.muted, .mlist.staff li .st-code,
-  .mlist.staff li .sn, .poe-list-table small, .h-errors pre { font-size: 12px; }
+  .marks-table td.avg, .an-table th, .an-short, small.muted,
+  .poe-list-table small, .h-errors pre { font-size: 12px; }
   .report-table td.who small { font-size: 12px; }
 }
 
@@ -1514,8 +1486,8 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .kchip span, .catweeks .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, #m-marksheets .kchip span, .kind-row .kchip span,
   .notice-form .kchip span, #poe .vt-tools .kchip span, #poe .vcheck .kchip span
     { min-height: 44px; display: inline-flex; align-items: center; }
-  .chips select, .st-actions select, .list-tools select, .list-tools input[type=search], #regSort, .pager select, .ov-term select,
-  .default-pin input, .cd-rule select, #poe .vt-q, #poe .vcheck select, #poe .vcheck input[name=comment],
+  .chips select, .st-actions select, .list-tools select, .list-tools input[type=search], #regSort, .pager select,
+  .cd-rule select, #poe .vt-q, #poe .vcheck select, #poe .vcheck input[name=comment],
   .notice-form input:not([type=checkbox]), .notice-form select, .marks-table input.mk { min-height: 44px; }
   .marks-table input.mk { width: 4rem; }
   .report-table input[type=checkbox], .mlist input[type=checkbox], #poe .ver-table input[type=checkbox],
@@ -1530,8 +1502,6 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 }
 
 /* Department overview: on a phone the trainer shows under the unit (its own column is off screen). */
-.overview-table .sub-trainer { display: none; }
-@media (max-width: 560px) { .overview-table .sub-trainer { display: block; } }
 
 /* Trainer POE: a trainer's portfolio — the checklist of documents, with what the app gathered. */
 .tpoe-head-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }
@@ -1792,15 +1762,9 @@ body.student[data-view]:not([data-view="checkin"]) #resetSetup { display: none; 
   .reg-back { display: inline-flex; align-self: flex-start; margin: 0 0 .25rem -.5rem; }
 }
 /* The trainer is under the unit on a phone, so not in a column of their own too. */
-@media (max-width: 560px) { .overview-table :is(th, td):nth-child(3) { display: none; } }
 /* A file that is not in yet takes one row: its name, then Missing or Upload. */
 .tpoe-slot.none { grid-template-columns: 1fr auto; }
 /* Staff: one row a person, opened for their roles and PIN. */
-.mlist.staff li { flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; }
-.st-more { flex: 1 1 auto; min-width: 0; }
-.st-more > summary { cursor: pointer; min-height: 44px; padding: .2rem 0; }
-.st-more > summary small { display: block; color: var(--muted); font-size: .8125rem; padding-left: 1rem; }
-.st-more > .roles { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
 #toolsSearch { width: 100%; margin: 0 0 1rem; max-width: 640px; }
 .panel-form, .assign-form { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 760px) { .assign-form { grid-template-columns: 2fr 1fr auto; } }
@@ -2064,7 +2028,6 @@ input.pk-box:not(#_) { flex: none; width: 18px; height: 18px; min-height: 0; mar
 .mlist.reqs li:has(> .pk-hit), .mlist.students li { flex-wrap: wrap; }
 .mlist.reqs li:has(> .pk-hit) > div:not(.req-actions), .mlist.students li > .pk-hit + span { flex: 1 1 0; min-width: 0; }
 .mlist.reqs li:has(> .pk-hit) .req-actions, .mlist.students .st-actions { flex: 1 1 100%; padding-left: 44px; }
-.mlist.staff li > .st-more { flex: 1; min-width: 0; }
 .un-row > button { padding-left: .1rem; }
 td.pick, th.pick { padding: 0 !important; width: 44px; }
 .pk-on, .report-table tr.pk-on td { background: var(--p-soft); }
@@ -2121,3 +2084,77 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .pk-dialog progress { display: block; width: 100%; height: 8px; margin: 1rem 0; accent-color: var(--p); }
 @media (max-width: 759px) { .pk-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: no-preference) { .pk-bar:not([hidden]) { animation: pk-up .16s ease-out; } @keyframes pk-up { from { transform: translateY(16px); opacity: 0; } } }
+
+/* ---------- Manage: Reports, People and System (small tabs inside a part, one-line rows, a window for one thing) ---------- */
+#m-overview, #m-candidates, #m-bulk, #m-phones, #m-staff, #m-classes, #m-poelinks, #m-system { & > .msec-head { display: none; } }
+.m-subs { display: flex; gap: 4px; padding: 4px; margin: 0 0 .75rem; background: var(--sunk); border-radius: var(--r-lg); overflow-x: auto; }
+.m-subs[hidden] { display: none; }
+.m-subs button { flex: 1 0 auto; min-height: 44px; padding: 0 .6rem; border: 0; border-radius: calc(var(--r-lg) - 4px); background: none; color: var(--ink-2); font: 600 .9375rem var(--text); cursor: pointer; }
+.m-subs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
+@media (min-width: 760px) { .m-subs { display: inline-flex; } .m-subs button { padding: 0 1.1rem; } }
+.m-now { margin: 0 0 .5rem; font-size: .875rem; }
+.m-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
+.m-acts .btn { margin: 0; }
+@media (max-width: 420px) { .m-acts .btn { padding-inline: .7rem; } }
+#regResult:empty { display: none; }
+.ml-row { display: flex; align-items: center; }
+.ml-row > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; min-height: 60px; padding: .55rem 1rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ml-row > button:hover { background: var(--sunk); }
+.ml-row > .pk-hit + button, .ml-row > .pk-hit + .ml-t { padding-left: .1rem; }
+.ml-row > button:focus-visible { outline-offset: -3px; }
+.ml-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ml-t b { display: block; font-weight: 600; line-height: 1.3; }
+.ml-t small { display: block; color: var(--muted); font-size: .8125rem; }
+.ml-v { flex: none; display: flex; align-items: center; gap: 1.5rem; max-width: 45%; text-align: right; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.ml-v small { display: block; color: var(--muted); font-size: .8125rem; }
+.ml-x { display: none; color: var(--muted); }
+@media (min-width: 760px) { .ml-x { display: block; min-width: 8.5rem; } #ovList .ml-v > :last-child { min-width: 4.5rem; } .ml-v { max-width: 70%; } }
+.ml-row:not(:has(> button)) { min-height: 56px; padding: .4rem 1rem; gap: .75rem; }
+.ml-row[data-pktap] { padding-left: 0; gap: .1rem; }
+.ml-go { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+.ml-row .sys-dot { margin-left: 1rem; }
+.m-back { width: 44px; height: 44px; margin: -.35rem 0 -.35rem -.75rem; padding: 0; flex: none; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); cursor: pointer; display: inline-grid; place-items: center; }
+.m-back:hover { background: var(--sunk); }
+.m-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+.msec-head:has(.m-back) { justify-content: flex-start; margin-bottom: .75rem; }
+.m-more { min-height: 44px; padding: 0 .1rem; border: 0; background: none; color: var(--link); font: 600 .9375rem var(--text); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.m-also { margin: 0 0 1rem; }
+.m-also .h-sub { margin: .75rem 0 0; font-size: .9375rem; }
+.m-failed .btn, .m-none .btn { margin-top: .25rem; }
+.m-facts { margin: 0 0 1rem; }
+.m-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.m-facts dt { flex: none; color: var(--muted); }
+.m-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.win-sub { margin: -.35rem 0 .9rem; }
+.win-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+.win-acts .btn { margin: 0; }
+.m-facts + .win-acts { margin-bottom: .25rem; }
+.m-plain { margin-top: 0; }
+.m-far { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.m-far .btn { margin: 0; }
+.staff-one { list-style: none; margin: 0; padding: 0; }
+.staff.staff-one > li { display: block; padding: 0; border: 0; }
+.staff-one .roles { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+.staff-one .ends { flex: 1 1 100%; margin-top: .25rem; white-space: nowrap; }
+.cd-head { display: flex; align-items: center; gap: .25rem; }
+.cd-head h3, .cd-head p { margin: 0; }
+.cd-rules { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 .5rem; font-size: .9375rem; }
+.cd-rules .m-more { flex: none; }
+#phoneList:not(:has(.pk-box)) .ml-row > .pk-hit { display: none; }
+#phoneList:not(:has(.pk-box)) .ml-row > button { padding-left: 1rem; }
+.bk-opts { margin: 0 0 1rem; }
+.bk-opts .check { margin: 0; }
+.bk-opts hr { border: 0; border-top: 1px solid var(--line); margin: .25rem 0; }
+.wide-btn { width: 100%; margin: 0; min-height: 48px; }
+.h-todo { margin: 0 0 .75rem; padding-left: 1.1rem; }
+.sys-head { display: flex; align-items: center; gap: .75rem; padding: .25rem 0 .75rem; }
+.sys-head b { font: 600 1.1875rem/1.25 var(--display); }
+.sys-head svg { flex: none; width: 32px; height: 32px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sys-head .sys-g { stroke: var(--p); }
+.sys-head .sys-a { stroke: var(--l); }
+.sys-head .sys-r { stroke: var(--a); }
+.sys-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.sys-foot { margin-top: .25rem; }
+@media (prefers-color-scheme: dark) { .m-subs button[aria-pressed="true"] { background: #35463c; } }
+.grow:has(#backupRepeat) { flex: 1.6 1 8.5rem; }
+#backupRepeat { padding-left: .6rem; }

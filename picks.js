@@ -10,6 +10,7 @@
  *     draw()  draws the list again
  *     acts()  what can be done: { k, label, ing, ed, main, bad, from(row), say(rows), pin, note, choice(rows): [[value, label]], asks, size,
  *             title(count) (the question in other words, "Mark 3 marksheets as received"),
+ *             open(rows): the action has a window of its own and Picks asks nothing (making files),
  *             call(ids, { pin, note, choice }) -> { done: [ids], failed: [{ id, error }] }, after(), undo(rows) }
  *   Picks.box(key, ids, label)   a row's tick box (ids: one, or a list when a row stands for several)
  *   Picks.head(key, inside)      the tick box beside the count, around the count itself
@@ -107,8 +108,10 @@ const Picks = (() => {
   const names = (rows, why) => `<ul class="pk-names" tabindex="0" aria-label="Selected rows">${rows.map((r) => `<li>${esc(r.name)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}${why?.get(r.id) ? `<span class="err-text">${esc(why.get(r.id))}</span>` : ''}</li>`).join('')}</ul>`;
   function ask(l, k) {
     const act = l.cfg.acts().find((a) => a.k === k); if (!act) return;
-    job = { l, act, rows: forAct(l, act) };
-    if (job.rows.length) draw('ask');
+    const rows = forAct(l, act);
+    if (act.open) { if (rows.length) act.open(rows); return; }
+    job = { l, act, rows };
+    if (rows.length) draw('ask');
   }
   function draw(step, error = '') {
     const d = sheet(), { l, act, rows } = job, of = count(rows.length, l), what = !act ? '' : act.title ? act.title(of) : `${act.label} ${of}`;

@@ -33,6 +33,8 @@ const Simple = (() => {
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },
   ];
   /** Shorter words for a phone, so a row fits without sliding. */
+  /** The row gets narrower when the "?" shows beside it: the tab that is on stays in view. */
+  const keepSeen = new ResizeObserver((list) => { for (const { target: row } of list) { const b = row.querySelector('[aria-pressed="true"]'); if (b && (b.offsetLeft < row.scrollLeft || b.offsetLeft + b.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; } });
   const SHORT = { 'Term and classes': 'Term', 'Trainer POE': 'Trainers', 'POE stats': 'Stats', Verification: 'Verify', 'My evidence': 'Evidence', 'My check-ins': 'Check-ins', 'My attendance': 'Attendance', 'All trainers': 'Trainers', 'All units': 'Units' };
   const REFRESH = '[data-act="reload"], [data-act="treload"], [data-vact="reload"], [data-act="reload-analysis"], [data-act="reload-alerts"]';
   const FEW = 6;   // up to this many choices are shown as buttons, more as a list to pick from
@@ -96,7 +98,7 @@ const Simple = (() => {
         const i = items[b.dataset.n], was = b.getAttribute('aria-pressed');
         if (was !== String(i.on)) {
           b.setAttribute('aria-pressed', i.on);
-          if (i.on) { const row = b.parentElement; row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; }
+          if (i.on) { const row = b.parentElement; row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; if (!row.dataset.seen) { row.dataset.seen = 1; keepSeen.observe(row); } }
         }
         if (i.off) { b.setAttribute('aria-disabled', 'true'); b.title = i.why || ''; } else { b.removeAttribute('aria-disabled'); b.removeAttribute('title'); }
       });

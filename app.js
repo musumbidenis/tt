@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.86.0';
+const APP_VERSION = '4.87.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -118,7 +118,9 @@ const scrollBehavior = () => (window.matchMedia && matchMedia('(prefers-reduced-
 /** action = { label, run }: a button in the message (Undo). It stays 8 seconds, and longer while it is pointed at or focused. */
 const UNDO_MS = 8000;
 function toast(msg, kind = '', action = null) {
-  const t = $('#toast');
+  const t = $('#toast'), w = $('#adminDialog');
+  // A message behind an open window could not be read: it goes into the window until that is closed.
+  if (w?.open && t.parentElement !== w && !document.querySelector('#pkDialog[open]')) { w.append(t); w.addEventListener('close', () => document.body.append(t), { once: true }); }
   t.textContent = msg;
   t.className = 'show ' + kind;
   clearTimeout(toastTimer);
@@ -2061,8 +2063,9 @@ async function pullRoster({ silent = false } = {}) {
     if (state.current) renderRegister();
     renderSheetsStatus();
     // Manage drawn before the lists arrived: its class and unit choices fill in now.
-    if ($('#cdClass') && !$('#cdClass').value) window.Admin?.redrawCandidates?.();
-    if ($('#m-bulk') && !$('#m-bulk [data-bkpick]')) window.Bulk?.redraw();
+    if ($('#m-candidates') && !$('#m-candidates button')) window.Admin?.redrawCandidates?.();
+    window.Bulk?.drawList();
+    window.Admin?.listsCame?.();
     if (!silent) toast(`Class lists saved: ${markClasses(ownUnits()).length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
   } catch (e) {
     showSyncStatus('Class list download failed: ' + e.message);
