@@ -2156,5 +2156,6 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .sys-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .sys-foot { margin-top: .25rem; }
 @media (prefers-color-scheme: dark) { .m-subs button[aria-pressed="true"] { background: #35463c; } }
-.grow:has(#backupRepeat) { flex: 1.6 1 8.5rem; }
-#backupRepeat { padding-left: .6rem; }
+#backupForm .grow { flex: 1 1 0; min-width: 6rem; }
+#backupForm .grow:has(#backupRepeat) { flex-grow: 1.4; min-width: 8rem; }
+#backupForm select { padding-left: .6rem; }
