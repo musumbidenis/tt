@@ -87,61 +87,64 @@ const Admin = (() => {
     el.insertAdjacentHTML('beforeend', html);
   }
 
-  /* ---------- tick boxes and "act on the ticked ones" bars (requests, class list, staff, phones) ---------- */
-  const picks = { req: new Set(), stu: new Set(), staff: new Set(), phone: new Set(), reg: new Set() };
-  const pickBox = (kind, id, label) => `<input type="checkbox" class="bpick" data-bpick="${kind}" value="${esc(id)}"${picks[kind].has(id) ? ' checked' : ''} aria-label="Select ${esc(label)}">`;
-  /** The bar: "Select all N shown" and one button per action, each showing how many are ticked. */
-  const pickBar = (kind, n, actions) => `<div class="batch-bar" data-bar="${kind}"><label class="kchip"${n < 2 ? ' hidden' : ''}><input type="checkbox" data-bpickall="${kind}"><span>Select all ${n} shown</span></label>
-      ${actions.map(([act, label, cls]) => `<button type="button" class="btn small ${cls || ''}" data-bact="${act}" data-label="${esc(label)}" disabled>${esc(label)}</button>`).join('')}</div>`;
-  const shownPicks = (kind) => $$(`input[data-bpick="${kind}"]`).filter((i) => !i.closest('li')?.hidden);
-  /** Keeps the bar's counts, disabled state and "select all" box in step with the ticks (no redraw, so searches stay). */
-  function syncBar(kind) {
-    const bar = document.querySelector(`[data-bar="${kind}"]`); if (!bar) return;
-    const n = picks[kind].size, boxes = shownPicks(kind);
-    bar.querySelectorAll('[data-bact]').forEach((b) => { b.disabled = !n; b.textContent = n ? `${b.dataset.label} (${n})` : b.dataset.label; });
-    const all = bar.querySelector('[data-bpickall]'); if (all) all.checked = boxes.length > 0 && boxes.every((i) => i.checked);
-  }
-  /** Runs fn on each id one after another; returns how many worked, how many failed and the first error. */
-  async function runEach(ids, fn) {
-    let done = 0, failed = 0, firstErr = '';
-    for (const id of ids) { try { await fn(id); done++; } catch (e) { failed++; if (!firstErr) firstErr = e.message; } }
-    return { done, failed, firstErr };
-  }
-  const doneToast = ({ done, failed, firstErr }) => toast(`Done: ${done}${failed ? ` - ${failed} failed: ${firstErr}` : ''}`, failed ? 'err' : 'ok');
-  let grpName = '', grpConn = '';
+  /* ---------- choosing several rows (picks.js): what can be done to new students, a class's students, staff and phones ---------- */
+  /** An action the server takes one row at a time. */
+  const each = (fn) => async ([id]) => { need(await fn(id)); return { done: [id], failed: [] }; };
+  const failedOf = (r) => (r.failed || []).map((f) => ({ id: f.id, error: f.error }));
+  const them = (rows, one, many) => (rows.length === 1 ? one : many);
+  let grpName = '', grpConn = '', grpList = [];
   /** The open student list: show only rows matching the search box and the college-email chip. */
-  function filterGrp() {
+  const grpHit = (li) => {
+    if (Picks.only('stu')) return Picks.has('stu', li.dataset.adm);
     const q = ($('#grpSearch')?.value || '').trim().toLowerCase();
-    $$('#adminDialog .students li').forEach((li) => { li.hidden = (q && !li.dataset.q.includes(q)) || (grpConn && li.dataset.conn !== grpConn); });
-    syncBar('stu');
-  }
-  async function batchAct(btn) {
-    const act = btn.dataset.bact, kind = act.split('-')[0], ids = [...picks[kind]];
-    if (!ids.length) return;
-    const n = ids.length, plural = n === 1 ? '' : 's';
-    if (act === 'reg-delete') { await deleteRegs(ids); return; }
-    if (act === 'req-reject' && !confirm(`Reject ${n} student${plural}? They will be left out of the registers and reports.`)) return;
-    if (act === 'stu-delete' && !confirm(`Delete ${n} student${plural} from the class lists? Use this for people added by mistake; Withdraw keeps their record.`)) return;
-    if (act === 'staff-delete' && !confirm(`Delete ${n} staff member${plural}? They can no longer sign in. Their registers and marks stay under their name.`)) return;
-    if (act === 'staff-off' && !confirm(`Switch off ${n} staff member${plural}? They are signed out everywhere.`)) return;
-    if (act === 'phone-reset' && !confirm(`Reset the phone for ${n} student${plural}?\n\nTheir current phones stop checking in. The next phone or browser they set up becomes theirs. Their check-ins and evidence stay.`)) return;
-    const call = { 'req-approve': (id) => api('decideRequest', { id, decision: 'approve' }), 'req-reject': (id) => api('decideRequest', { id, decision: 'reject' }),
-      'stu-withdraw': (id) => api('updateStudent', { admNo: id, status: 'withdrawn' }), 'stu-restore': (id) => api('updateStudent', { admNo: id, status: 'active' }),
-      'stu-delete': (id) => api('deleteStudent', { admNo: id }),
-      'staff-off': (id) => api('updateStaff', { code: id, active: false }), 'staff-delete': (id) => api('deleteStaff', { code: id }),
-      'phone-reset': (id) => api('resetPhone', { admNo: id }) }[act];
-    if (!call) return;
-    const mine = lower(me()?.code || '');
-    const todo = kind === 'staff' ? ids.filter((c) => lower(c) !== mine) : ids;
-    $$(`[data-bar="${kind}"] button`).forEach((b) => { b.disabled = true; });
-    const res = await runEach(todo, async (id) => { need(await call(id)); picks[kind].delete(id); });
-    doneToast(res);
-    if (kind === 'req') { await loadRequests(); pullRoster({ silent: true }); refreshBadge(); }
-    else if (kind === 'stu') { pullRoster({ silent: true }); await showGroup(grpName); }
-    else if (kind === 'staff') await loadStaff();
-    else await loadPhones();
-    syncBar(kind);
-  }
+    return (!q || li.dataset.q.includes(q)) && (!grpConn || li.dataset.conn === grpConn);
+  };
+  function filterGrp() { $$('#adminDialog .students li').forEach((li) => { li.hidden = !grpHit(li); }); Picks.sync(); }
+  const staffHit = (li) => { const q = ($('#staffSearch')?.value || '').trim().toLowerCase(); return Picks.only('staff') ? Picks.has('staff', li.dataset.code) : !q || li.dataset.q.includes(q); };
+  function filterStaff() { $$('#m-staff .staff > li').forEach((li) => { li.hidden = !staffHit(li); }); Picks.sync(); }
+  const notMe = (s) => lower(s.code) !== lower(me()?.code || '');
+  const canMove = (r) => hasRole('MIS') || (hasRole('HOD') && isStreamMove(r.admNo, r.classCode, r.existing?.classCode));
+  const reqRows = () => (cache.requests || []).filter((r) => r.status === 'pending' && canMove(r)).map((r) => ({ id: r.id, name: r.name, sub: `${r.admNo} - ${r.classCode}`, moves: !!r.existing }));
+  Picks.on('req', { root: '#m-requests', noun: 'student', all: reqRows, match: reqRows, draw: drawRequests, ready: () => !!cache.requests,
+    acts: () => {
+      const after = async () => { await loadRequests(); pullRoster({ silent: true }); refreshBadge(); };
+      return [
+        { k: 'approve', label: 'Approve', ing: 'Approving', ed: 'approved', main: true, call: each((id) => api('decideRequest', { id, decision: 'approve' })), after,
+          say: (rows) => `They go on the class list. Marks already taken for them stay.${rows.some((r) => r.moves) ? ' Anyone already on another class list moves to this one.' : ''}` },
+        { k: 'reject', label: 'Reject', ing: 'Rejecting', ed: 'rejected', bad: true, call: each((id) => api('decideRequest', { id, decision: 'reject' })), after,
+          say: () => 'They are left out of the registers and reports.' }];
+    } });
+  const stuRows = () => grpList.map((s) => ({ id: s.admNo, name: s.name, sub: `${s.admNo}${s.status !== 'active' ? ' - withdrawn' : ''}`, status: s.status }));
+  Picks.on('stu', { root: '#adminDialog .students', noun: 'student', all: stuRows, draw: filterGrp,
+    match: () => { const on = new Set($$('#adminDialog .students li').filter(grpHit).map((li) => li.dataset.adm)); return stuRows().filter((r) => on.has(r.id)); },
+    acts: () => {
+      const set = (status) => (id) => api('updateStudent', { admNo: id, status }), after = async () => { pullRoster({ silent: true }); await showGroup(grpName); };
+      const back = (rows, status) => async () => { for (const r of rows) need(await set(status)(r.id)); };
+      return [
+        { k: 'withdraw', label: 'Withdraw', ing: 'Withdrawing', ed: 'withdrawn', from: (r) => r.status === 'active', call: each(set('withdrawn')), after, undo: (rows) => back(rows, 'active'),
+          say: () => 'They leave the class list and the registers. Their attendance and marks are kept, and Restore brings them back.' },
+        { k: 'restore', label: 'Restore', ing: 'Restoring', ed: 'restored', from: (r) => r.status !== 'active', call: each(set('active')), after,
+          undo: (rows) => (rows.every((r) => r.status === 'withdrawn') ? back(rows, 'withdrawn') : null), say: () => 'They go back on the class list and the registers.' },
+        ...(hasRole('MIS') ? [{ k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, call: each((id) => api('deleteStudent', { admNo: id })), after,
+          say: () => 'They go from the class lists for good. This is for people added by mistake: Withdraw keeps their record.' }] : [])];
+    } });
+  const staffRows = () => (cache.staff || []).filter(notMe).map((s) => ({ id: s.code, name: s.name, sub: s.code, active: s.active }));
+  Picks.on('staff', { root: '#m-staff ul.staff', noun: 'staff member', all: staffRows, draw: filterStaff, ready: () => !!cache.staff,
+    match: () => { const on = new Set($$('#m-staff .staff > li').filter(staffHit).map((li) => li.dataset.code)); return staffRows().filter((r) => on.has(r.id)); },
+    acts: () => {
+      const set = (active) => (id) => api('updateStaff', { code: id, active }), after = () => loadStaff();
+      const back = (rows, active) => async () => { for (const r of rows) need(await set(active)(r.id)); };
+      return [
+        { k: 'off', label: 'Switch off', ing: 'Switching off', ed: 'switched off', from: (r) => r.active, call: each(set(false)), after, undo: (rows) => back(rows, true),
+          say: () => 'They are signed out everywhere and cannot sign in until they are switched on again.' },
+        { k: 'on', label: 'Switch on', ing: 'Switching on', ed: 'switched on', from: (r) => !r.active, call: each(set(true)), after, undo: (rows) => back(rows, false), say: () => 'They can sign in again.' },
+        { k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, call: each((id) => api('deleteStaff', { code: id })), after,
+          say: () => 'They can no longer sign in. Their registers and marks stay under their name.' }];
+    } });
+  const phoneRow = (p) => ({ id: p.admNo, name: p.name, sub: `${p.admNo} - ${p.classCode}` });
+  Picks.on('phone', { root: '#phoneList', noun: 'phone', all: () => (cache.phones || []).map(phoneRow), match: () => phoneList().map(phoneRow), draw: drawPhones, ready: () => !!cache.phones,
+    acts: () => [{ k: 'reset', label: 'Reset', ing: 'Resetting', ed: 'reset', bad: true, call: each((id) => api('resetPhone', { admNo: id })), after: () => loadPhones(),
+      say: (rows) => `${them(rows, 'This phone stops', 'These phones stop')} checking in. The next phone or browser each student sets up becomes theirs. Their check-ins and evidence stay.` }] });
 
   /* ---------- HOD and MIS: saved registers of a class, to delete those marked by mistake (several at once) ---------- */
   const rg = { cls: '', unit: '', list: null };
@@ -155,18 +158,18 @@ const Admin = (() => {
       <div id="rgList">${rg.list ? regsList() : rg.cls ? '' : '<p class="muted">Choose a class to see its registers.</p>'}</div>`;
   }
   const RG_DAY = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const regName = (r) => `${r.unitCode} - ${RG_DAY(r.date)} - ${r.kind === 'lesson' || /Attendance$/.test(r.period) ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`}`;
   function regsList() {
     const list = rg.list || [];
     if (!list.length) return '<p class="muted">No registers for this class this term.</p>';
-    for (const id of [...picks.reg]) if (!list.some((r) => r.id === id)) picks.reg.delete(id);
-    const shown = Tables.slice('regsDel', list), off = Tables.offset('regsDel');
-    return `${pickBar('reg', shown.length, [['reg-delete', 'Delete', 'danger']])}
-      <ul class="mlist">${shown.map((r, i) => `<li class="pickable">${r.signoff === 'approved' ? '<span class="bpick"></span>' : pickBox('reg', r.id, `${r.unitCode} ${r.date}`)}
-        <span class="mrow"><span><b>${off + i + 1}. ${esc(r.unitCode)} - ${esc(RG_DAY(r.date))} - ${esc(r.kind === 'lesson' || /Attendance$/.test(r.period) ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`)}</b>
+    const shown = Tables.slice('regsDel', Picks.only('reg') ? list.filter((r) => Picks.has('reg', r.id)) : list), off = Tables.offset('regsDel');
+    return `<div class="pk-line">${Picks.head('reg', `<span role="status">${plural(list.length, 'register')}</span>`)}</div>
+      <ul class="mlist">${shown.map((r, i) => `<li class="pickable" data-pktap>${r.signoff === 'approved' ? '<span class="pk-hit"></span>' : Picks.box('reg', r.id, regName(r))}
+        <span class="mrow"><span><b>${off + i + 1}. ${esc(regName(r))}</b>
         <small>${esc(r.trainerName)} - ${r.present}/${r.total} present</small></span>
-        ${r.signoff === 'approved' ? '<span class="pill synced">Approved</span>' : r.signoff === 'submitted' ? '<span class="pill pending">With the HOD</span>' : ''}</span></li>`).join('')}</ul>${Tables.bar('regsDel', list)}`;
+        ${r.signoff === 'approved' ? '<span class="pill synced">Approved</span>' : r.signoff === 'submitted' ? '<span class="pill pending">With the HOD</span>' : ''}</span></li>`).join('')}</ul>${Tables.bar('regsDel', Picks.only('reg') ? shown : list)}`;
   }
-  const drawRegs = () => { const el = $('#rgList'); if (el) { el.innerHTML = regsList(); syncBar('reg'); } };
+  const drawRegs = () => { const el = $('#rgList'); if (el) { el.innerHTML = regsList(); Picks.sync(); } };
   async function loadRegs() {
     rg.list = null;
     const el = $('#rgList'); if (!rg.cls || !el) { if (el) el.innerHTML = '<p class="muted">Choose a class to see its registers.</p>'; return; }
@@ -174,25 +177,15 @@ const Admin = (() => {
     try { rg.list = need(await api('sessionList', { classCode: rg.cls, unitCode: rg.unit })).sessions; Tables.reset('regsDel'); drawRegs(); }
     catch (e) { el.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
   }
-  async function deleteRegs(ids) {
-    const n = ids.length;
-    if (!confirm(`Delete ${n} register${n === 1 ? '' : 's'} of ${rg.cls}?\n\nTheir marks go from the reports, the term register, Google Drive and the trainer's devices. This cannot be undone.`)) return;
-    $$('[data-bar="reg"] button').forEach((b) => { b.disabled = true; });
-    let done = 0; const failed = [];
-    try {
-      for (let i = 0; i < ids.length; i += 100) {
-        const r = need(await api('deleteSessions', { ids: ids.slice(i, i + 100) }));
-        done += r.deleted.length; failed.push(...r.failed);
-        r.deleted.forEach((id) => picks.reg.delete(id));
-      }
-    } catch (e) { failed.push({ error: e.message }); }
-    toast(`Deleted ${done} register${done === 1 ? '' : 's'}${failed.length ? ` - ${failed.length} not deleted: ${failed[0].error}` : ''}`, failed.length ? 'err' : 'ok');
-    await loadRegs();
-  }
+  const regRows = () => (rg.list || []).filter((r) => r.signoff !== 'approved').map((r) => ({ id: r.id, name: regName(r), sub: `${rg.cls} - ${r.trainerName}` }));
+  Picks.on('reg', { root: '#rgList', noun: 'register', all: regRows, match: regRows, draw: drawRegs, ready: () => !!rg.list,
+    acts: () => [{ k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, size: 25, after: () => loadRegs(),
+      call: async (ids) => { const r = need(await api('deleteSessions', { ids })); return { done: r.deleted, failed: failedOf(r) }; },
+      say: (rows) => `${them(rows, 'Its', 'Their')} marks go from the reports, the term register, Google Drive and the trainer's devices. This cannot be undone.` }] });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'rgClass') { rg.cls = t.value; rg.unit = ''; picks.reg.clear(); const s = $('#m-registers'); if (s) replaceBody(s, regsHtml()); loadRegs(); }
-    else if (t.id === 'rgUnit') { rg.unit = t.value; picks.reg.clear(); loadRegs(); }
+    if (t.id === 'rgClass') { rg.cls = t.value; rg.unit = ''; Picks.clear('reg'); const s = $('#m-registers'); if (s) replaceBody(s, regsHtml()); loadRegs(); }
+    else if (t.id === 'rgUnit') { rg.unit = t.value; Picks.clear('reg'); loadRegs(); }
   });
   // Opened before the class lists arrived: the class box fills in when it is tapped.
   document.addEventListener('focusin', (e) => {
@@ -202,25 +195,17 @@ const Admin = (() => {
 
   /* ---------- HOD: registers to approve ---------- */
   let soQuery = '', soSort = 'new', soShow = 'submitted', staffSort = 'name';
-  const soPicked = new Set();
-  /** The HOD approves the ticked registers with one PIN; each gets its own reference. */
-  async function batchSignoffs(btn) {
-    const ids = [...soPicked];
-    if (!ids.length) return;
-    btn.disabled = true;
-    try {
-      let done = 0, failed = 0;
-      for (let i = 0; i < ids.length; i += 50) {
-        const r = await withPin(`Approve ${ids.length} register${ids.length === 1 ? '' : 's'}`, (pin) => api('decideSignoffs', { ids: ids.slice(i, i + 50), pin }));
-        if (!r) break;
-        need(r);
-        for (const s of r.signoffs) { const k = cache.signoffs.findIndex((x) => x.id === s.id); if (k >= 0) cache.signoffs[k] = s; soPicked.delete(s.id); }
-        done += r.signoffs.length; failed += r.failed.length;
-      }
-      if (done) toast(`Approved ${done} register${done === 1 ? '' : 's'}${failed ? ` - ${failed} could not be approved` : ''}`, failed ? 'err' : 'ok');
-    } catch (e) { toast(e.message, 'err'); }
-    drawSignoffs(); refreshBadge();
-  }
+  /** The HOD approves the chosen registers with one PIN; each gets its own reference. */
+  const soRow = (s) => ({ id: s.id, name: `${s.classCode} - ${s.unitCode}`, sub: `${s.unitName} - ${s.trainerName}` });
+  const soWaiting = (list) => list.filter((s) => s.status === 'submitted').map(soRow);
+  Picks.on('so', { root: '#soList', noun: 'register', all: () => soWaiting(cache.signoffs || []), match: () => soWaiting(soList()), draw: drawSignoffs, ready: () => !!cache.signoffs,
+    acts: () => [{ k: 'approve', label: 'Approve', ing: 'Approving', ed: 'approved', main: true, pin: true, size: 10, after: () => { drawSignoffs(); refreshBadge(); },
+      call: async (ids, { pin }) => {
+        const r = Picks.need(await api('decideSignoffs', { ids, pin }));
+        for (const s of r.signoffs) { const k = cache.signoffs.findIndex((x) => x.id === s.id); if (k >= 0) cache.signoffs[k] = s; }
+        return { done: r.signoffs.map((s) => s.id), failed: failedOf(r) };
+      },
+      say: (rows) => `${them(rows, 'It gets', 'Each gets')} the comment "${OK_SAID.register}"` }] });
   const SO_SORT = {
     new: (a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)), old: (a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)),
     class: (a, b) => a.classCode.localeCompare(b.classCode) || a.unitCode.localeCompare(b.unitCode), unit: (a, b) => String(a.unitName || a.unitCode).localeCompare(String(b.unitName || b.unitCode)) || a.classCode.localeCompare(b.classCode),
@@ -237,27 +222,44 @@ const Admin = (() => {
   }
   /** The registers that match the words typed and the status chosen, in the order chosen. */
   const soList = (show = soShow) => {
+    if (Picks.only('so') && show) return cache.signoffs.filter((s) => Picks.has('so', s.id)).sort(SO_SORT[soSort]);
     const q = soQuery.trim().toLowerCase();
     return cache.signoffs.filter((s) => (!show || s.status === show) && (!q || [s.classCode, s.unitCode, s.unitName, s.trainerName].some((x) => String(x || '').toLowerCase().includes(q)))).sort(SO_SORT[soSort]);
   };
   function drawSignoffs() {
     const box = $('#soList'); if (!box) return;
-    const list = soList(), any = soList(''), waiting = list.filter((s) => s.status === 'submitted');
+    const list = Picks.only('so') ? soList('submitted') : soList(), any = soList('');
     $('#soStatus').innerHTML = '<option value="">All</option>' + [['submitted', 'To approve', 'a'], ['returned', 'Returned', 'r'], ['approved', 'Approved', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((s) => s.status === k).length}"${k === soShow ? ' selected' : ''}>${l}</option>`).join('');
-    const item = (s) => `<li class="${s.status === 'submitted' ? 'pickable' : ''}">${s.status === 'submitted' ? `<input type="checkbox" class="so-pick" data-sopick="${esc(s.id)}"${soPicked.has(s.id) ? ' checked' : ''} aria-label="Select ${esc(s.classCode)} ${esc(s.unitCode)}">` : ''}<button type="button" class="mrow" data-open="${esc(s.classCode)}|${esc(s.unitCode)}">
+    const item = (s) => `<li class="${s.status === 'submitted' ? 'pickable' : ''}">${s.status === 'submitted' ? Picks.box('so', s.id, `${s.classCode} ${s.unitCode}`) : ''}<button type="button" class="mrow" data-open="${esc(s.classCode)}|${esc(s.unitCode)}">
       <span><b>${esc(s.classCode)} - ${esc(s.unitCode)}</b><small>${esc(s.unitName)} - ${esc(s.trainerName)}</small></span>
       <span class="pill ${s.status === 'approved' ? 'synced' : s.status === 'returned' ? 'rejected' : 'pending'}">${s.status === 'submitted' ? 'Submitted ' + fmtShort(s.submittedAt) : s.status === 'approved' ? 'Approved' : 'Returned'}</span></button></li>`;
     const none = soQuery.trim() ? '<p class="muted">Nothing matches that search.</p>' : soShow && soShow !== 'submitted' ? '<p class="muted">Nothing here.</p>' : '<p class="muted">Nothing is waiting. Trainers submit their term registers from Reports.</p>';
-    const page = Tables.slice('signoffs', list), shown = page.filter((s) => s.status === 'submitted');
-    for (const id of [...soPicked]) if (!waiting.some((s) => s.id === id)) soPicked.delete(id);
-    const bar = shown.length ? `<div class="batch-bar"><label class="kchip"${shown.length < 2 ? ' hidden' : ''}><input type="checkbox" data-sopickall${shown.every((s) => soPicked.has(s.id)) ? ' checked' : ''}><span>Select all ${shown.length} shown</span></label>
-      <button type="button" class="btn primary small" id="soBatch"${soPicked.size ? '' : ' disabled'}>Approve selected${soPicked.size ? ` (${soPicked.size})` : ''}</button>
-      <span class="muted small help">Approve selected gives each register the comment: ${esc(OK_SAID.register)}</span></div>` : '';
-    box.innerHTML = list.length ? `${bar}<ul class="mlist">${page.map(item).join('')}</ul>${Tables.bar('signoffs', list)}` : none;
+    const page = Tables.slice('signoffs', list);
+    box.innerHTML = list.length ? `<ul class="mlist">${page.map(item).join('')}</ul>${Tables.bar('signoffs', list)}` : none;
+    Picks.sync();
   }
 
   /* ---------- marksheets: the Assessment Officer receives them, the HOD approves them (several at once) ---------- */
-  const msPicked = new Set();
+  const msRow = (m) => ({ id: m.id, name: `${m.classCode} - ${m.unitCode}`, sub: `${m.unitName} - ${m.preparedName}` });
+  const msMine = (list) => (list || []).filter((m) => m.status === myStep()).map(msRow);
+  Picks.on('ms', { root: '#m-marksheets .ms-out', noun: 'marksheet', all: () => msMine(cache.marksheets), match: () => msMine(msFound()), draw: drawMarksheets, ready: () => !!cache.marksheets,
+    acts: () => {
+      const keep = (r) => { for (const m of r.marksheets) { const k = cache.marksheets.findIndex((x) => x.id === m.id); if (k >= 0) cache.marksheets[k] = m; } };
+      const after = () => { drawMarksheets(); refreshBadge(); };
+      return hasRole('HOD') ? [{ k: 'approve', label: 'Approve', ing: 'Approving', ed: 'approved', main: true, pin: true, size: 10, after,
+        call: async (ids, { pin }) => { const r = Picks.need(await api('msDecide', { ids, decision: 'approved', pin })); keep(r); return { done: r.marksheets.map((m) => m.id), failed: failedOf(r) }; },
+        say: (rows) => `${them(rows, 'It gets', 'Each gets')} the comment "${OK_SAID.marksheet}"` }]
+        : [{ k: 'receive', label: 'Mark as received', title: (c) => `Mark ${c} as received`, ing: 'Receiving', ed: 'received', main: true, size: 25, after,
+          call: async (ids) => { const r = need(await api('msReceive', { ids })); keep(r); const ok = r.marksheets.filter((m) => m.status === 'received').map((m) => m.id); return { done: ok, failed: ids.filter((id) => !ok.includes(id)).map((id) => ({ id, error: 'It is no longer waiting to be received' })) }; },
+          say: () => 'They go to the HOD for approval.' }];
+    } });
+  /** The marksheets that match the class, the unit and the words typed; with a status, only those in it. */
+  const msFound = (show = msShow) => {
+    if (Picks.only('ms') && show !== '') return (cache.marksheets || []).filter((m) => Picks.has('ms', m.id));
+    const q = msQuery.trim().toLowerCase();
+    return (cache.marksheets || []).filter((m) => (!msCls || m.classCode === msCls) && (!msUnit || m.unitCode === msUnit) && (!show || m.status === show)
+      && (!q || `${m.classCode} ${m.unitCode} ${m.unitName} ${m.preparedName}`.toLowerCase().includes(q)));
+  };
   let msShow = null;   // '' is "All"; null until the person's own step is known
   let msCls = '', msUnit = '', msQuery = '';   // the class / unit dropdowns in the marksheets window
   const MS_LABEL = { submitted: ['pending', 'To receive'], received: ['pending', 'To approve'], approved: ['synced', 'Approved'], returned: ['rejected', 'Returned'] };
@@ -273,29 +275,23 @@ const Admin = (() => {
     if (msCls && !classList.includes(msCls)) msCls = '';
     const unitList = [...new Set(all.filter((m) => !msCls || m.classCode === msCls).map((m) => m.unitCode))].sort((a, b) => a.localeCompare(b));
     if (msUnit && !unitList.includes(msUnit)) msUnit = '';
-    const q = msQuery.trim().toLowerCase();
-    const any = all.filter((m) => (!msCls || m.classCode === msCls) && (!msUnit || m.unitCode === msUnit)
-      && (!q || `${m.classCode} ${m.unitCode} ${m.unitName} ${m.preparedName}`.toLowerCase().includes(q)));
-    const list = Tables.sort('marksheets', any.filter((m) => !msShow || m.status === msShow),
+    const any = msFound('');
+    const list = Tables.sort('marksheets', Picks.only('ms') ? msFound('picked') : msFound(),
       { cls: (m) => `${m.classCode} ${m.unitCode}`, unit: (m) => `${m.unitName || m.unitCode} ${m.classCode}`, trainer: (m) => `${m.preparedName} ${m.classCode}` }, 'cls');
-    for (const id of [...msPicked]) if (!list.some((m) => m.id === id && m.status === step)) msPicked.delete(id);
     const picker = `<div class="ms-pick">
       <label class="small">Class <select id="msClass" aria-label="Class"><option value="">All classes</option>${classList.map((c) => `<option value="${esc(c)}"${c === msCls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="small">Unit <select id="msUnit" aria-label="Unit"><option value="">All units</option>${unitList.map((u) => `<option value="${esc(u)}"${u === msUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
       <input type="search" id="msSearch" placeholder="Search class, unit or trainer" aria-label="Search marksheets" value="${esc(msQuery)}">
       <select id="msStatus" aria-label="Status"><option value="">All</option>${[['submitted', 'To receive', 'n'], ['received', 'To approve', 'a'], ['returned', 'Returned', 'r'], ['approved', 'Approved', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((m) => m.status === k).length}"${k === msShow ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
-    const mine = list.filter((m) => m.status === step);
-    const verb = hasRole('HOD') ? 'Approve' : 'Mark as received';
     fill('m-marksheets', `<p class="muted small help">Trainers send their marksheets from Reports - Marks. Open one to review its marks and ${hasRole('HOD') ? 'approve' : 'receive'} it here - the latest marks show, including any the trainer changed after sending.</p>
       ${picker}
-      <div class="ms-out">${mine.length ? `<div class="batch-bar"><label class="kchip"${mine.length < 2 ? ' hidden' : ''}><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
-        <button type="button" class="btn primary small" id="msBatch"${msPicked.size ? '' : ' disabled'}>${verb} selected${msPicked.size ? ` (${msPicked.size})` : ''}</button>
-        ${hasRole('HOD') ? `<span class="muted small help">Approve selected gives each marksheet the comment: ${esc(OK_SAID.marksheet)}</span>` : ''}</div>` : ''}
+      <div class="ms-out">
       ${list.length ? `<ul class="mlist">${list.map((m) => { const [c, l] = MS_LABEL[m.status] || ['pending', m.status]; return `<li class="${m.status === step ? 'pickable' : ''}">
-        ${m.status === step ? `<input type="checkbox" class="so-pick" data-mspick="${esc(m.id)}"${msPicked.has(m.id) ? ' checked' : ''} aria-label="Select ${esc(m.classCode)} ${esc(m.unitCode)}">` : ''}
+        ${m.status === step ? Picks.box('ms', m.id, `${m.classCode} ${m.unitCode}`) : ''}
         <button type="button" class="mrow" data-msreview="${esc(m.classCode)}|${esc(m.unitCode)}"><span><b>${esc(m.classCode)} - ${esc(m.unitCode)}</b>
         <small>${esc(m.unitName)} - prepared by ${esc(m.preparedName)}${m.receivedName ? ' - received by ' + esc(m.receivedName) : ''}${m.approvedName ? ' - approved by ' + esc(m.approvedName) : ''}</small></span>
         <span class="pill ${c}">${l}</span></button></li>`; }).join('')}</ul>` : '<p class="muted">Nothing here.</p>'}</div>`);
+    Picks.sync();
   }
   /** Review one marksheet inside this window (no jump to the Marks tab): its current marks, then receive or approve it. */
   async function openMarksheetReview(cls, unit) {
@@ -341,20 +337,6 @@ const Admin = (() => {
       closeDialog(); drawMarksheets(); refreshBadge();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
-  async function batchMarksheets(btn) {
-    const ids = [...msPicked]; if (!ids.length) return;
-    btn.disabled = true;
-    try {
-      const r = hasRole('HOD') ? await withPin(`Approve ${ids.length} marksheet${ids.length === 1 ? '' : 's'}`, (pin) => api('msDecide', { ids, decision: 'approved', pin }))
-        : await api('msReceive', { ids });
-      if (!r) { btn.disabled = false; return; }
-      need(r);
-      for (const m of r.marksheets) { const k = cache.marksheets.findIndex((x) => x.id === m.id); if (k >= 0) cache.marksheets[k] = m; msPicked.delete(m.id); }
-      toast(`${hasRole('HOD') ? 'Approved' : 'Received'} ${r.marksheets.length}${(r.failed || []).length ? ` - ${r.failed.length} could not be approved` : ''}`, (r.failed || []).length ? 'err' : 'ok');
-    } catch (e) { toast(e.message, 'err'); }
-    drawMarksheets(); refreshBadge();
-  }
-
   let ovTerm = '';
   async function loadOverview() {
     try {
@@ -394,23 +376,25 @@ const Admin = (() => {
   async function loadRequests() {
     try {
       cache.requests = need(await api('requests')).requests;
-      const pending = cache.requests.filter((r) => r.status === 'pending');
-      const decided = cache.requests.filter((r) => r.status !== 'pending').slice(0, 30);
-      // The MIS Officer decides every request; the HOD decides moves between streams of one class.
-      const can = hasRole('MIS'), canMove = (r) => can || (hasRole('HOD') && isStreamMove(r.admNo, r.classCode, r.existing?.classCode));
-      for (const id of [...picks.req]) if (!pending.some((x) => x.id === id && canMove(x))) picks.req.delete(id);
-      const item = (r) => `<li class="req" data-id="${esc(r.id)}">
-        ${r.status === 'pending' && canMove(r) ? pickBox('req', r.id, r.name) : ''}<div><b>${esc(r.name)}</b> <span class="tadm">${esc(r.admNo)}</span>
-          <small>${esc(r.classCode)} - added by ${esc(r.requestedBy)} ${r.requestedAt ? fmtShort(r.requestedAt) : ''}${r.reason ? ' - ' + esc(r.reason) : ''}</small>
-          ${r.existing ? `<small class="warn-text">Already on the list of ${esc(r.existing.classCode)} as ${esc(r.existing.name)}${r.existing.active ? '' : ' (withdrawn)'}</small>` : ''}
-          ${r.status !== 'pending' ? `<small>${esc(r.status)}${r.mergedInto ? ' into ' + esc(r.mergedInto) : ''}${r.note ? ' - ' + esc(r.note) : ''}</small>` : ''}</div>
-        ${canMove(r) && r.status === 'pending' ? `<div class="req-actions"><button type="button" class="btn small" data-decide="approve">${r.existing ? 'Move here' : 'Approve'}</button>
-          ${can ? '<button type="button" class="btn small" data-decide="merge">Same student as...</button>' : ''}<button type="button" class="btn small danger" data-decide="reject">Reject</button></div>` : ''}</li>`;
-      const reqCan = pending.filter(canMove).length;
-      fill('m-requests', (reqCan > 1 ? pickBar('req', reqCan, [['req-approve', 'Approve selected', 'primary'], ['req-reject', 'Reject selected', 'danger']]) : '') + (pending.length ? `<ul class="mlist reqs">${pending.map(item).join('')}</ul>` : '<p class="muted">No students are waiting. When a trainer adds a student while marking, they appear here.</p>')
-        + (decided.length ? `<details class="mdone"><summary>Decided recently (${decided.length})</summary><ul class="mlist reqs">${decided.map(item).join('')}</ul></details>` : ''));
-      syncBar('req');
+      drawRequests();
     } catch (e) { fill('m-requests', `<p class="err-text">${esc(e.message)}</p>`); }
+  }
+  function drawRequests() {
+    const pending = cache.requests.filter((r) => r.status === 'pending');
+    const decided = cache.requests.filter((r) => r.status !== 'pending').slice(0, 30);
+    // The MIS Officer decides every request; the HOD decides moves between streams of one class.
+    const can = hasRole('MIS'), shown = Picks.only('req') ? pending.filter((r) => Picks.has('req', r.id)) : pending;
+    const item = (r) => `<li class="req" data-id="${esc(r.id)}">
+      ${r.status === 'pending' && canMove(r) ? Picks.box('req', r.id, r.name) : ''}<div><b>${esc(r.name)}</b> <span class="tadm">${esc(r.admNo)}</span>
+        <small>${esc(r.classCode)} - added by ${esc(r.requestedBy)} ${r.requestedAt ? fmtShort(r.requestedAt) : ''}${r.reason ? ' - ' + esc(r.reason) : ''}</small>
+        ${r.existing ? `<small class="warn-text">Already on the list of ${esc(r.existing.classCode)} as ${esc(r.existing.name)}${r.existing.active ? '' : ' (withdrawn)'}</small>` : ''}
+        ${r.status !== 'pending' ? `<small>${esc(r.status)}${r.mergedInto ? ' into ' + esc(r.mergedInto) : ''}${r.note ? ' - ' + esc(r.note) : ''}</small>` : ''}</div>
+      ${canMove(r) && r.status === 'pending' ? `<div class="req-actions"><button type="button" class="btn small" data-decide="approve">${r.existing ? 'Move here' : 'Approve'}</button>
+        ${can ? '<button type="button" class="btn small" data-decide="merge">Same student as...</button>' : ''}<button type="button" class="btn small danger" data-decide="reject">Reject</button></div>` : ''}</li>`;
+    const many = pending.filter(canMove).length > 1;
+    fill('m-requests', (many ? `<div class="pk-line">${Picks.head('req', `<span role="status">${plural(shown.length, 'student')}</span>`)}</div>` : '') + (pending.length ? `<ul class="mlist reqs">${shown.map(item).join('')}</ul>` : '<p class="muted">No students are waiting. When a trainer adds a student while marking, they appear here.</p>')
+      + (decided.length ? `<details class="mdone"><summary>Decided recently (${decided.length})</summary><ul class="mlist reqs">${decided.map(item).join('')}</ul></details>` : ''));
+    Picks.sync();
   }
 
   async function decide(id, decision) {
@@ -697,19 +681,18 @@ const Admin = (() => {
       const res = need(await api('students', { misClass: group }));
       const streams = classGroups().get(group) || [];
       const list = res.students.sort((a, b) => a.name.localeCompare(b.name));
-      if (grpName !== group) picks.stu.clear();
-      grpName = group;
-      for (const id of [...picks.stu]) if (!list.some((s) => s.admNo === id)) picks.stu.delete(id);
+      if (grpName !== group) Picks.clear('stu');
+      grpName = group; grpList = list;
       const connN = list.filter((s) => s.connected).length;
-      $('#adminDialogBody').innerHTML = `<div class="scan-head"><strong>${esc(group)} - ${list.filter((s) => s.status === 'active').length} students</strong><button type="button" class="btn small ghost" data-close>Close</button></div>
+      $('#adminDialogBody').innerHTML = `<div class="scan-head"><strong>${esc(group)}</strong><button type="button" class="btn small ghost" data-close>Close</button></div>
         <input type="search" id="grpSearch" placeholder="Search name or admission no." aria-label="Search students">
         <div class="chips" role="group" aria-label="Filter by college email"><span class="muted small">College email:</span>
           <button type="button" class="chipbtn${grpConn === '' ? ' on' : ''}" data-grpconn="">All</button>
           <button type="button" class="chipbtn${grpConn === 'yes' ? ' on' : ''}" data-grpconn="yes">Connected <span class="n">${connN}</span></button>
           <button type="button" class="chipbtn${grpConn === 'no' ? ' on' : ''}" data-grpconn="no">Not connected <span class="n">${list.length - connN}</span></button></div>
-        ${list.length ? pickBar('stu', list.length, [['stu-withdraw', 'Withdraw selected', 'danger'], ['stu-restore', 'Restore selected'], ...(hasRole('MIS') ? [['stu-delete', 'Delete selected', 'danger-text']] : [])]) : ''}
+        ${list.length ? `<div class="pk-line">${Picks.head('stu', '<span role="status" data-pkn="stu"></span>')}</div>` : ''}
         <ul class="mlist students">${list.map((s) => `<li data-adm="${esc(s.admNo)}" data-q="${esc((s.name + ' ' + s.admNo).toLowerCase())}" data-conn="${s.connected ? 'yes' : 'no'}" class="${s.status !== 'active' ? 'gone' : ''}">
-          ${pickBox('stu', s.admNo, s.name)}<span><b>${esc(s.name)}</b> <span class="pill ${s.connected ? 'synced' : 'pending'}" title="College Google account ${s.connected ? 'connected' : 'not connected yet'}">Email: ${s.connected ? 'Yes' : 'No'}</span><small>${esc(s.admNo)}${s.status !== 'active' ? ' - ' + esc(s.status === 'inactive' ? 'not on this term\'s list yet' : s.status) : ''}</small>
+          ${Picks.box('stu', s.admNo, s.name)}<span><b>${esc(s.name)}</b> <span class="pill ${s.connected ? 'synced' : 'pending'}" title="College Google account ${s.connected ? 'connected' : 'not connected yet'}">Email: ${s.connected ? 'Yes' : 'No'}</span><small>${esc(s.admNo)}${s.status !== 'active' ? ' - ' + esc(s.status === 'inactive' ? 'not on this term\'s list yet' : s.status) : ''}</small>
           ${s.terms?.length ? `<small class="muted">Terms: ${s.terms.map((t) => esc(`${t.term}${t.classCode !== s.classCode ? ' (' + t.classCode + ')' : ''}`)).join(' - ')}</small>` : ''}</span>
           <span class="st-actions"><label class="check small"><input type="checkbox" data-rep="${esc(s.admNo)}"${s.rep ? ' checked' : ''}> Class rep</label><select class="moveTo" aria-label="Stream for ${esc(s.name)}">${streams.map((c) => `<option ${c === s.classCode ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <button type="button" class="btn small" data-status="${s.status === 'active' ? 'withdrawn' : 'active'}">${s.status === 'active' ? 'Withdraw' : 'Restore'}</button>
@@ -718,7 +701,6 @@ const Admin = (() => {
         $('#adminDialogBody').insertAdjacentHTML('beforeend', `<div class="archive-row"><p class="muted small">Finished with this class? Archiving hides it, its students and its loading from day-to-day screens. Nothing is deleted, and it can be brought back.</p>
           <button type="button" class="btn" data-archive="${esc(group)}">Archive ${esc(group)}</button></div>`);
       }
-      syncBar('stu');
       filterGrp();
     } catch (e) { $('#adminDialogBody').insertAdjacentHTML('beforeend', `<p class="err-text">${esc(e.message)}</p>`); }
   }
@@ -786,20 +768,21 @@ const Admin = (() => {
       drawPhones();
     } catch (e) { fill('m-phones', `<p class="err-text">${esc(e.message)}</p>`); }
   }
+  const phoneList = () => {
+    const q = phoneQuery.trim().toLowerCase();
+    return (cache.phones || []).filter((p) => (Picks.only('phone') ? Picks.has('phone', p.admNo) : !q || [p.name, p.admNo, p.classCode].some((x) => String(x || '').toLowerCase().includes(q))));
+  };
   function drawPhones() {
     const box = $('#phoneList'); if (!box) return;
-    const q = phoneQuery.trim().toLowerCase();
-    const hit = (p) => !q || [p.name, p.admNo, p.classCode].some((x) => String(x || '').toLowerCase().includes(q));
-    const list = Tables.sort('phones', (cache.phones || []).filter(hit),
+    const q = phoneQuery.trim(), list = Tables.sort('phones', phoneList(),
       { name: (p) => p.name, cls: (p) => p.classCode, seen: (p) => p.lastSeen }, 'name');
     if (!list.length) { box.innerHTML = `<p class="muted">${q ? 'Nothing matches that search.' : 'No student phones are registered yet.'}</p>`; return; }
     const page = Tables.slice('phones', list), first = list.indexOf(page[0]);
-    for (const id of [...picks.phone]) if (!(cache.phones || []).some((p) => p.admNo === id)) picks.phone.delete(id);
-    box.innerHTML = `${pickBar('phone', page.length, [['phone-reset', 'Reset selected', 'danger']])}<div class="table-wrap"><table class="report-table phone-table"><thead><tr><th class="pick"><span class="sr">Select</span></th><th class="num">S/N</th>${Tables.th('phones', 'name', 'Student')}<th><span class="sr">Reset</span></th>${Tables.th('phones', 'cls', 'Class')}${Tables.th('phones', 'seen', 'Last used')}</tr></thead>
-      <tbody>${page.map((p, i) => `<tr data-adm="${esc(p.admNo)}"><td class="pick">${pickBox('phone', p.admNo, p.name)}</td><td class="num">${first + i + 1}</td><td><b>${esc(p.name)}</b><br><small class="muted">${esc(p.admNo)}</small></td>
+    box.innerHTML = `<div class="pk-line">${Picks.head('phone', `<span role="status">${plural(list.length, 'phone')}</span>`)}</div><div class="table-wrap"><table class="report-table phone-table"><thead><tr><th class="pick"><span class="sr">Select</span></th><th class="num">S/N</th>${Tables.th('phones', 'name', 'Student')}<th><span class="sr">Reset</span></th>${Tables.th('phones', 'cls', 'Class')}${Tables.th('phones', 'seen', 'Last used')}</tr></thead>
+      <tbody>${page.map((p, i) => `<tr data-adm="${esc(p.admNo)}"><td class="pick">${Picks.box('phone', p.admNo, p.name)}</td><td class="num">${first + i + 1}</td><td><b>${esc(p.name)}</b><br><small class="muted">${esc(p.admNo)}</small></td>
         <td><button type="button" class="btn small" data-resetphone>Reset phone</button></td><td>${esc(p.classCode)}</td>
         <td class="small" title="Set up ${esc(fmtShort(p.registeredAt))}">${esc(fmtShort(p.lastSeen))}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('phones', list)}`;
-    syncBar('phone');
+    Picks.sync();
   }
   async function resetPhone(btn) {
     const tr = btn.closest('tr'), adm = tr.dataset.adm, p = (cache.phones || []).find((x) => x.admNo === adm), who = p ? `${p.name} (${p.admNo})` : adm;
@@ -949,7 +932,6 @@ const Admin = (() => {
     try {
       const q = $('#staffSearch')?.value || '';
       cache.staff.sort(STAFF_SORT[staffSort] || STAFF_SORT.name);
-      for (const id of [...picks.staff]) if (!cache.staff.some((x) => x.code === id) || lower(id) === lower(me()?.code || '')) picks.staff.delete(id);
       const noPin = cache.staff.filter((s) => s.active && !s.hasPin).length, def = cache.defaultPin;
       const firstPin = `<form id="defaultPinForm" class="default-pin"><div><b>First-time PIN</b>
           <p class="muted small">${def ? `Set${def.at ? ' ' + esc(fmtShort(def.at)) : ''}${def.by ? ' by ' + esc(def.by) : ''}.` : 'Not set. Staff without a PIN cannot sign in until you issue them one.'}</p><p class="muted small help">Anyone without a PIN of their own signs in with the first-time PIN, then chooses their own.</p></div>
@@ -958,9 +940,8 @@ const Admin = (() => {
       fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${plural(noPin, 'staff member')} can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
         ${fold('staff', `Show the staff (${cache.staff.length})`, `<div class="list-tools"><input type="search" id="staffSearch" placeholder="Search staff" aria-label="Search staff">
         <select id="staffSort" aria-label="Sort staff"><option value="name">Name</option><option value="code">Staff code</option><option value="role">Role</option><option value="pin">No PIN yet first</option></select></div>
-        ${pickBar('staff', cache.staff.filter((s) => lower(s.code) !== lower(me()?.code || '')).length, [['staff-off', 'Switch off selected'], ['staff-delete', 'Delete selected', 'danger-text']])}
         <ul class="mlist staff">${cache.staff.map((s, i) => `<li data-code="${esc(s.code)}" data-q="${esc((s.name + ' ' + s.code).toLowerCase())}" class="${s.active ? '' : 'gone'}">
-          ${lower(s.code) === lower(me()?.code || '') ? '' : pickBox('staff', s.code, s.name)}
+          ${notMe(s) ? Picks.box('staff', s.code, s.name) : '<span class="pk-hit"></span>'}
           <details class="st-more"${staffOpen.has(s.code) ? ' open' : ''}><summary><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="pill">Off</span>'}${s.active && !s.hasPin ? ' <span class="pill pending">No PIN yet</span>' : ''}${s.endsOn && s.endsOn < todayISO() ? ' <span class="pill rejected">Ended</span>' : ''}
             <small>${esc(s.code)} - ${s.roles.map((r) => ROLE_LABEL[r] || r).join(', ') || 'no role yet'}${s.endsOn && s.endsOn >= todayISO() ? ` - until ${esc(fmtShort(s.endsOn))}` : ''}</small></summary>
           <span class="roles">${['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO', 'GUEST'].map((r) => `<label class="rolechip"><input type="checkbox" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}>${ROLE_LABEL[r]}</label>`).join('')}
@@ -974,8 +955,8 @@ const Admin = (() => {
           <label id="nsEndsBox">Account ends - needed for an External officer or a Guest, optional for a Trainer<input type="date" id="nsEnds"></label>
           <button class="btn primary">Add and issue PIN</button></form></details>`);
       $('#staffSort').value = staffSort;
-      syncBar('staff');
-      if (q) { const s = $('#staffSearch'); s.value = q; s.dispatchEvent(new Event('input', { bubbles: true })); }
+      $('#staffSearch').value = q;
+      filterStaff();
     } catch (e) { fill('m-staff', `<p class="err-text">${esc(e.message)}</p>`); }
   }
   function showPin(name, code, pin) {
@@ -1099,8 +1080,6 @@ const Admin = (() => {
     const t = e.target;
     if (t.closest('#adminDialog [data-close]')) { closeDialog(); return; }
     if (!t.closest('#manage, #adminDialog')) return;
-    if (t.closest('#soBatch')) { batchSignoffs(t.closest('#soBatch')); return; }
-    const ba = t.closest('[data-bact]'); if (ba) { batchAct(ba); return; }
     const ds = t.closest('[data-delstaff]');
     if (ds) {
       if (!confirm(`Delete ${ds.dataset.name} (${ds.dataset.delstaff})? They can no longer sign in. Their registers and marks stay under their name.`)) return;
@@ -1113,7 +1092,6 @@ const Admin = (() => {
       api('deleteStudent', { admNo: dt.dataset.delstudent }).then((r) => { need(r); toast('Student deleted', 'ok'); dt.closest('li').remove(); pullRoster({ silent: true }); }).catch((err) => toast(err.message, 'err'));
       return;
     }
-    if (t.closest('#msBatch')) { batchMarksheets(t.closest('#msBatch')); return; }
     const mso = t.closest('[data-msreview]');
     if (mso) { const [c, u] = mso.dataset.msreview.split('|'); openMarksheetReview(c, u); return; }
     const mra = t.closest('[data-msreact]');
@@ -1185,21 +1163,12 @@ const Admin = (() => {
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.matches?.('[data-bpick]')) { const k = t.dataset.bpick; if (t.checked) picks[k].add(t.value); else picks[k].delete(t.value); syncBar(k); return; }
-    if (t.matches?.('[data-bpickall]')) { const k = t.dataset.bpickall; for (const i of shownPicks(k)) { i.checked = t.checked; if (t.checked) picks[k].add(i.value); else picks[k].delete(i.value); } syncBar(k); return; }
     if (t.id === 'loadingFile' && t.files[0]) { readLoading(t.files[0]); t.value = ''; }
     if (t.closest('#loadingDepts')) drawLoadingSummary();
     if (t.id === 'ovTerm') { ovTerm = t.value; loadOverview(); }
     if (t.id === 'msClass') { msCls = t.value; msUnit = ''; drawMarksheets(); return; }
     if (t.id === 'msUnit') { msUnit = t.value; drawMarksheets(); return; }
     if (t.id === 'msStatus') { msShow = t.value; drawMarksheets(); return; }
-    if (t.matches?.('[data-mspick]')) { if (t.checked) msPicked.add(t.dataset.mspick); else msPicked.delete(t.dataset.mspick); drawMarksheets(); return; }
-    if (t.matches?.('[data-mspickall]')) { for (const b of $$('#m-marksheets [data-mspick]')) { if (t.checked) msPicked.add(b.dataset.mspick); else msPicked.delete(b.dataset.mspick); } drawMarksheets(); return; }
-    if (t.matches?.('[data-sopick]')) { if (t.checked) soPicked.add(t.dataset.sopick); else soPicked.delete(t.dataset.sopick); drawSignoffs(); return; }
-    if (t.matches?.('[data-sopickall]')) {
-      for (const s of Tables.slice('signoffs', soList()).filter((x) => x.status === 'submitted')) { if (t.checked) soPicked.add(s.id); else soPicked.delete(s.id); }
-      drawSignoffs(); return;
-    }
     if (t.id === 'soSort') { soSort = t.value; Tables.reset('signoffs'); drawSignoffs(); }
     if (t.id === 'soStatus') { soShow = t.value; Tables.reset('signoffs'); drawSignoffs(); }
     if (t.id === 'staffSort') { staffSort = t.value; drawStaff(); }
@@ -1232,11 +1201,7 @@ const Admin = (() => {
     if (t.id === 'soSearch') { soQuery = t.value; Tables.reset('signoffs'); drawSignoffs(); return; }
     if (t.id === 'msSearch') { msQuery = t.value; drawMarksheets(); return; }
     if (t.id === 'grpSearch') { filterGrp(); return; }
-    if (t.id === 'staffSearch') {
-      const q = t.value.trim().toLowerCase();
-      $$('#m-staff .staff li').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); });
-      syncBar('staff');
-    }
+    if (t.id === 'staffSearch') filterStaff();
   });
   document.addEventListener('toggle', (e) => {
     const d = e.target;

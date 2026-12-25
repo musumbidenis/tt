@@ -252,6 +252,7 @@ const Simple = (() => {
     if (!t || !tabEl(t.tab) || (STUDENT && $('#viewTabs').hidden)) return;
     for (const cfg of LINES) if (cfg.tab === t.tab) tabEl(cfg.tab).querySelectorAll(cfg.at).forEach((at) => drawLine(cfg, at));
     if (typeof Finder !== 'undefined') Finder.refresh(t.tab);
+    if (typeof Picks !== 'undefined') Picks.sync();
     drawTitle(t);
     drawPanel();
   }

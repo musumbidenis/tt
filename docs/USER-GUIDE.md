@@ -167,7 +167,20 @@ Every list, in both apps, works the same way:
 - **The coloured line** shows how the list is divided, for example *Below 75%*, *To review* or *Absent*, with how many are in each. Tap a label to see only those; tap it again to see all.
 - **Above the list** are how many are shown, **Clear** when something is filtered, and the order, for example *Newest first*. Tap the order to change it.
 
-### 2.3a Tables
+### 2.3a Doing things to several at once
+
+Lists with a tick box on each row let you choose several and act on them together: registers and marksheets to approve, POE evidence, new students, the students of a class, staff, student phones, units and saved registers.
+
+- **Tick the rows.** The box beside the count ticks everything shown on the page.
+- **A bar opens at the bottom** with how many are selected and what you can do. **Select all 34** adds the ones on the other pages. **×** clears the selection.
+- **Searching or filtering keeps your selection.** The bar then says, for example, *6 not in view*: tap it to see exactly what is selected, and **Back to the list** to return.
+- **Deleting and rejecting** are behind the three dots, in red. Where deleting or resetting is the only action, it is the red button on the bar.
+- **You are asked once**, with the names, what will happen, and your PIN or a note where one is needed.
+- If some could not be done, they are listed with the reason and stay selected, so you can try again.
+- **Undo** shows for a few seconds after withdrawing or restoring students, switching staff off or on, and setting unit types. Approvals, resets and deletions cannot be undone.
+- One list at a time: ticking a row in another list starts a new selection.
+
+### 2.3b Tables
 
 All long tables behave the same way:
 
@@ -587,7 +600,7 @@ To back up:
 
 **Manage → Units** lists every unit in the trainer loading. **Not set** shows those still to do.
 
-- **Several at once**: tick the units, choose what to set them to, then **Save**. **The suggestions** saves what is written under each ticked unit, worked out from the marks so far and the CDACC nominal roll. Read them first: **Theory only** is suggested when no practical marks are in yet, so check that the unit really has no practicals.
+- **Several at once**: tick the units, tap **Set type** and choose one type for all of them, or **What is suggested for each**. What is suggested comes from the marks so far and the CDACC nominal roll. Read it first: **Theory only** is suggested when there are no practical marks yet.
 - **One unit**: tap it. Choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, choose it beside that course. The **CDACC code** goes here too; common units are not on the nominal roll, so type theirs.
 
 The type decides the columns in Marks and on the marksheet, the CAT Attendances titles, the POE items, the papers in Tools, and what counts as missing. Marks are never deleted, and uploading the loading again keeps what you set.

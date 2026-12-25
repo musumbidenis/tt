@@ -14,6 +14,7 @@
  *   status  the select or button group behind the thin line: each option has data-c (r, a, g, b or n) and data-n (its count).
  *           An option without data-c is offered in the box instead. The one with value "" or data-all shows everything
  *   sort    a select, or [label, column, direction] for a Tables list (tables.js)
+ *   pick    the list's key in picks.js: a tick box beside the count selects what is shown
  *   key     the Tables key, for the count and the order;  list: the count and the order go before it;  extra: a button beside them
  * Uses $, esc, plural, Tables and Simple. Loaded after simple.js, which calls refresh when a screen changes. */
 'use strict';
@@ -22,6 +23,7 @@ const Finder = (() => {
   const { choices, short, wanted, tabEl, text } = Simple;
   const STUDENT = document.body.classList.contains('student');
   const marks = () => document.querySelector('#tab-reports')?.classList.contains('marks-mode');
+  const evUnit = () => $('#poeUnitF')?.value && !Picks.only('poe');
   const LISTS = STUDENT ? [
     { tab: 'subs', at: '#poeListCard .list-tools', search: '#poeSearch', status: '#poeFilter', key: 'poeMine', list: '#poeList', noun: 'document',
       sort: [['Newest first', 'at', -1], ['Oldest first', 'at', 1], ['Unit', 'unit', 1], ['Status', 'status', 1]] },
@@ -39,16 +41,16 @@ const Finder = (() => {
       sort: [['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1], ['Most missing', 'missing', -1]] },
     { tab: 'reports', at: '#alerts', from: ['#alerts .poe-filters'], search: '#alertSearch', status: '#alertStatus', key: 'absences', list: '#alerts .al-out', noun: 'record',
       sort: [['Most missed', 'missed', 1], ['Lowest attendance', 'pct', 1], ['Name', 'name', 1], ['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1]] },
-    { tab: 'poe', at: '#poe', from: ['#poe .ev-filters'], search: '#poeSearch', status: '#poeStatus', key: () => ($('#poeUnitF')?.value ? 'poeUnit' : 'poeAll'), list: '#poe .ev-out', noun: () => ($('#poeUnitF')?.value ? 'student' : 'submission'),
-      sort: () => ($('#poeUnitF')?.value ? [['Name', 'name', 1], ['Admission no.', 'adm', 1], ['Most to review', 'pending', -1]]
+    { tab: 'poe', at: '#poe', from: ['#poe .ev-filters'], search: '#poeSearch', status: '#poeStatus', pick: 'poe', key: () => (evUnit() ? 'poeUnit' : 'poeAll'), list: '#poe .ev-out', noun: () => (evUnit() ? 'student' : 'submission'),
+      sort: () => (evUnit() ? [['Name', 'name', 1], ['Admission no.', 'adm', 1], ['Most to review', 'pending', -1]]
         : [['Newest first', 'sent', -1], ['Oldest first', 'sent', 1], ['Name', 'name', 1], ['Class', 'cls', 1], ['Unit', 'unit', 1]]) },
     { tab: 'poe', at: '#poe', id: 'stats', from: ['#poestats .filters'], search: '#statsQ', status: '#statsStatus', key: 'poeStats', list: '#poestats .ps-out', noun: () => ($('#statsWho')?.value === '' ? 'class' : 'unit'), many: () => ($('#statsWho')?.value === '' ? 'classes' : 'units'),
       sort: [['Class', 'class', 1], ['Least submitted', 'pct', 1], ['Most submitted', 'pct', -1], ['Most to check', 'pending', -1]] },
-    { tab: 'manage', at: '#m-signoffs .list-tools', search: '#soSearch', status: '#soStatus', sort: '#soSort', key: 'signoffs', list: '#soList', noun: 'register' },
-    { tab: 'manage', at: '#m-marksheets .ms-pick', search: '#msSearch', status: '#msStatus', key: 'marksheets', list: '#m-marksheets .ms-out', noun: 'marksheet',
+    { tab: 'manage', at: '#m-signoffs .list-tools', search: '#soSearch', status: '#soStatus', sort: '#soSort', pick: 'so', key: 'signoffs', list: '#soList', noun: 'register' },
+    { tab: 'manage', at: '#m-marksheets .ms-pick', search: '#msSearch', status: '#msStatus', pick: 'ms', key: 'marksheets', list: '#m-marksheets .ms-out', noun: 'marksheet',
       sort: [['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1]] },
-    { tab: 'manage', at: '#m-staff .list-tools', search: '#staffSearch', sort: '#staffSort', list: '#m-staff ul.staff', noun: 'staff member', count: () => $('#m-staff ul.staff').querySelectorAll(':scope > li:not([hidden])').length },
-    { tab: 'manage', at: '#unitsBox .un-tools', search: '#unitsSearch', status: '#unitsStatus', key: 'units', list: '#unitsList', noun: 'unit',
+    { tab: 'manage', at: '#m-staff .list-tools', search: '#staffSearch', sort: '#staffSort', pick: 'staff', list: '#m-staff ul.staff', noun: 'staff member', count: () => $('#m-staff ul.staff').querySelectorAll(':scope > li:not([hidden])').length },
+    { tab: 'manage', at: '#unitsBox .un-tools', search: '#unitsSearch', status: '#unitsStatus', pick: 'units', key: 'units', list: '#unitsList', noun: 'unit',
       sort: [['Name', 'name', 1], ['Code', 'code', 1]] },
   ];
   const FEW = 6;   // a longer list of choices shows this many, then "Show all"
@@ -149,8 +151,9 @@ const Finder = (() => {
     const shown = !!at && at.childElementCount > 0 && !at.hidden && n !== undefined && (n > 0 || picked || some || !!search?.value);
     if (shown && at.previousElementSibling !== st.res) at.before(st.res);
     hide(st.res, !shown);
-    const clear = picked || other || !!search?.value || list.some((p) => p.free && p.token);
-    put(st.line, `<span role="status">${esc(plural(n ?? 0, val(cfg.noun), val(cfg.many)))}</span>${clear ? '<button type="button" class="fx-clear" data-fx="clear">Clear</button>' : ''}`
+    const only = cfg.pick && Picks.only(cfg.pick), clear = !only && (picked || other || !!search?.value || list.some((p) => p.free && p.token));
+    const many = `<span role="status">${esc(plural(n ?? 0, val(cfg.noun), val(cfg.many)))}</span>`;
+    put(st.line, `${cfg.pick && document.querySelector(`[data-pk="${cfg.pick}"]`) ? Picks.head(cfg.pick, many) : many}${clear ? '<button type="button" class="fx-clear" data-fx="clear">Clear</button>' : ''}`
       + (extra ? `<button type="button" class="fx-view" data-fx="extra" aria-label="${esc(text(extra))}" title="${esc(text(extra))}">${extra.querySelector('svg')?.outerHTML || ''}</button>` : '')
       + (so.length > 1 && n > 1 ? `<button type="button" class="fx-sort" data-fx="order" aria-haspopup="true" aria-expanded="${st.open === 'sort'}" aria-label="Order: ${esc(now?.label || 'a column')}. Change"><span>${esc(now?.label || 'Sort')}</span>${SORT}</button>` : ''));
     // The choices, under the box or under the order.
@@ -188,7 +191,7 @@ const Finder = (() => {
         at.before(st.box);
         if (typing) { st.input.focus({ preventScroll: true }); st.input.setSelectionRange(pos, pos); }
       }
-      hide(st.box, false);
+      hide(st.box, !!cfg.pick && Picks.only(cfg.pick));   // only what is selected is shown: searching is not part of that
       draw(cfg, st);
       for (const root of cfg.from ? cfg.from.map((s) => tabEl(tab).querySelector(s)).filter(Boolean) : [at]) root.classList.toggle('sx-src', [...root.children].every((n) => n.classList.contains('sx-src') || n.classList.contains('fx')));
     }

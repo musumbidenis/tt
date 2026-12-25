@@ -521,7 +521,7 @@ body.locked { overflow: hidden; }
 .streams-row .kr-label { font: 600 .8125rem var(--display); margin-right: .25rem; }
 .ptag { display: inline-flex; align-items: center; margin-left: .35rem; font: 600 .6875rem var(--display); padding: .1rem .45rem; border-radius: 4px; background: var(--l-soft); color: var(--l); vertical-align: 2px; }
 .warn-text { color: var(--l); font-weight: 600; }
-.tabs .dot { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--crest-red); color: #fff; font: 700 .6875rem/18px var(--display); text-align: center; }
+.tabs .dot { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d32a33; color: #fff; font: 700 .6875rem/18px var(--display); text-align: center; }
 @media (max-width: 759px) {
   /* 7 tabs at 360px: each keeps at least 56px and the bar scrolls sideways rather than clipping labels */
   .tabs { grid-template-columns: repeat(var(--tabs, 5), minmax(56px, 1fr)); overflow-x: auto; scrollbar-width: none; }
@@ -789,7 +789,6 @@ body.student[data-view="poe"] .view-poe, body.student[data-view="subs"] .view-su
 .poe-group { padding-bottom: 0; overflow: hidden; }
 .poe-group .msec-head h2 { font-size: 1.0625rem; }
 .poe-row { display: flex; align-items: center; gap: .25rem; padding-left: 1rem; }
-.poe-pick { width: 22px; height: 22px; flex-shrink: 0; margin: 0 .25rem 0 0; }
 .poe-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "who pill" "what pill"; align-items: center; gap: .1rem .75rem;
   appearance: none; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; padding: .65rem 1rem .65rem 0; cursor: pointer; }
 .poe-open:hover .poe-who b { text-decoration: underline; }
@@ -1283,7 +1282,7 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 .notice-form .send-row { display: flex; justify-content: flex-end; padding: .4rem 0 .1rem; }
 .notice-form .send-row .btn { min-height: 40px; padding-inline: 1.5rem; }
 #viewTabs [data-view=msgs] { position: relative; }
-#viewTabs .dot { margin-left: .3rem; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--crest-red); color: #fff; font: 700 12px/18px var(--display); text-align: center; display: inline-block; }
+#viewTabs .dot { margin-left: .3rem; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #d32a33; color: #fff; font: 700 12px/18px var(--display); text-align: center; display: inline-block; }
 @media (max-width: 600px) {
   #viewTabs button { padding-inline: .35rem; }
   #viewTabs .dot { position: absolute; top: 2px; right: 2px; margin: 0; }
@@ -1329,15 +1328,11 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 .del-regs { align-self: flex-start; margin-top: .25rem; }
 .del-list { list-style: none; margin: .25rem 0 0; padding: 0; max-height: 55vh; overflow-y: auto; border-top: 1px solid var(--line); }
 .del-list li { display: flex; align-items: center; gap: .6rem; padding: .55rem .25rem; border-bottom: 1px solid var(--line); }
-.del-list label { display: flex; align-items: center; gap: .6rem; flex: 1; min-width: 0; cursor: pointer; margin: 0; }
-.del-list input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
 .del-list b { font-weight: 600; }
 .del-list small { display: block; color: var(--muted); }
 .del-list .pill { flex: none; }
-.batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .5rem .25rem .75rem; }
 .mlist li.pickable { display: flex; align-items: center; gap: .5rem; }
 .mlist li.pickable .mrow { flex: 1; min-width: 0; }
-.so-pick { width: 1.25rem; height: 1.25rem; flex: none; }
 /* The class / unit dropdowns above the marksheets list. */
 .ms-pick { display: flex; flex-wrap: wrap; gap: .5rem .75rem; margin: .25rem 0 .6rem; }
 .ms-pick label { display: flex; align-items: center; gap: .35rem; }
@@ -1443,14 +1438,9 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .su-go input { width: 5rem; margin-left: .4rem; }
 
 /* ---- Compact tick boxes, batch bars and S/N column ---- */
-.report-table input[type=checkbox], .mlist input[type=checkbox], .batch-bar input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--forest); }
+.report-table input[type=checkbox], .mlist input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--forest); }
 .mlist li.pickable { padding-left: .75rem; }
-.mlist .bpick { flex: none; margin: 0; }
 .report-table td.sn, .report-table th.sn { width: 2.5rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-.batch-bar { gap: .4rem .6rem; padding: .35rem .25rem .5rem; }
-.batch-bar .btn, .batch-bar button { min-height: 30px; padding: .2rem .7rem; font-size: .8125rem; }
-.batch-bar .kchip span { padding: .15rem .55rem; font-size: .8125rem; }
-.batch-bar .kchip input { width: 1px; height: 1px; }
 
 /* Verification: collapsible sections, compact tables and controls */
 details.vcard { padding: 0; }
@@ -1495,10 +1485,10 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   #poeItems .kchip-btn, .item-chips .kchip-btn, #poe .vt-tools .kchip span, #poe .vcheck .kchip span { font-size: 12px; }
   .default-pin p { font-size: 14px; }
   /* :not(#_) only adds weight, so one size wins over the tighter sizes the separate screens set for a mouse */
-  .btn.small:not(#_, #_ #_):not(.del-regs), .batch-bar button:not(#_, #_ #_), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
+  .btn.small:not(#_, #_ #_):not(.del-regs), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
   .stats-who:not(#_, #_ #_), .stats-dept:not(#_, #_ #_), label.small:not(#_, #_ #_) { font-size: 13px; }
   .tt-days button span { font-size: 14px; }
-  .kchip span, .kchip span small, .kind-row .kchip span, .batch-bar .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, .catweeks .kchip span,
+  .kchip span, .kchip span small, .kind-row .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, .catweeks .kchip span,
   .poe-doc .row-actions .btn,
   .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small, #poe .ver-table td small,
   .marks-table td.avg, .an-table th, .an-short, small.muted, .mlist.staff li .st-code,
@@ -1510,7 +1500,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 @media (pointer: coarse) {
   .bell-btn { width: 44px; height: 44px; }
   .btn.small, .chipbtn, .poe-chips .chipbtn, #m-bulk .chips .chipbtn, #m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn,
-  .says .chipbtn, .batch-bar .btn, .batch-bar button, #bkGo, .poe-doc .row-actions .btn, #poe .ver-table .btn.small,
+  .says .chipbtn, #bkGo, .poe-doc .row-actions .btn, #poe .ver-table .btn.small,
   #poe .vt-tools .btn.small, .notice-form .send-row .btn, .linkish, .kchip-btn, #poeItems .kchip-btn, .item-chips .kchip-btn,
   .view-tabs button, .nt-top .view-tabs button, .rolechip, .seg.filt button, .manage-mode button, .pg-tools button,
   .fold > summary, .pager .btn, label.check, fieldset label.check { min-height: 44px; }
@@ -1522,14 +1512,14 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .fold-card > summary { margin-block: -.5rem; min-height: 44px; }
   .pm-btn { min-height: 44px; min-width: 44px; }
   .kchip span, .catweeks .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, #m-marksheets .kchip span, .kind-row .kchip span,
-  .batch-bar .kchip span, .notice-form .kchip span, #poe .vt-tools .kchip span, #poe .vcheck .kchip span
+  .notice-form .kchip span, #poe .vt-tools .kchip span, #poe .vcheck .kchip span
     { min-height: 44px; display: inline-flex; align-items: center; }
   .chips select, .st-actions select, .list-tools select, .list-tools input[type=search], #regSort, .pager select, .ov-term select,
   .default-pin input, .cd-rule select, #poe .vt-q, #poe .vcheck select, #poe .vcheck input[name=comment],
   .notice-form input:not([type=checkbox]), .notice-form select, .marks-table input.mk { min-height: 44px; }
   .marks-table input.mk { width: 4rem; }
-  .report-table input[type=checkbox], .mlist input[type=checkbox], .batch-bar input[type=checkbox], #poe .ver-table input[type=checkbox],
-  .del-list input, .so-pick, .mlist .bpick, .repeat-row input, .poe-pick { width: 24px; height: 24px; }
+  .report-table input[type=checkbox], .mlist input[type=checkbox], #poe .ver-table input[type=checkbox],
+  .repeat-row input { width: 24px; height: 24px; }
   .del-list li, .mlist li.pickable { min-height: 48px; }
 }
 
@@ -1997,7 +1987,6 @@ button.tl-row:hover { background: var(--sunk); }
 
 /* Manage, Units: one line per unit, a tick box and the unit itself. */
 .un-row { display: flex; align-items: center; gap: .25rem; padding: 0 1rem; }
-.un-row .bpick { flex: none; }
 .un-row > button { flex: 1; min-width: 0; min-height: 56px; padding: .6rem 0 .6rem .6rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .un-row > button:hover b { text-decoration: underline; }
 .un-row b { font-weight: 600; }
@@ -2062,3 +2051,73 @@ button.tl-row:hover { background: var(--sunk); }
 .fx-sort .fx-i { width: 16px; height: 16px; }
 .fx-res .fx-pop { left: auto; right: 0; top: 100%; width: min(260px, 100%); }
 .ev-of { display: block; }
+
+/* ---------- choosing several rows (picks.js): small tick boxes in a 44px area, a bar at the bottom while something is selected ---------- */
+input.pk-box:not(#_) { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--p); cursor: pointer; }
+.pk-hit { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin: 0; cursor: pointer; }
+.pk-all { flex: 1; display: inline-flex; align-items: center; gap: 13px; min-height: 44px; margin: 0; padding-left: 0; font-weight: 600; font-size: .9375rem; cursor: pointer; }
+#poe .pk-all, #delRegsBody .pk-all, #phoneList .pk-all { padding-left: 13px; }
+.pk-all:has(.pk-box[hidden]):not(#_) { padding-left: 0; }
+.pk-line { display: flex; align-items: center; min-height: 44px; }
+.mlist li.pickable, .un-row, .mlist li:has(> .pk-hit), .del-list li:has(> .pk-hit) { padding-left: 0; }
+.mlist li:has(> .pk-hit), .del-list li { display: flex; align-items: center; gap: .1rem; }
+.mlist.reqs li:has(> .pk-hit), .mlist.students li { flex-wrap: wrap; }
+.mlist.reqs li:has(> .pk-hit) > div:not(.req-actions), .mlist.students li > .pk-hit + span { flex: 1 1 0; min-width: 0; }
+.mlist.reqs li:has(> .pk-hit) .req-actions, .mlist.students .st-actions { flex: 1 1 100%; padding-left: 44px; }
+.mlist.staff li > .st-more { flex: 1; min-width: 0; }
+.un-row > button { padding-left: .1rem; }
+td.pick, th.pick { padding: 0 !important; width: 44px; }
+.pk-on, .report-table tr.pk-on td { background: var(--p-soft); }
+.pk-i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pk-bar { position: fixed; z-index: 28; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line-strong); box-shadow: 0 -8px 24px rgba(4, 20, 11, .14); padding: .15rem 1rem calc(.65rem + env(safe-area-inset-bottom)); }
+.pk-in { max-width: 1000px; margin: 0 auto; }
+.pk-top { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.pk-top b { font: 600 1rem var(--display); }
+.pk-link, .pk-x { min-height: 44px; min-width: 44px; padding: 0 .4rem; border: 0; background: none; color: var(--link); font: 600 .9375rem var(--text); cursor: pointer; border-radius: var(--r-sm); }
+.pk-link { text-decoration: underline; text-underline-offset: .2em; }
+.pk-x { margin: 0 -.6rem 0 auto; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+.pk-x:hover { background: var(--sunk); }
+.pk-acts { display: flex; gap: .5rem; }
+.pk-acts .btn { flex: 1; min-height: 48px; margin: 0; }
+.pk-acts .pk-dots { flex: none; width: 48px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+dialog > .pk-bar { position: sticky; bottom: -1rem; margin: .75rem -1rem -1rem; }
+[data-pktap] { cursor: pointer; }
+body.pk-open main { padding-bottom: 9rem; }
+html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
+@media (max-width: 759px) {
+  body > .pk-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: .65rem; }
+  body.pk-open:not(.student) main { padding-bottom: calc(var(--nav-h) + 9rem + env(safe-area-inset-bottom)); }
+  body.pk-open:not(.student) #toast { bottom: calc(var(--nav-h) + 8rem + env(safe-area-inset-bottom)); }
+  html:has(body.pk-open) { scroll-padding-bottom: calc(var(--nav-h) + 9rem); }
+}
+@media (min-width: 760px) {
+  .pk-in { display: flex; align-items: center; gap: 1rem; }
+  .pk-top { flex: 1; }
+  .pk-x { margin-left: 0; order: -1; }
+  .pk-acts .btn { flex: none; min-height: 44px; min-width: 7rem; }
+  .pk-acts .pk-dots { min-width: 0; }
+  body > .pk-bar { padding-top: .65rem; }
+  body.pk-open #toast { bottom: 6rem; }
+}
+@media (min-width: 900px) { body > .pk-bar { left: var(--side-w); padding-inline: 1.5rem; } .pk-in { margin: 0; max-width: 950px; } }
+.pk-dialog { border-top: 1px solid var(--line-strong); max-height: 85dvh; overflow-y: auto; }
+.pk-dialog h2 { margin: 0 0 .5rem; font-size: 1.25rem; outline: 0; }
+.pk-dialog p { margin: .75rem 0; }
+.pk-dialog #pkErr:empty { display: none; }
+.pk-names { list-style: none; margin: 0; padding: 0 .75rem; max-height: min(34vh, 280px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sunk); }
+.pk-names li { padding: .5rem 0; overflow-wrap: anywhere; }
+.pk-names li + li { border-top: 1px solid var(--line); }
+.pk-names small, .pk-names .err-text { display: block; }
+.pk-names small { color: var(--muted); font-size: .8125rem; }
+.pk-foot { display: flex; gap: .5rem; margin-top: 1rem; }
+.pk-foot .btn { flex: 1 1 auto; min-height: 48px; margin: 0; }
+.pk-foot .btn[type="button"]:not(.primary) { flex: 0 1 auto; }
+.pk-menu { display: grid; gap: .5rem; }
+.pk-menu .btn { min-height: 48px; }
+.pk-choice { border: 0; margin: 1rem 0 0; padding: 0; }
+.pk-choice legend { font-weight: 600; padding: 0; }
+.pk-choice label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+.pk-choice input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--p); }
+.pk-dialog progress { display: block; width: 100%; height: 8px; margin: 1rem 0; accent-color: var(--p); }
+@media (max-width: 759px) { .pk-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: no-preference) { .pk-bar:not([hidden]) { animation: pk-up .16s ease-out; } @keyframes pk-up { from { transform: translateY(16px); opacity: 0; } } }

@@ -5,7 +5,7 @@
 'use strict';
 
 const Units = (() => {
-  const us = { list: null, q: '', course: '', show: null, picked: new Set(), open: null, seq: 0 };
+  const us = { list: null, q: '', course: '', show: null, open: null, seq: 0 };
   const allowed = () => hasRole('HOD') || hasRole('MIS');
   const need = (r) => { if (!r?.ok) throw new Error(r?.error || 'The server did not answer'); return r; };
   const box = () => $('#unitsBox');
@@ -35,6 +35,7 @@ const Units = (() => {
   /** The units that match; each is counted under how it is assessed. */
   const kindOf = (u) => u.type || 'unset';
   const shown = (show = us.show) => {
+    if (Picks.only('units') && show !== '') return us.list.filter((u) => Picks.has('units', u.code));
     const q = us.q.trim().toLowerCase();
     return us.list.filter((u) => (!show || kindOf(u) === show) && (!us.course || u.courses.some((c) => c.course === us.course)) && (!q || `${u.code} ${u.name} ${u.courses.map((c) => `${c.course} ${c.cdacc}`).join(' ')}`.toLowerCase().includes(q)));
   };
@@ -49,46 +50,47 @@ const Units = (() => {
     drawList();
   }
   function drawList() {
-    const list = Tables.sort('units', shown(), { name: (u) => u.name, code: (u) => u.code }, 'name'), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
+    const list = Tables.sort('units', Picks.only('units') ? shown('picked') : shown(), { name: (u) => u.name, code: (u) => u.code }, 'name'), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
     const any = shown('');
     $('#unitsStatus').innerHTML = '<option value="">All</option>' + [['unset', 'Not set', 'n'], ['TP', UNIT_TYPES.TP, 'g'], ['PO', UNIT_TYPES.PO, 'b'], ['T', UNIT_TYPES.T, 'a']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((u) => kindOf(u) === k).length}"${k === us.show ? ' selected' : ''}>${l}</option>`).join('');
     const line = (u) => {
       const s = suggestion(u), hint = s.any ? dash([typeLine(s.type, s.courses).replace(/Theory only( in \w+)?/g, '$& (no practical marks yet)'), codeLine(s.courses)]) : '';
-      return `<li class="un-row"><input type="checkbox" class="bpick" data-upick="${esc(u.code)}"${us.picked.has(u.code) ? ' checked' : ''} aria-label="Select ${esc(u.name)}">
+      return `<li class="un-row">${Picks.box('units', u.code, u.name)}
         <button type="button" data-uopen="${esc(u.code)}"><b>${esc(u.name)}</b><small>${esc(dash([u.code, typeLine(u.type, u.courses) || 'Not set', codeLine(u.courses)]))}</small>${hint ? `<small class="un-hint">Suggested: ${esc(hint)}</small>` : ''}</button></li>`;
     };
     el.innerHTML = !list.length ? `<p class="muted">${us.show === 'unset' && !us.q ? 'Every unit is set.' : 'No unit matches.'}</p>`
-      : `<div class="batch-bar un-bar"><label class="kchip"><input type="checkbox" id="unitsAll"><span>Select all ${page.length} shown</span></label>
-        <select id="unitsSet" aria-label="Set the selected units to" hidden><option value="">Set to…</option><option value="*">The suggestions</option>${Object.entries(UNIT_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="-">Not set</option></select>
-        <button type="button" class="btn small primary" id="unitsSave" hidden>Save</button></div>
-        <ul class="mlist un-list">${page.map(line).join('')}</ul>${Tables.bar('units', list)}`;
-    sync();
-  }
-  function sync() {
-    const boxes = $$('#unitsList [data-upick]'), n = us.picked.size, save = $('#unitsSave'); if (!save) return;
-    $('#unitsAll').checked = boxes.length > 0 && boxes.every((i) => i.checked);
-    save.hidden = $('#unitsSet').hidden = !n;   // nothing to choose until a unit is ticked
-    save.disabled = !$('#unitsSet').value;
-    save.textContent = n ? `Save ${n}` : 'Save';
+      : `<ul class="mlist un-list">${page.map(line).join('')}</ul>${Tables.bar('units', list)}`;
+    Picks.sync();
   }
   async function send(body, btn, said) {
     const was = btn.textContent; btn.disabled = true; btn.textContent = 'Saving…';
     try {
       need(await api('saveUnits', body));
-      us.picked.clear();
       await Promise.all([load(), pullRoster({ silent: true })]);
       toast(said, 'ok');
       return true;
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = was; return false; }
   }
-  function saveMany(btn) {
-    const to = $('#unitsSet').value, chosen = us.list.filter((u) => us.picked.has(u.code));
-    if (to !== '*') { send({ units: chosen.map((u) => ({ code: u.code, type: to === '-' ? '' : to })) }, btn, `${plural(chosen.length, 'unit')} saved`); return; }
-    const with_ = chosen.map((u) => ({ u, s: suggestion(u) })).filter((x) => x.s.any);
-    if (!with_.length) { toast('There are no suggestions for these units', 'err'); return; }
-    send({ units: with_.filter((x) => x.s.type).map((x) => ({ code: x.u.code, type: x.s.type })), courses: with_.flatMap((x) => x.s.courses.map((c) => ({ code: x.u.code, ...c }))) }, btn,
-      `${plural(with_.length, 'unit')} saved${with_.length < chosen.length ? `. ${chosen.length - with_.length} had no suggestion` : ''}`);
+  /* Several units at once: one type for all of them, or what is suggested for each. */
+  const rowsOf = (list) => list.map((u) => ({ id: u.code, name: u.name, sub: dash([u.code, typeLine(u.type, u.courses) || 'Not set']), u }));
+  async function setMany(ids, { choice }) {
+    const chosen = us.list.filter((u) => ids.includes(u.code)), body = { units: [], courses: [] }, failed = [];
+    for (const u of chosen) {
+      if (choice !== '*') { body.units.push({ code: u.code, type: choice === '-' ? '' : choice }); continue; }
+      const s = suggestion(u);
+      if (!s.any) { failed.push({ id: u.code, error: 'Nothing is suggested for this unit' }); continue; }
+      if (s.type) body.units.push({ code: u.code, type: s.type });
+      body.courses.push(...s.courses.map((c) => ({ code: u.code, ...c })));
+    }
+    const done = ids.filter((id) => !failed.some((f) => f.id === id));
+    if (done.length) need(await api('saveUnits', body));
+    return { done, failed };
   }
+  Picks.on('units', { root: '#unitsList', noun: 'unit', all: () => rowsOf(us.list || []), match: () => rowsOf(shown()), draw: drawList, ready: () => !!us.list,
+    acts: () => [{ k: 'type', label: 'Set type', title: (c) => `Set the type of ${c}`, ing: 'Saving', ed: 'saved', main: true, size: 100, asks: 'Assessed by',
+      choice: (rows) => [...(rows.some((r) => suggestion(r.u).any) ? [['*', 'What is suggested for each']] : []), ...Object.entries(UNIT_TYPES), ['-', 'Not set']],
+      say: () => '', call: setMany, after: () => Promise.all([load(), pullRoster({ silent: true })]),
+      undo: (rows) => async () => { need(await api('saveUnits', { units: rows.map((r) => ({ code: r.id, type: r.u.type || '' })), courses: rows.flatMap((r) => r.u.courses.map((c) => ({ code: r.id, course: c.course, type: c.type || '', cdacc: c.cdacc || '' }))) })); } }] });
 
   /* ---------- one unit ---------- */
   function openUnit(code) {
@@ -120,14 +122,10 @@ const Units = (() => {
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'unitsStatus' || t.id === 'unitsCourse') { us[t.id === 'unitsCourse' ? 'course' : 'show'] = t.value; us.picked.clear(); Tables.reset('units'); drawList(); return; }
-    if (t.dataset?.upick) { if (t.checked) us.picked.add(t.dataset.upick); else us.picked.delete(t.dataset.upick); sync(); }
-    if (t.id === 'unitsAll') { for (const i of $$('#unitsList [data-upick]')) { i.checked = t.checked; if (t.checked) us.picked.add(i.dataset.upick); else us.picked.delete(i.dataset.upick); } sync(); }
-    if (t.id === 'unitsSet') sync();
+    if (t.id === 'unitsStatus' || t.id === 'unitsCourse') { us[t.id === 'unitsCourse' ? 'course' : 'show'] = t.value; Tables.reset('units'); drawList(); return; }
   });
   document.addEventListener('click', (e) => {
     const o = e.target.closest('[data-uopen]'); if (o) { openUnit(o.dataset.uopen); return; }
-    if (e.target.closest('#unitsSave')) { saveMany(e.target.closest('#unitsSave')); return; }
     if (e.target.closest('#unitSaveOne')) saveOne(e.target.closest('#unitSaveOne'));
   });
   Tables.on('units', drawList);

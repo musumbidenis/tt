@@ -7,7 +7,7 @@
 const PoeStaff = (() => {
   const ITEMS = ['CAT1', 'CAT2', 'CAT3', 'CAT4', 'PRAC1', 'PRAC2', 'PRAC3'];
   const STATUS = { submitted: ['pending', 'To review'], approved: ['synced', 'Approved'], returned: ['rejected', 'Returned'] };
-  const ps = { picked: new Set(), list: [], status: '', cls: '', unit: '', q: '', loaded: false, sheetUrl: '', indexUrl: '', driveReady: true, open: null, files: new Map(), seq: 0, mode: 'unit', classes: [], roster: [], sCls: '', sFilter: '', order: [], marks: new Map() };
+  const ps = { list: [], status: '', cls: '', unit: '', q: '', loaded: false, sheetUrl: '', indexUrl: '', driveReady: true, open: null, files: new Map(), seq: 0, mode: 'unit', classes: [], roster: [], sCls: '', sFilter: '', order: [], marks: new Map() };
   /* Marks from the unit's marksheet, beside the evidence they are for: CAT1 → cat1 … PRAC3 → prac3 (CAT4 has no mark column). */
   const markKey = (cls, unit, adm) => `${cls}|${unit}|${lower(adm)}`;
   const keepMarks = (rows) => { for (const m of rows || []) ps.marks.set(markKey(m.c, m.u, m.a), m); };
@@ -29,7 +29,9 @@ const PoeStaff = (() => {
   async function load() {
     const res = await api('poeList', { classCode: ps.cls || '' });
     if (!res.ok) throw new Error(res.error || 'Could not load the evidence');
-    Object.assign(ps, { list: res.evidence, sheetUrl: res.sheetUrl || '', indexUrl: res.indexUrl || '', driveReady: res.driveReady !== false, loaded: true });
+    // The server sends one class at a time: what is selected in another class stays in the list, so it can still be acted on.
+    const got = new Set(res.evidence.map((e) => e.id)), kept = ps.cls ? ps.list.filter((e) => e.classCode !== ps.cls && !got.has(e.id) && Picks.has('poe', e.id)) : [];
+    Object.assign(ps, { list: [...res.evidence, ...kept], sheetUrl: res.sheetUrl || '', indexUrl: res.indexUrl || '', driveReady: res.driveReady !== false, loaded: true });
     ps.roster = res.roster || []; ps.rosterFor = ps.cls;
     ps.units = res.units || [];
     ps.capped = !!res.capped;
@@ -67,10 +69,14 @@ const PoeStaff = (() => {
     for (const e of ps.list) { const k = lower(e.admNo) + '|' + e.unitCode + '|' + e.item; if (!(top.get(k)?.version >= e.version)) top.set(k, e); }
     return ps.list.filter((e) => top.get(lower(e.admNo) + '|' + e.unitCode + '|' + e.item) === e);
   }
+  /** One unit's students, or a row for each student and unit: when no unit is chosen, and when only what is selected is shown. */
+  const oneUnit = () => (Picks.only('poe') ? '' : ps.unit);
+  const ofRow = (e) => `${lower(e.admNo)}|${e.unitCode}`;
   const statusOf = (e) => STATUS[e.status] || ['pending', e.status];
   /** The latest submissions matching the class / unit / search filters (the status chip is applied per student, not here,
    *  so a listed student still shows all their items whatever each one's state). */
   function base() {
+    if (Picks.only('poe')) { const rows = new Set(ps.list.filter((e) => Picks.has('poe', e.id)).map(ofRow)); return latestOnly().filter((e) => rows.has(ofRow(e))); }
     const q = ps.q.trim().toLowerCase();
     return latestOnly().filter((e) => (!ps.cls || e.classCode === ps.cls) && (!ps.unit || e.unitCode === ps.unit)
       && (!q || e.name.toLowerCase().includes(q) || e.admNo.toLowerCase().includes(q) || (!ps.unit && `${e.unitName || ''} ${e.unitCode} ${e.classCode}`.toLowerCase().includes(q))));
@@ -81,14 +87,14 @@ const PoeStaff = (() => {
     const map = new Map();
     // With a unit chosen, start with the roster: every active student in the class (a search narrows them too).
     const q = ps.q.trim().toLowerCase();
-    for (const s of (ps.unit ? ps.roster || [] : [])) {
+    for (const s of (oneUnit() ? ps.roster || [] : [])) {
       if (s.classCode === ps.cls && (!q || s.name.toLowerCase().includes(q) || s.admNo.toLowerCase().includes(q))) {
         map.set(lower(s.admNo), { name: s.name, admNo: s.admNo, classCode: s.classCode, items: [], counts: { submitted: 0, approved: 0, returned: 0 } });
       }
     }
     // Then the evidence. With no unit chosen there is a row for each student and unit.
     for (const e of base()) {
-      const k = ps.unit ? lower(e.admNo) : `${lower(e.admNo)}|${e.unitCode}`;
+      const k = oneUnit() ? lower(e.admNo) : ofRow(e);
       if (!map.has(k)) map.set(k, { name: e.name, admNo: e.admNo, classCode: e.classCode, unitName: e.unitName || e.unitCode, items: [], counts: { submitted: 0, approved: 0, returned: 0 } });
       const r = map.get(k); r.items.push(e); if (!(r.sent > e.submittedAt)) r.sent = e.submittedAt; r.counts[e.status] = (r.counts[e.status] || 0) + 1;
     }
@@ -97,14 +103,14 @@ const PoeStaff = (() => {
   }
   const has = (r, status) => (status === 'none' ? !r.items.length : r.counts[status] > 0);
   /** The Tables key: one unit's students, or everything sent when no unit is chosen (its own order, newest first). */
-  const listKey = () => (ps.unit ? 'poeUnit' : 'poeAll');
+  const listKey = () => (oneUnit() ? 'poeUnit' : 'poeAll');
   // The status chooses which rows are listed; each one still shows every item so a mixed state reads at a glance.
-  const sortedStudents = () => Tables.sort(listKey(), byStudent().filter((r) => !ps.status || has(r, ps.status)), { name: (r) => r.name, adm: (r) => r.admNo,
-    cls: (r) => `${r.classCode} ${r.name}`, unit: (r) => `${r.unitName || ''} ${r.name}`, sent: (r) => r.sent, items: (r) => r.items.length, pending: (r) => -r.counts.submitted }, ps.unit ? 'name' : '-sent');
+  const sortedStudents = () => Tables.sort(listKey(), byStudent().filter((r) => !ps.status || Picks.only('poe') || has(r, ps.status)), { name: (r) => r.name, adm: (r) => r.admNo,
+    cls: (r) => `${r.classCode} ${r.name}`, unit: (r) => `${r.unitName || ''} ${r.name}`, sent: (r) => r.sent, items: (r) => r.items.length, pending: (r) => -r.counts.submitted }, oneUnit() ? 'name' : '-sent');
   /** Every shown student's files in display order, so Previous / Next in the preview walk one student then roll on to the next. */
   const evidenceOrder = () => sortedStudents().flatMap((r) => r.items.map((e) => e.id));
   /** The order Prev/Next walk in: a row is known by its student, or by its first item when the rows are of many units. */
-  const rowKey = (r) => (ps.unit ? r.admNo : r.items[0]?.id);
+  const rowKey = (r) => (oneUnit() ? r.admNo : r.items[0]?.id);
   const studentOrder = () => sortedStudents().map(rowKey).filter(Boolean);
   /** The student and unit a row's key stands for. */
   const rowOf = (key, unit) => { const e = ps.list.find((x) => x.id === key); return e ? { adm: e.admNo, unit: e.unitCode } : { adm: key, unit }; };
@@ -160,6 +166,7 @@ const PoeStaff = (() => {
       </div>
       <div class="ev-out">${students.length ? studentTable(students)
         : `<div class="card notice"><h2>${ps.status === 'submitted' ? 'Nothing to review' : 'Nothing here'}</h2><p class="muted">${all.length ? 'Try another filter.' : 'When students send evidence for your units it shows here.'}</p></div>`}</div>`;
+    Picks.sync();
   }
   /** Students this person may approve in one go: those with at least one item still waiting (the server checks each is theirs). */
   const batchable = (list) => (canDecide() ? list.filter((r) => r.counts.submitted > 0) : []);
@@ -168,11 +175,7 @@ const PoeStaff = (() => {
     const page = Tables.slice(listKey(), list), off = Tables.offset(listKey());
     const th = (col, label, cls = '') => Tables.th(listKey(), col, label, cls);
     const pick = batchable(page);
-    const pendingOf = (r) => r.items.filter((e) => e.status === 'submitted').map((e) => e.id);
-    return `<div class="card table-card">${pick.length ? `<div class="batch-bar"><label class="kchip"${pick.length < 2 ? ' hidden' : ''}><input type="checkbox" data-pickall${pick.length && pick.every((r) => pendingOf(r).every((id) => ps.picked.has(id))) ? ' checked' : ''}><span>Select all ${pick.length} shown</span></label>
-      <button type="button" class="btn primary small" data-act="batch-approve"${ps.picked.size ? '' : ' disabled'}>Approve selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
-      <button type="button" class="btn small" data-act="batch-return"${ps.picked.size ? '' : ' disabled'}>Return selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
-      <span class="muted small help">Approving without a note says: ${esc(OK_SAID.poe)}</span></div>` : ''}<div class="table-wrap"><table class="report-table poe-table poe-stu-table">
+    return `<div class="card table-card"><div class="table-wrap"><table class="report-table poe-table poe-stu-table">
       <thead><tr>${pick.length ? '<th class="pick"><span class="sr">Select</span></th>' : ''}<th class="sn">S/N</th>${th('name', 'Student')}<th>Items</th><th><span class="sr">Review</span></th></tr></thead>
       <tbody>${page.map((r, i) => studentRow(r, off + i + 1, pick.length > 0)).join('')}</tbody></table></div>
       ${Tables.bar(listKey(), list)}
@@ -190,8 +193,8 @@ const PoeStaff = (() => {
     const viewBtn = r.items.length === 0
       ? `<span class="muted small">—</span>`
       : `<button type="button" class="btn small${reviewable ? ' primary' : ''}" data-open="${esc(first.id)}">${reviewable ? 'Review' : 'View'}</button>`;
-    return `<tr>${picking ? `<td class="pick">${pendingIds.length ? `<input type="checkbox" data-pick-stu="${esc(rowKey(r))}"${pendingIds.every((id) => ps.picked.has(id)) ? ' checked' : ''} aria-label="Select ${esc(r.name)}">` : ''}</td>` : ''}<td class="sn">${sn}</td>
-      <td><b>${esc(r.name)}</b><small class="tadm">${esc(r.admNo)}</small>${ps.unit ? '' : `<small class="ev-of">${esc(r.unitName)} - ${esc(r.classCode)}</small>`}</td>
+    return `<tr>${picking ? `<td class="pick">${pendingIds.length ? Picks.box('poe', pendingIds, `${r.name}${pendingIds.length > 1 ? `, ${pendingIds.length} documents` : ''}`) : ''}</td>` : ''}<td class="sn">${sn}</td>
+      <td><b>${esc(r.name)}</b><small class="tadm">${esc(r.admNo)}</small>${oneUnit() ? '' : `<small class="ev-of">${esc(r.unitName)} - ${esc(r.classCode)}</small>`}</td>
       <td class="poe-items">${chips}${notSubmitted}</td>
       <td>${viewBtn}</td></tr>`;
   }
@@ -420,43 +423,15 @@ const PoeStaff = (() => {
     }
     doc.destroy?.();
   }
-  /** Approves the ticked rows, 50 at a time, with one PIN. */
-  async function batchApprove(btn) {
-    const ids = [...ps.picked].filter((id) => ps.list.find((x) => x.id === id)?.status === 'submitted');
-    if (!ids.length) return;
-    btn.disabled = true;
-    let done = 0, failed = 0;
-    try {
-      for (let i = 0; i < ids.length; i += 50) {
-        const r = await withPin(`Approve ${ids.length} piece${ids.length === 1 ? '' : 's'} of evidence`, (pin) => api('poeDecideMany', { ids: ids.slice(i, i + 50), pin }));
-        if (!r) break;
-        if (!r.ok) throw new Error(r.error);
-        for (const ev of r.evidence) { const k = ps.list.findIndex((x) => x.id === ev.id); if (k >= 0) ps.list[k] = ev; ps.picked.delete(ev.id); }
-        done += r.evidence.length; failed += r.failed.length;
-      }
-      if (done) toast(`Approved ${done}${failed ? ` - ${failed} could not be approved` : ''}`, failed ? 'err' : 'ok');
-    } catch (e) { toast(e.message, 'err'); }
-    badge(); draw();
-  }
-  /** Returns the ticked rows with one note (no PIN needed), one after another. */
-  async function batchReturn(btn) {
-    const ids = [...ps.picked].filter((id) => ps.list.find((x) => x.id === id)?.status === 'submitted');
-    if (!ids.length) return;
-    const comment = (prompt(`Write what needs fixing (sent to ${ids.length} student${ids.length === 1 ? '' : 's'}):`) || '').trim();
-    if (!comment) { toast('Write a note to return them', 'err'); return; }
-    btn.disabled = true;
-    let done = 0, failed = 0, firstErr = '';
-    for (const id of ids) {
-      try {
-        const r = await api('poeDecide', { id, decision: 'returned', comment });
-        if (!r.ok) throw new Error(r.error || 'Could not return it');
-        const k = ps.list.findIndex((x) => x.id === r.evidence.id); if (k >= 0) ps.list[k] = r.evidence;
-        ps.picked.delete(id); done++;
-      } catch (e) { failed++; if (!firstErr) firstErr = e.message; }
-    }
-    toast(`Returned ${done}${failed ? ` - ${failed} failed: ${firstErr}` : ''}`, failed ? 'err' : 'ok');
-    badge(); draw();
-  }
+  /* Several documents at once: a row's tick box chooses all of that student's documents still waiting. */
+  const waiting = (list) => list.filter((e) => e.status === 'submitted').map((e) => ({ id: e.id, name: e.name, sub: `${nameItem(e)} - ${e.unitName || e.unitCode}` }));
+  const keep = (ev) => { const k = ps.list.findIndex((x) => x.id === ev.id); if (k >= 0) ps.list[k] = ev; };
+  Picks.on('poe', { root: '#poe .ev-out', noun: 'document', all: () => (canDecide() ? waiting(ps.list) : []), match: () => (canDecide() ? waiting(sortedStudents().flatMap((r) => r.items)) : []), draw,
+    ready: () => ps.loaded, acts: () => [
+      { k: 'approve', label: 'Approve', ing: 'Approving', ed: 'approved', main: true, pin: true, size: 10, after: badge, say: (rows) => `${rows.length === 1 ? 'It gets' : 'Each gets'} the comment "${OK_SAID.poe}"`,
+        call: async (ids, { pin }) => { const r = Picks.need(await api('poeDecideMany', { ids, pin })); r.evidence.forEach(keep); return { done: r.evidence.map((e) => e.id), failed: r.failed }; } },
+      { k: 'return', label: 'Return', ing: 'Returning', ed: 'returned', after: badge, note: 'What needs fixing', say: () => 'The students see your note and can send the work again.',
+        call: async ([id], { note }) => { const r = Picks.need(await api('poeDecide', { id, decision: 'returned', comment: note })); keep(r.evidence); return { done: [id], failed: [] }; } }] });
   async function decide(decision, btn) {
     const comment = $('#poeComment')?.value.trim() || '';
     if (decision === 'returned' && !comment) { toast('Write what needs fixing, then return it', 'err'); $('#poeComment').focus(); return; }
@@ -494,14 +469,6 @@ const PoeStaff = (() => {
   }
 
   function wire() {
-    document.addEventListener('change', (e) => {
-      const t = e.target;
-      if (!t.closest?.('#poe')) return;
-      // A row's checkbox selects (or clears) all of that student's items still waiting; "Select all" does every shown student's.
-      const pend = (r) => (r?.items || []).filter((ev) => ev.status === 'submitted');
-      if (t.matches('[data-pick-stu]')) { for (const ev of pend(byStudent().find((x) => lower(rowKey(x)) === lower(t.dataset.pickStu)))) { if (t.checked) ps.picked.add(ev.id); else ps.picked.delete(ev.id); } draw(); }
-      if (t.matches('[data-pickall]')) { for (const r of batchable(Tables.slice(listKey(), sortedStudents()))) for (const ev of pend(r)) { if (t.checked) ps.picked.add(ev.id); else ps.picked.delete(ev.id); } draw(); }
-    });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#poe, #poeDialog')) return;
       const t = e.target;
@@ -515,8 +482,6 @@ const PoeStaff = (() => {
       const d = t.closest('[data-decide]'); if (d) { decide(d.dataset.decide, d); return; }
       const a = t.closest('[data-act]');
       if (a?.dataset.act === 'close') $('#poeDialog').close();
-      if (a?.dataset.act === 'batch-approve') { batchApprove(a); return; }
-      if (a?.dataset.act === 'batch-return') { batchReturn(a); return; }
       if (a?.dataset.act === 'slip') { const evId = a.dataset.slip; printSlip(ps.list.find((x) => x.id === evId)); return; }
       if (a?.dataset.act === 'gconnect') { const adm = ps.open, key = ps.openKey; connectGoogle(false).then((ok) => { if (!ok) return; if (adm && $('#poeDialog').open) { const studentItems = ps.list.filter((x) => lower(x.admNo) === lower(adm)); if (studentItems.length) { ps.files.delete(studentItems[0].id); openViewer(key); } } else draw(); }); }
       if (a?.dataset.act === 'reload') { ps.files.clear(); ps.roster = []; ps.rosterFor = null; Verify.reset(); render(); }

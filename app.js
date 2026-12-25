@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.85.0';
+const APP_VERSION = '4.86.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -1803,7 +1803,7 @@ async function dropLocal(ids) {
 }
 async function deleteRegisters(ids) {
   ids = [...new Set(ids)];
-  const out = { deleted: 0, failed: [], waiting: 0 };
+  const out = { deleted: 0, ids: [], failed: [], waiting: 0 };
   if (!ids.length) return out;
   if (state.dirty) await saveCurrent();
   let gone = [];
@@ -1818,7 +1818,7 @@ async function deleteRegisters(ids) {
     gone = ids.filter((id) => !map[id]);
     out.waiting = ids.length - gone.length;
   }
-  out.deleted = await dropLocal(gone);
+  out.deleted = await dropLocal(gone); out.ids = gone;
   renderTimetable(); refreshPending();
   return out;
 }
@@ -1844,32 +1844,33 @@ ${DEL_WARN}`)) return;
   try { deletedToast(await deleteRegisters(ids)); } catch (e) { toast(e.message, 'err'); }
 }
 /** The registers on this device for the chosen class and unit, newest first, to tick and delete together. */
-const delPicked = new Set();
+let delRows = [];
 async function openDeleteList() {
   const cls = $('#fClass').value, unit = $('#fUnit').value;
   if (!cls || !unit) { toast('Choose the class and unit first', 'err'); return; }
   if (state.dirty) await saveCurrent();
-  delPicked.clear();
+  Picks.clear('del');
   await drawDeleteList();
   $('#delRegsDialog').showModal();
 }
+Picks.on('del', { root: '#delRegsBody .del-list', noun: 'register', all: () => delRows, match: () => delRows, draw: () => {},
+  acts: () => [{ k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, size: 50, offline: true, after: drawDeleteList, say: (rows) => (rows.length === 1 ? DEL_WARN : DEL_WARN_MANY),
+    call: async (ids) => {
+      const r = await deleteRegisters(ids);
+      return { done: r.ids, failed: [...r.failed, ...(r.waiting ? ids.filter((id) => !r.ids.includes(id)).map((id) => ({ id, error: 'It is on the server already: deleting it needs internet' })) : [])] };
+    } }] });
 async function drawDeleteList() {
   const cls = $('#fClass').value, unit = $('#fUnit').value;
   const list = (await byPrefix('session:')).filter((s) => s.classCode === cls && s.unitCode === unit)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || slotNo(a.period) - slotNo(b.period));
   const uname = (unitsFor(cls).find((u) => u.code === unit) || {}).name || unit;
   const day = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  const rows = list.map((s) => {
-    const c = countMarks(s), wk = s.week ? `Week ${s.week} - ` : '';
-    return `<li><label><input type="checkbox" data-delpick="${esc(s._id)}"${delPicked.has(s._id) ? ' checked' : ''}>
-      <span><b>${esc(wk + day(s.date))} - ${esc(sessionLabel(s))}</b><small>${c.P + c.L}/${c.P + c.L + c.A + c.E} present${termLocked(s) ? ' - term ended' : ''}</small></span></label></li>`;
-  }).join('');
-  const n = delPicked.size;
+  delRows = list.map((s) => { const c = countMarks(s); return { id: s._id, name: `${s.week ? `Week ${s.week} - ` : ''}${day(s.date)} - ${sessionLabel(s)}`, sub: `${c.P + c.L}/${c.P + c.L + c.A + c.E} present${termLocked(s) ? ' - term ended' : ''}` }; });
   $('#delRegsBody').innerHTML = `<div class="scan-head"><strong>Delete registers - ${esc(cls)} - ${esc(unit)}</strong><button type="button" class="btn small ghost" data-delclose>Close</button></div>
-    <p class="muted small">${esc(uname)}. Tick the registers marked by mistake. ${DEL_WARN_MANY}</p>
-    ${list.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-delall${n && n === list.length ? ' checked' : ''}><span>Select all ${list.length}</span></label>
-      <button type="button" class="btn small danger solid" data-delgo${n ? '' : ' disabled'}>Delete selected${n ? ` (${n})` : ''}</button></div>
-      <ul class="del-list">${rows}</ul>` : '<p class="muted">No registers for this class and unit on this device.</p>'}`;
+    <p class="muted small">${esc(uname)}. Tick the registers marked by mistake.</p>
+    ${list.length ? `<div class="pk-line">${Picks.head('del', '<span role="status" data-pkn="del"></span>')}</div>
+      <ul class="del-list">${delRows.map((r) => `<li data-pktap>${Picks.box('del', r.id, r.name)}<span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span></li>`).join('')}</ul>` : '<p class="muted">No registers for this class and unit on this device.</p>'}`;
+  Picks.sync();
 }
 
 async function pendingSessions() {
@@ -2650,25 +2651,7 @@ function wire() {
   $('#regBack').addEventListener('click', closeRegister);
   $('#delReg').addEventListener('click', deleteOpenRegister);
   $('#delRegsBtn').addEventListener('click', openDeleteList);
-  $('#delRegsDialog').addEventListener('change', (e) => {
-    const t = e.target;
-    const boxes = $$('#delRegsBody [data-delpick]');
-    if (t.matches('[data-delpick]')) { if (t.checked) delPicked.add(t.dataset.delpick); else delPicked.delete(t.dataset.delpick); }
-    if (t.matches('[data-delall]')) { delPicked.clear(); boxes.forEach((i) => { i.checked = t.checked; if (t.checked) delPicked.add(i.dataset.delpick); }); }
-    // The ticks stay as they are (no redraw); only the button and "Select all" follow them.
-    const n = delPicked.size, go = $('#delRegsBody [data-delgo]'), all = $('#delRegsBody [data-delall]');
-    if (go) { go.disabled = !n; go.textContent = n ? `Delete selected (${n})` : 'Delete selected'; }
-    if (all) all.checked = boxes.length > 0 && n === boxes.length;
-  });
-  $('#delRegsDialog').addEventListener('click', async (e) => {
-    if (e.target.closest('[data-delclose]')) { $('#delRegsDialog').close(); return; }
-    const go = e.target.closest('[data-delgo]'); if (!go) return;
-    const n = delPicked.size;
-    if (!n || !confirm(`Delete ${n} register${n === 1 ? '' : 's'}?\n\n${n === 1 ? DEL_WARN : DEL_WARN_MANY}`)) return;
-    go.disabled = true;
-    try { const r = await deleteRegisters([...delPicked]); deletedToast(r); delPicked.clear(); } catch (err) { toast(err.message, 'err'); }
-    await drawDeleteList();
-  });
+  $('#delRegsDialog').addEventListener('click', (e) => { if (e.target.closest('[data-delclose]')) $('#delRegsDialog').close(); });
   $('#scanBtn').addEventListener('click', startScan);
   $('#lessonQrBtn').addEventListener('click', openLessonQR);
   $('#closeLessonQr').addEventListener('click', closeLessonQR);

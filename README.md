@@ -596,6 +596,15 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
 
+## Changes in 4.86 (server 7.44.0, bridge 1.18.0)
+
+- **Choosing several rows works the same on every staff list.** Small tick boxes, one beside the count for everything shown, and a bar at the bottom that opens only when something is selected: how many, how many are not in view, and the actions. It replaces the nine separate button rows. See the User Guide 2.3a.
+- **One question before anything happens**, naming the rows and what will happen, with the PIN or the note in the same place. Withdrawing several students now asks first.
+- **Rows that fail are named with the reason** and stay selected to try again.
+- **Undo** after withdrawing or restoring students, switching staff off or on, and setting unit types. **Switch on** can be done for several staff at once.
+- Delete and Reject are behind the three dots.
+- Only the look changed: who may do what, the PIN, the comments and the records are as before. No database, server or Drive bridge change.
+
 ## Changes in 4.85 (server 7.44.0, bridge 1.18.0)
 
 - **One way to find things in every list**, staff and student. One box searches and filters, and shows what is chosen; a coloured line with small labels shows how the list is divided and filters it with one tap; above the list are the count, **Clear** and the order. It replaces the filter panel, the chips and the sort boxes. See the User Guide 2.3.
