@@ -2,7 +2,8 @@
  *
  * Every screen still draws its own tabs, choice boxes and help text; this file only shows them another way:
  *   - the tabs inside a screen become one clean row, the same on every screen (a screen without tabs shows its name);
- *   - the choice boxes become one line ("L6CS-25S - FOP"), which opens a panel with all of them;
+ *   - boxes that say what to open or mark become one line ("L6CS-25S - FOP"), which opens a panel with all of them
+ *     (the ones that search, filter or sort a list are finder.js);
  *   - help text (class "help") is read by tapping "?".
  * The real tabs and boxes stay in the page, hidden. A choice in the panel is made on the real one, so each screen's own
  * code runs exactly as before. Search boxes are left where they are.
@@ -25,15 +26,10 @@ const Simple = (() => {
     { tab: 'tools', items: '#toolsMode button' }, { tab: 'me' },
   ];
   /** Choice boxes that become one line: the line goes before `at`, and also covers the boxes in `more`. */
-  const LINES = STUDENT ? [{ tab: 'subs', at: '.list-tools' }] : [
+  const LINES = STUDENT ? [] : [
     { tab: 'mark', at: '#sessionForm .sf-row' },
-    { tab: 'reports', at: '.report-filters', more: '#reportControls' },
-    { tab: 'reports', at: '#analysis .poe-filters', more: '#analysis .an-filters' },
-    { tab: 'reports', at: '#alerts .poe-filters' },
-    { tab: 'poe', at: '.poe-filters' },
-    { tab: 'poe', at: '#poestats .filters' },
-    { tab: 'manage', at: '.poe-filters, .list-tools' },
-    { tab: 'manage', at: '.ms-pick', more: '#m-marksheets .chips' },
+    { tab: 'poe', at: '.poe-filters:not(.ev-filters)' },
+    { tab: 'manage', at: '.poe-filters' },
     { tab: 'sumprac', at: '.sp-pick', more: '.sp-parts' },
   ];
   /** Shorter words for a phone, so a row fits without sliding. */
@@ -255,6 +251,7 @@ const Simple = (() => {
     const t = TITLES.find((x) => x.tab === activeTab());
     if (!t || !tabEl(t.tab) || (STUDENT && $('#viewTabs').hidden)) return;
     for (const cfg of LINES) if (cfg.tab === t.tab) tabEl(cfg.tab).querySelectorAll(cfg.at).forEach((at) => drawLine(cfg, at));
+    if (typeof Finder !== 'undefined') Finder.refresh(t.tab);
     drawTitle(t);
     drawPanel();
   }
@@ -291,5 +288,5 @@ const Simple = (() => {
     refresh();
   }
   wire();
-  return { refresh };
+  return { refresh, choices, short, wanted, tabEl, text };
 })();

@@ -40,12 +40,14 @@ const PoeStats = (() => {
   /** The label for a row: a class (department view) or "class - unit" (a trainer's units). */
   const rowLabel = (c) => c.classCode + (c.unitName ? ' - ' + c.unitName : (c.misClass && c.misClass !== c.classCode ? ' - ' + c.misClass : ''));
 
-  function rows() {
+  /** Nobody has sent evidence, some have, or everyone has. */
+  const partOf = (c) => (!c.notSubmitted ? 'full' : c.submitted ? 'some' : 'none');
+  function rows(part = S.only) {
     const q = S.q.trim().toLowerCase();
     let list = S.data.classes;
     if (S.dept) list = list.filter((c) => deptOf(c) === S.dept);
     if (q) list = list.filter((c) => `${c.classCode} ${c.misClass || ''} ${c.name || ''} ${c.unitName || ''} ${c.trainerName || ''}`.toLowerCase().includes(q));
-    if (S.only === 'behind') list = list.filter((c) => c.notSubmitted > 0);
+    if (part) list = list.filter((c) => partOf(c) === part);
     return list;
   }
   const sorted = () => Tables.sort('poeStats', rows(), {
@@ -57,7 +59,7 @@ const PoeStats = (() => {
   const studentsOf = (key) => (S.data.detail[key] || []).slice().sort((a, b) => (a.submitted - b.submitted) || String(a.name).localeCompare(String(b.name)));
 
   function detailRows(key) {
-    const list = studentsOf(key).filter((r) => S.only !== 'behind' || !r.submitted);
+    const list = studentsOf(key).filter((r) => !S.only || S.only === 'full' || !r.submitted);
     if (!list.length) return '<tr><td colspan="8" class="muted">No students to show.</td></tr>';
     return list.map((r, i) => `<tr class="${r.submitted ? '' : 'ps-no'}">
       <td class="sn">${i + 1}</td>
@@ -69,17 +71,17 @@ const PoeStats = (() => {
   /** The trainer picker, shown only to HOD/MIS/IAO (the server returns `trainers` then). */
   function whoPicker() {
     if (!S.data.trainers) return '';
-    return `<label class="stats-who">View
+    return `<label class="stats-who">Trainer
       <select id="statsWho">
-        <option value="">All classes - summary</option>
-        <option value="all"${S.who === 'all' ? ' selected' : ''}>All trainers - by unit</option>
-        ${S.data.trainers.map((t) => `<option value="${esc(t.code)}"${S.who === t.code ? ' selected' : ''}>${esc(t.name)} - by unit</option>`).join('')}
+        <option value="">All classes</option>
+        <option value="all"${S.who === 'all' ? ' selected' : ''}>All trainers, by unit</option>
+        ${S.data.trainers.map((t) => `<option value="${esc(t.code)}"${S.who === t.code ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
       </select></label>`;
   }
 
   function draw() {
     if (!S.data) return;
-    const list = sorted(), page = Tables.slice('poeStats', list);
+    const list = sorted(), any = rows(''), page = Tables.slice('poeStats', list);
     const th = (col, label, cls = '') => Tables.th('poeStats', col, label, cls);
     const firstCol = byUnit() ? 'Class - unit' : 'Class';
     const t = { students: sum(list, 'students'), submitted: sum(list, 'submitted'), not: sum(list, 'notSubmitted'),
@@ -102,14 +104,14 @@ const PoeStats = (() => {
           ${whoPicker()}
           ${!byUnit() && S.data.trainers ? `<label class="stats-dept">Department<select id="statsDept"><option value="">All departments</option>${departments().map((d) => `<option value="${esc(d)}"${S.dept === d ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>` : ''}
           <input type="search" id="statsQ" placeholder="${byUnit() ? 'Find a unit, class or trainer…' : 'Find a class…'}" value="${esc(S.q)}" aria-label="Filter">
-          <label class="chk small"><input type="checkbox" id="statsBehind"${S.only === 'behind' ? ' checked' : ''}> Only with gaps</label>
+          <select id="statsStatus" aria-label="Evidence"><option value="">All</option>${[['none', 'None sent', 'r'], ['some', 'Some sent', 'a'], ['full', 'All sent', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((x) => partOf(x) === k).length}"${k === S.only ? ' selected' : ''}>${l}</option>`).join('')}</select>
         </div>
         <div class="stat-strip">
           <span><b>${t.submitted}</b> of <b>${t.students}</b> students submitted (${tPct}%)</span>
           <span class="ps-gap"><b>${t.not}</b> not submitted</span>
           <span>${t.pending} to check - ${t.approved} verified - ${t.returned} returned</span>
         </div>
-        ${list.length ? `<div class="table-wrap"><table class="report-table h-table ps-table"><thead><tr>
+        <div class="ps-out">${list.length ? `<div class="table-wrap"><table class="report-table h-table ps-table"><thead><tr>
           ${th('class', firstCol)}${th('students', 'Students', 'num')}${th('submitted', 'Submitted', 'num')}
           ${th('pct', '% done', 'num')}${th('not', 'Not submitted', 'num')}${th('pending', 'To check', 'num')}
           ${th('approved', 'Verified', 'num')}${th('returned', 'Returned', 'num')}</tr></thead>
@@ -127,7 +129,7 @@ const PoeStats = (() => {
               <table class="report-table"><thead><tr><th class="sn">#</th><th>Student</th><th>Status</th>
                 <th class="num">Units</th><th class="num">To check</th><th class="num">Verified</th><th class="num">Returned</th><th class="num">Items</th></tr></thead>
               <tbody>${detailRows(c.key)}</tbody></table></div></td></tr>` : ''}`).join('')}</tbody></table></div>
-          ${Tables.bar('poeStats', list)}` : `<p class="empty">${byUnit() ? 'No units to show.' : 'No classes with students yet.'}</p>`}
+          ${Tables.bar('poeStats', list)}` : `<p class="empty">${byUnit() ? 'No units to show.' : 'No classes to show.'}</p>`}</div>
       </div>`;
   }
 
@@ -181,10 +183,9 @@ const PoeStats = (() => {
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'statsQ') return;
     S.q = e.target.value; Tables.reset('poeStats'); draw();
-    const el = $('#statsQ'); if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
   });
   document.addEventListener('change', (e) => {
-    if (e.target.id === 'statsBehind') { S.only = e.target.checked ? 'behind' : ''; Tables.reset('poeStats'); draw(); return; }
+    if (e.target.id === 'statsStatus') { S.only = e.target.value; Tables.reset('poeStats'); draw(); return; }
     if (e.target.id === 'statsWho') { S.who = e.target.value; S.open.clear(); Tables.reset('poeStats'); S.loaded = false; render(); return; }
     if (e.target.id === 'statsDept') { S.dept = e.target.value; Tables.reset('poeStats'); draw(); return; }
   });

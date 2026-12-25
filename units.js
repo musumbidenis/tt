@@ -5,7 +5,7 @@
 'use strict';
 
 const Units = (() => {
-  const us = { list: null, q: '', show: '', picked: new Set(), open: null, seq: 0 };
+  const us = { list: null, q: '', course: '', show: null, picked: new Set(), open: null, seq: 0 };
   const allowed = () => hasRole('HOD') || hasRole('MIS');
   const need = (r) => { if (!r?.ok) throw new Error(r?.error || 'The server did not answer'); return r; };
   const box = () => $('#unitsBox');
@@ -19,7 +19,7 @@ const Units = (() => {
       const r = need(await api('unitsList'));
       if (seq !== us.seq || !box()) return;
       us.list = r.units;
-      if (!us.show) us.show = us.list.some((u) => !u.type) ? 'unset' : 'all';
+      if (us.show === null) us.show = us.list.some((u) => !u.type) ? 'unset' : '';
       draw();
     } catch (e) { if (box()) box().innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
   }
@@ -32,27 +32,32 @@ const Units = (() => {
   }
   const typeLine = (type, courses) => [UNIT_TYPES[type], ...courses.filter((c) => c.type && c.type !== type).map((c) => `${UNIT_TYPES[c.type]} in ${c.course}`)].filter(Boolean).join(', ');
   const codeLine = (courses) => { const all = [...new Set(courses.map((c) => c.cdacc).filter(Boolean))]; return all.length > 2 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} more` : all.join(', '); };
-  const shown = () => {
+  /** The units that match; each is counted under how it is assessed. */
+  const kindOf = (u) => u.type || 'unset';
+  const shown = (show = us.show) => {
     const q = us.q.trim().toLowerCase();
-    return us.list.filter((u) => (us.show === 'all' || !u.type) && (!q || `${u.code} ${u.name} ${u.courses.map((c) => `${c.course} ${c.cdacc}`).join(' ')}`.toLowerCase().includes(q)));
+    return us.list.filter((u) => (!show || kindOf(u) === show) && (!us.course || u.courses.some((c) => c.course === us.course)) && (!q || `${u.code} ${u.name} ${u.courses.map((c) => `${c.course} ${c.cdacc}`).join(' ')}`.toLowerCase().includes(q)));
   };
   function draw() {
     if (!box()) return;
     if (!us.list.length) { box().innerHTML = '<p class="muted">Units show here once the trainer loading is uploaded.</p>'; return; }
-    const unset = us.list.filter((u) => !u.type).length;
-    box().innerHTML = `<input type="search" id="unitsSearch" placeholder="Search units" aria-label="Search units" value="${esc(us.q)}">
-      <div class="chips" role="group" aria-label="Show">${[['unset', 'Not set', unset], ['all', 'All', us.list.length]].map(([k, l, n]) => `<button type="button" class="chipbtn${us.show === k ? ' on' : ''}" data-ushow="${k}" aria-pressed="${us.show === k}">${l} <span class="n">${n}</span></button>`).join('')}</div>
+    const courses = [...new Set(us.list.flatMap((u) => u.courses.map((c) => c.course)))].sort();
+    box().innerHTML = `<div class="un-tools"><input type="search" id="unitsSearch" placeholder="Search units" aria-label="Search units" value="${esc(us.q)}">
+      <select id="unitsCourse" aria-label="Course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" data-n="${us.list.filter((u) => u.courses.some((x) => x.course === c)).length}"${c === us.course ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <select id="unitsStatus" aria-label="Assessed by"></select></div>
       <div id="unitsList"></div>`;
     drawList();
   }
   function drawList() {
-    const list = shown(), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
+    const list = Tables.sort('units', shown(), { name: (u) => u.name, code: (u) => u.code }, 'name'), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
+    const any = shown('');
+    $('#unitsStatus').innerHTML = '<option value="">All</option>' + [['unset', 'Not set', 'n'], ['TP', UNIT_TYPES.TP, 'g'], ['PO', UNIT_TYPES.PO, 'b'], ['T', UNIT_TYPES.T, 'a']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((u) => kindOf(u) === k).length}"${k === us.show ? ' selected' : ''}>${l}</option>`).join('');
     const line = (u) => {
       const s = suggestion(u), hint = s.any ? dash([typeLine(s.type, s.courses).replace(/Theory only( in \w+)?/g, '$& (no practical marks yet)'), codeLine(s.courses)]) : '';
       return `<li class="un-row"><input type="checkbox" class="bpick" data-upick="${esc(u.code)}"${us.picked.has(u.code) ? ' checked' : ''} aria-label="Select ${esc(u.name)}">
         <button type="button" data-uopen="${esc(u.code)}"><b>${esc(u.name)}</b><small>${esc(dash([u.code, typeLine(u.type, u.courses) || 'Not set', codeLine(u.courses)]))}</small>${hint ? `<small class="un-hint">Suggested: ${esc(hint)}</small>` : ''}</button></li>`;
     };
-    el.innerHTML = !list.length ? `<p class="muted">${us.q ? 'No unit matches that search.' : 'Every unit is set.'}</p>`
+    el.innerHTML = !list.length ? `<p class="muted">${us.show === 'unset' && !us.q ? 'Every unit is set.' : 'No unit matches.'}</p>`
       : `<div class="batch-bar un-bar"><label class="kchip"><input type="checkbox" id="unitsAll"><span>Select all ${page.length} shown</span></label>
         <select id="unitsSet" aria-label="Set the selected units to" hidden><option value="">Set to…</option><option value="*">The suggestions</option>${Object.entries(UNIT_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="-">Not set</option></select>
         <button type="button" class="btn small primary" id="unitsSave" hidden>Save</button></div>
@@ -115,12 +120,12 @@ const Units = (() => {
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.id === 'unitsStatus' || t.id === 'unitsCourse') { us[t.id === 'unitsCourse' ? 'course' : 'show'] = t.value; us.picked.clear(); Tables.reset('units'); drawList(); return; }
     if (t.dataset?.upick) { if (t.checked) us.picked.add(t.dataset.upick); else us.picked.delete(t.dataset.upick); sync(); }
     if (t.id === 'unitsAll') { for (const i of $$('#unitsList [data-upick]')) { i.checked = t.checked; if (t.checked) us.picked.add(i.dataset.upick); else us.picked.delete(i.dataset.upick); } sync(); }
     if (t.id === 'unitsSet') sync();
   });
   document.addEventListener('click', (e) => {
-    const s = e.target.closest('[data-ushow]'); if (s) { us.show = s.dataset.ushow; us.picked.clear(); Tables.reset('units'); draw(); return; }
     const o = e.target.closest('[data-uopen]'); if (o) { openUnit(o.dataset.uopen); return; }
     if (e.target.closest('#unitsSave')) { saveMany(e.target.closest('#unitsSave')); return; }
     if (e.target.closest('#unitSaveOne')) saveOne(e.target.closest('#unitSaveOne'));

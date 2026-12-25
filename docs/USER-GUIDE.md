@@ -159,13 +159,20 @@ Every screen is laid out the same way:
 
 The app opens on the class and unit you chose last on that device. In this guide, "choose the class and unit" means tapping the line.
 
-### 2.3 Tables
+### 2.3 Finding things in a list
+
+Every list, in both apps, works the same way:
+
+- **The box** searches as you type. Tap it to see what you can filter by, such as class, unit or trainer, and tap one to use it. What you chose stays in the box: tap its **×** to take it out. One with an arrow is always chosen (the class and unit of a register, for example): tap it to choose another.
+- **The coloured line** shows how the list is divided, for example *Below 75%*, *To review* or *Absent*, with how many are in each. Tap a label to see only those; tap it again to see all.
+- **Above the list** are how many are shown, **Clear** when something is filtered, and the order, for example *Newest first*. Tap the order to change it.
+
+### 2.3a Tables
 
 All long tables behave the same way:
 
 - **30 rows to a page.** Use **‹ Previous** and **Next ›**, or choose 10, 25, 30, 50 or 100 rows under the table.
-- **Sort** by tapping a column heading; tap it again to reverse. Lists that are not tables have a **Sort** choice instead.
-- **Search** boxes filter as you type.
+- **Sort** by tapping a column heading; tap it again to reverse. Or tap the order above the list.
 - **Exports** (Excel and PDF) always contain every row that matches your filters, not just the page on screen.
 
 ---
@@ -243,7 +250,8 @@ The ones already taken are listed below; tap one to open it. If some students si
 | Mark one student | Tap **P** (Present), **A** (Absent), **L** (Late) or **E** (Excused). Each tap is saved at once. |
 | Mark everyone | **All present** or **All absent**. Tapped it by mistake? Tap **Undo** in the message at the bottom within 8 seconds. |
 | Find a student | Type in the search box (name or admission number). |
-| Change the order | The **Sort** choice: by name, by admission number, or absent first. Your choice is remembered. |
+| See only the absent | Tap **Absent** under the coloured line; the same for Present, Late and Excused. |
+| Change the order | Tap the order above the list: by name, by admission number, or absent first. Your choice is remembered. |
 | Long classes | 30 students to a page, each with a serial number (S/N). |
 | Notes | Type what was covered or any remarks. |
 | Finish | **Save register**, then **Close**. On a phone, **Back** at the top (or the phone's Back button) also returns to the timetable. |
@@ -332,13 +340,13 @@ Tap the line under the tabs:
 
 ### 5.2 What it shows
 
-- **Four figures**: lessons recorded, number of trainees, average attendance, and how many are below the minimum.
+- **Two figures**: lessons recorded and average attendance.
 - **List view** (phones): one row per student with a strip of the weeks marked, the latest first (green present, amber late, red absent, blue excused; a wide cell is a CAT or practical), their percentage and their Actual/Possible hours.
-- **Sheet view** (on by itself on a computer; on a phone, tap the line and then **Sheet view**): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
+- **Sheet view** (on by itself on a computer; on a phone, tap the small table button beside the order): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
 - **Weeks**: only the weeks with something marked are shown, headed with their dates (*5 - 9 Oct*), the latest week first. A week has 2 lesson columns, or up to 5 when more were taught.
 - **CATs and practicals**: each one taken in **CAT Attendances** is a column in its week, headed **CAT 1** or **PRAC 3**, with each student's mark (*Ab* for absent). They do not count in the hours or the percentage.
-- **Trainees** (tap the line): **All**, **Below 75%**, **Pending**.
-- **Sort** (tap the line): by admission number (the default), by name, or lowest % first.
+- **Who to show**: tap a label under the coloured line, for example **Below 75%**. In the box you can also choose **Waiting for approval** and change the **Minimum %**.
+- **Order**: by admission number (the default), by name, lowest first or highest first.
 - **Legend** (tap **?**): the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
 - A class with no students says **No trainees in this class yet** instead of showing an empty table.
 
@@ -468,7 +476,7 @@ Students who were **returned and then approved**, files **changed after sending*
 Tap **By student** to see one class at a time as a table:
 
 - The class line reads, for example, *ICT DICT-25S-RS2 (20 students, 5 units)*.
-- Each row shows how many items the student has **sent**, **approved**, **with trainer** and **returned**. Filter with the chips (Everyone, With trainer, Returned, Has approved, Nothing sent) and the search box.
+- Each row shows how many items the student has **sent**, **approved**, **with trainer** and **returned**. Search, filter and change the order as in 2.3.
 - Tap a student to open their units and items: **✓** approved, **•** with the trainer, **↺** returned, **–** not sent, with the item's **mark** from the unit's marksheet under each. Tap a symbol to open that file.
 - **Review** (or **Preview**) on a row opens that student's first submission waiting for review, then **Next ›** goes through their other files unit by unit, to approve or return each one.
 - Tap a heading to sort by it; long classes come in pages.
@@ -508,9 +516,9 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 
 **Manage → Registers to approve** lists the term registers trainers have submitted.
 
-- **Search** by class, unit or trainer and **Sort** (newest first, oldest first, by class, by unit, by trainer). The list shows 30 at a time.
+- It opens on those **To approve**. **Returned** and **Approved** are labels under the coloured line; **Clear** shows all.
+- **Search** by class, unit or trainer; the order can be newest first, oldest first, by class, by unit or by trainer. The list shows 30 at a time.
 - Tap one to open the register, read it, add the HOD's comment, then **Approve register** or **Return to trainer** (returning needs a comment).
-- Registers already decided are under **Approved or returned**.
 
 ### 9.2 Department overview
 
@@ -637,7 +645,7 @@ A newer class list that includes a pending student confirms them automatically.
 
 ### 10.3 Staff and roles
 
-Tap **Show the staff** to open the list. Each row shows the name, staff code and roles. Tap a row to change the roles, the end date, the PIN or the account. Use **Search** and **Sort** (by name, staff code, role, or no PIN yet first).
+Tap **Show the staff** to open the list. Each row shows the name, staff code and roles. Tap a row to change the roles, the end date, the PIN or the account. Use the box to search, and the order above the list (by name, staff code, role, or no PIN yet first).
 
 | Task | How |
 |---|---|
@@ -762,7 +770,7 @@ Files can be up to 20 MB. If the camera inside the app cannot start on a device,
 
 ### 12.4 Submissions
 
-The **Submissions** tab has three lists. Tap a tab to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: type in **Search**, tap the line above it to narrow them down (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. In **My check-ins**, the line sets the order.
+The **Submissions** tab has three lists. Tap a tab to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: search and filter in the box, tap a label under the coloured line (such as **Returned** or **Absent**) to see only those, and tap the order above the list to change it. Long tables show 30 rows at a time. In **My check-ins** you can change the order.
 
 | List | What it shows |
 |---|---|

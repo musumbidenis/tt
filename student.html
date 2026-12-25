@@ -133,12 +133,12 @@
   <details id="poeListCard" class="card fold-card" open hidden>
     <summary><h2>My POE submissions</h2><span id="poeListCount" class="count-pill"></span></summary>
     <div class="list-tools"><input type="search" id="poeSearch" placeholder="Search unit, item or comment" aria-label="Search my submissions">
-      <select id="poeFilter" aria-label="Status"><option value="">All evidence</option><option value="local">Not sent yet</option><option value="submitted">With your trainer</option><option value="approved">Approved</option><option value="returned">Returned</option></select></div>
+      <select id="poeFilter" aria-label="Status"><option value="">All</option><option value="local" data-c="n">Not sent yet</option><option value="submitted" data-c="a">With your trainer</option><option value="returned" data-c="r">Returned</option><option value="approved" data-c="g">Approved</option></select></div>
     <div id="poeList"></div>
   </details>
   <details id="historyCard" class="card fold-card" open hidden>
     <summary><h2>My scanned check-ins</h2><span id="historyCount" class="count-pill"></span></summary>
-    <div class="list-tools"><select id="histSort" aria-label="Sort my check-ins"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="unit">By unit</option><option value="status">By status</option></select></div>
+    <div class="list-tools"><select id="histSort" aria-label="Sort my check-ins"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="unit">Unit</option><option value="status">Status</option></select></div>
     <ul id="history" class="history"></ul>
   </details>
   <details id="attendCard" class="card fold-card" open hidden>
@@ -146,7 +146,7 @@
     <p id="attendSum" class="muted small"></p>
     <div class="list-tools"><input type="search" id="attSearch" placeholder="Search unit or date" aria-label="Search my attendance">
       <select id="attUnit" aria-label="Unit"><option value="">All units</option></select>
-      <select id="attStatus" aria-label="Mark"><option value="">All marks</option><option>Present</option><option>Late</option><option>Absent</option><option>Excused</option></select></div>
+      <select id="attStatus" aria-label="Mark"><option value="">All</option><option data-c="g">Present</option><option data-c="a">Late</option><option data-c="r">Absent</option><option data-c="b">Excused</option></select></div>
     <div id="attendList"></div>
   </details>
   <p class="subs-empty muted center">Nothing here yet. Your check-ins and the evidence you send show up here.</p>
@@ -205,6 +205,7 @@
 <script src="student-msgs.js"></script>
 <script src="student.js"></script>
 <script src="simple.js"></script>
+<script src="finder.js"></script>
 <!-- Design notes: for pointing at parts of this screen and saying what should change.
      Nothing is loaded unless the address ends in ?notes=1 (see design-notes.js). -->
 <script>if (/[?&]notes=1(&|$)/.test(location.search)) { const s = document.createElement('script'); s.src = 'design-notes.js'; document.head.appendChild(s); }</script>

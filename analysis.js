@@ -12,7 +12,7 @@ const Analysis = (() => {
   // Full heading on wide screens, the short one on a phone (styles.css swaps them) so the table needs no sideways scroll.
   const headOf = (full, short) => `<span class="an-full">${full}</span><span class="an-short" aria-hidden="true">${short}</span>`;
   const savedTicks = () => { try { const v = JSON.parse(localStorage.getItem('an:cols')); if (Array.isArray(v)) return new Set(v); } catch { /* none saved */ } return new Set(['cat1', 'cat2', 'cat3']); };
-  const an = { termId: '', dept: '', cls: '', ticked: savedTicks(), thisTerm: false, res: null, open: '', seq: 0 };
+  const an = { termId: '', dept: '', cls: '', ticked: savedTicks(), thisTerm: false, res: null, open: '', q: '', part: '', seq: 0 };
   const box = () => $('#analysis');
   const cols = () => ALL.filter(([c]) => an.ticked.has(c));
   const has = (r, c) => r.type !== 'T' || !c.startsWith('prac');
@@ -40,13 +40,24 @@ const Analysis = (() => {
       sum[c] = { m: 0, p: 0, c: 0, n: 0, none: 0 };
       for (const r of rows) for (const k of Object.keys(sum[c])) sum[c][k] += r.cols[c][k];
     }
-    return [...rows, { total: true, classCode: an.cls, unitCode: '', unitName: 'All units', trainerName: '', students: rows[0].students, cols: sum }];
+    return [...rows, { total: true, classCode: an.cls, unitCode: '', unitName: an.q || an.part ? 'These units' : 'All units', trainerName: '', students: rows[0].students, cols: sum }];
   }
   /** The students of the unit's class with no mark in that assessment, by admission number: [[admNo, name], …]. */
   const missing = (r, c) => (has(r, c) ? an.res.students?.[r.classCode] || [] : []).filter(([adm]) => !((r.got?.[lower(adm)] || 0) & BIT[c]));
 
+  /** Marks not entered in the ticked assessments of a unit, and which part of the list it is in: none, some or full. */
+  const missingIn = (r) => colsOf(r).reduce((n, [c]) => n + r.cols[c].none, 0);
+  const partOf = (r) => { const n = missingIn(r); return !n ? 'full' : colsOf(r).every(([c]) => LEVELS.every(([k]) => !r.cols[c][k])) ? 'none' : 'some'; };
+  /** The units on show: the ones with a ticked assessment, that match the words typed and the part chosen, in the order chosen. */
+  function units(part = an.part) {
+    const q = an.q.trim().toLowerCase();
+    const list = (an.res.rows || []).filter((r) => colsOf(r).length && (!part || partOf(r) === part)
+      && (!q || `${r.unitName} ${r.unitCode} ${r.classCode} ${r.trainerName}`.toLowerCase().includes(q)));
+    return part === an.part ? Tables.sort('analysis', list, { cls: (r) => `${r.classCode} ${r.unitName}`, unit: (r) => `${r.unitName} ${r.classCode}`, trainer: (r) => `${r.trainerName} ${r.classCode}`, missing: missingIn }, 'cls') : list;
+  }
+
   function draw() {
-    const res = an.res, rows = withTotals(res.rows || []), shown = cols(), all = an.cls === '*';
+    const res = an.res, any = units(null), rows = withTotals(units()), shown = cols(), all = an.cls === '*';
     const now = state.meta.term?.id || '', past = (state.meta.terms || []).filter((t) => t.id !== now);
     const termName = res.term ? res.term.duration || res.term.name : '';
     const span = (all ? 1 : 0) + 3 + LEVELS.length + 1;
@@ -78,13 +89,15 @@ const Analysis = (() => {
           ${(res.depts || []).length > 1 ? `<select id="anDept" aria-label="Department"><option value="">All departments</option>${res.depts.map((d) => `<option${d === an.dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>` : ''}
           <select id="anClass" aria-label="Class">${(res.classes || []).map((c) => `<option${c === an.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}${(res.classes || []).length > 1 || an.dept ? `<option value="*"${all ? ' selected' : ''}>${an.dept ? `All ${esc(an.dept)} classes` : 'All classes'}</option>` : ''}</select>
         </div>
-        <div class="an-filters"><div class="an-ticks" role="group" aria-label="Assessments to analyse">
+        <input type="search" id="anSearch" placeholder="Search unit or trainer" aria-label="Search units" value="${esc(an.q)}">
+        <select id="anStatus" aria-label="Marks"><option value="">All</option>${[['none', 'No marks yet', 'r'], ['some', 'Some missing', 'a'], ['full', 'All entered', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((r) => partOf(r) === k).length}"${k === an.part ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <div class="an-filters"><div class="an-ticks" role="group" aria-label="Assessments">
           ${ALL.map(([c, label]) => `<label class="check"><input type="checkbox" data-antick="${c}"${an.ticked.has(c) ? ' checked' : ''}> ${label}</label>`).join('')}
         </div>
         <label class="check"><input type="checkbox" id="anThisTerm"${an.thisTerm ? ' checked' : ''}> Only marks entered this term</label></div>
         <p class="muted small help">Units loaded for ${esc(termName)}. Tap a Not entered number to see who.</p>
       </div>
-      ${!shown.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>Tick an assessment</b><span>Choose at least one CAT or PRAC to analyse.</span></div>'
+      <div class="an-out">${!shown.length ? '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>Tick an assessment</b><span>Choose at least one CAT or PRAC to analyse.</span></div>'
       : rows.length ? `<div class="card table-card"><div class="table-wrap"><table class="report-table an-table">
         <thead><tr><th class="num">S/N</th>${all ? '<th class="an-ccol">Class</th>' : ''}<th>Unit</th><th>${headOf('Assessment', 'Test')}</th>${LEVELS.map(([k, l, s]) => `<th class="num an-${k}" title="${l}">${headOf(l, s)}</th>`).join('')}<th class="num">${headOf('Not entered', 'Missing')}</th></tr></thead>
         <tbody>${body}</tbody>
@@ -95,13 +108,13 @@ const Analysis = (() => {
         <button type="button" class="btn" data-act="analysis-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Save as PDF</button>
         <button type="button" class="btn" data-act="analysis-missing"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Not entered list</button>
       </div></div>`
-      : '<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>No units</b><span>No units are loaded for you in this term.</span></div>'}`;
+      : `<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><b>No units</b><span>${any.length || an.q ? 'No unit matches.' : 'No units are loaded for you in this term.'}</span></div>`}</div>`;
   }
 
   function sheet() {
     const head = ['S/N', 'Class', 'Unit code', 'Unit', 'Trainer', 'Assessment', ...LEVELS.map(([, l]) => l), 'Not entered', 'Students'];
     const rows = [];
-    withTotals(an.res.rows || []).forEach((r, i) => colsOf(r).forEach(([c, label]) => {
+    withTotals(units()).forEach((r, i) => colsOf(r).forEach(([c, label]) => {
       const x = r.cols[c];
       rows.push([r.total ? '' : i + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, x.m, x.p, x.c, x.n, x.none, r.students]);
     }));
@@ -111,7 +124,7 @@ const Analysis = (() => {
   function missingSheet() {
     const head = ['S/N', 'Class', 'Unit code', 'Unit', 'Trainer', 'Assessment', 'Admission no.', 'Name'];
     const rows = [];
-    for (const r of an.res.rows || []) for (const [c, label] of colsOf(r)) for (const [adm, name] of missing(r, c)) rows.push([rows.length + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, adm, name]);
+    for (const r of units()) for (const [c, label] of colsOf(r)) for (const [adm, name] of missing(r, c)) rows.push([rows.length + 1, r.classCode, r.unitCode, r.unitName, r.trainerName, label, adm, name]);
     return { head, rows };
   }
 
@@ -134,6 +147,7 @@ const Analysis = (() => {
     });
     document.addEventListener('change', (e) => {
       if (!e.target.closest('#analysis')) return;
+      if (e.target.id === 'anStatus') { an.part = e.target.value; an.open = ''; draw(); }
       if (e.target.id === 'anTerm') { an.termId = e.target.value; an.cls = an.dept ? '*' : ''; render(); }
       // A department opens with all its classes; All departments goes back to one class.
       if (e.target.id === 'anDept') { an.dept = e.target.value; an.cls = an.dept ? '*' : ''; render(); }
@@ -147,6 +161,8 @@ const Analysis = (() => {
       }
     });
   }
+  document.addEventListener('input', (e) => { if (e.target.id === 'anSearch') { an.q = e.target.value; an.open = ''; draw(); } });
+  Tables.on('analysis', () => { an.open = ''; draw(); });
   wire();
   return { render };
 })();

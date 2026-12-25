@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.84.1';
+const APP_VERSION = '4.85.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -62,7 +62,8 @@ const state = {
   syncing: false,
   activeTab: 'mark',
   report: null,           // last report shown, for export
-  reportFilter: 'all',
+  reportFilter: '',   // the part of the term register on show: low, mid, high, none or pending
+  regShow: '',        // the marks on show while marking: P, L, A, E or none
 };
 
 /* ---------------- small helpers ---------------- */
@@ -692,7 +693,7 @@ function setCurrent(doc, isNew = false) {
   state.current = doc;
   state.dirty = false;
   state.editReasonGiven = false;
-  $('#regSearch').value = ''; Tables.reset('register');
+  $('#regSearch').value = ''; state.regShow = ''; Tables.reset('register');
   $('#regNotes').value = doc.notes || '';
   setSaveState(isNew ? 'Not saved yet' : 'Saved on this device', isNew ? '' : 'ok');
   renderRegister();
@@ -880,7 +881,8 @@ function renderRegister() {
   const q = $('#regSearch').value.trim().toLowerCase();
   const order = { P: 0, L: 1, E: 2, A: 3 };
   const by = $('#regSort')?.value || 'name';
-  const all = rosterForCurrent().filter((t) => !q || t.name.toLowerCase().includes(q) || t.admNo.toLowerCase().includes(q))
+  const all = rosterForCurrent().filter((t) => (!q || t.name.toLowerCase().includes(q) || t.admNo.toLowerCase().includes(q))
+    && (!state.regShow || (s.marks?.[t.admNo] || 'none') === state.regShow))
     .sort(by === 'adm' ? (x, y) => x.admNo.localeCompare(y.admNo, undefined, { numeric: true })
       : by === 'absent' ? (x, y) => (order[s.marks?.[y.admNo]] ?? -1) - (order[s.marks?.[x.admNo]] ?? -1) || x.name.localeCompare(y.name)
         : (x, y) => x.name.localeCompare(y.name))
@@ -895,7 +897,7 @@ function renderRegister() {
       <div class="seg" role="group" aria-label="Status for ${esc(t.name)}">
         ${Object.keys(STATUSES).map((k) => `<button type="button" data-s="${k}" class="${st === k ? 'on' : ''}" title="${STATUSES[k]}" aria-pressed="${st === k}">${k}</button>`).join('')}
       </div></li>`;
-  }).join('') : q ? '<li class="empty">No trainees match.</li>'
+  }).join('') : q || state.regShow ? '<li class="empty">Nobody here.</li>'
     : `<li class="empty roster-empty"><b>No students on ${esc(s.classCode)}'s list on this device yet.</b>
       <span>Tap <b>Download class lists</b>. If it stays empty, the MIS Officer needs to upload this class's register, with stream ${esc(s.classCode.split(' ').pop())} ticked.</span>
       <button type="button" class="btn" data-action="pull-roster">Download class lists</button></li>`;
@@ -920,9 +922,9 @@ function renderCounts() {
   const roster = rosterForCurrent();
   const c = { P: 0, A: 0, L: 0, E: 0, none: 0 };
   for (const t of roster) { const v = s.marks?.[t.admNo]; if (c[v] !== undefined) c[v]++; else c.none++; }
-  $('#counts').innerHTML = Object.keys(STATUSES).map((k) => `<span class="chip ${k}">${STATUSES[k]} ${c[k]}</span>`).join('')
-    + (c.none ? `<span class="chip">Unmarked ${c.none}</span>` : '')
-    + `<span class="chip">Total ${roster.length}</span>`;
+  // Shown by finder.js as the thin line above the list: tap one to see only those students.
+  $('#counts').innerHTML = [['P', 'g'], ['L', 'a'], ['A', 'r'], ['E', 'b'], ['none', 'n']].map(([k, colour]) => `<button type="button" data-regshow="${k}" data-c="${colour}" data-n="${c[k]}" aria-pressed="${state.regShow === k}">${STATUSES[k] || 'Not marked'}</button>`).join('')
+    + `<button type="button" data-regshow="" data-all aria-pressed="${!state.regShow}">All</button>`;
 }
 
 async function ensureEditable() {
@@ -1306,15 +1308,9 @@ async function renderReport() {
   const helds = parts.map((p) => p.r.lessonsHeld), same = new Set(helds).size === 1;
   $('#reportSummary').innerHTML = `
     <div class="stat"><b>${same ? helds[0] : helds.join(' / ')}</b><span>Lessons recorded${same ? '' : ` (${parts.map((p) => p.letter).join(' / ')})`}</span></div>
-    <div class="stat"><b>${r.list.length}</b><span>Trainees${one ? '' : ` in ${parts.length} streams`}</span></div>
-    <div class="stat"><b>${r.avg}%</b><span>Average attendance</span></div>
-    <div class="stat ${r.below ? 'warn' : ''}"><b>${r.below}</b><span>Below ${r.threshold}%</span></div>`;
+    <div class="stat"><b>${r.avg}%</b><span>Average attendance</span></div>`;   // how many students, and how many are below the minimum, are said by the finder
   $('#reportControls').hidden = false;
-  $('#chipBelow').textContent = `Below ${r.threshold}% (${r.below})`;
-  const pendingN = r.list.filter((x) => x.pending).length;
-  $('#chipPending').textContent = `Pending (${pendingN})`;
-  $('#chipPending').hidden = !pendingN;
-  $$('.chipbtn').forEach((b) => b.classList.toggle('on', b.dataset.filter === state.reportFilter));
+  drawReportStatus(r);
   $('#legendHours').textContent = `Late counts - ${r.latePct}%, Excused counts - ${r.excusedPct}%`;
   $('#legendCat').hidden = !r.cats.length;
   $('#reportLegend').hidden = false;
@@ -1394,17 +1390,24 @@ function renderCats(list, roster) {
 function reportView() {
   return state.settings.reportView || (matchMedia('(min-width: 900px)').matches ? 'sheet' : 'list');
 }
+/** The parts of the term register: below the minimum, between it and 90%, 90% up, and no lessons yet. */
+const registerPart = (x, min) => (x.pct === null ? 'none' : x.below ? 'low' : x.pct < Math.max(90, min) ? 'mid' : 'high');
+function drawReportStatus(r) {
+  const of = (k) => r.list.filter((x) => (k === 'pending' ? x.pending : registerPart(x, r.threshold) === k)).length, t = r.threshold;
+  const list = [['low', `Below ${t}%`, 'r'], ...(t < 90 ? [['mid', `${t} to 89%`, 'a']] : []), ['high', `${Math.max(90, t)}% up`, 'g'], ['none', 'No lessons', 'n'], ['pending', 'Waiting for approval', '']];
+  if (state.reportFilter && !of(state.reportFilter)) state.reportFilter = '';
+  $('#repStatus').innerHTML = '<option value="">All</option>' + list.map(([k, label, colour]) => `<option value="${k}" data-n="${of(k)}"${colour ? ` data-c="${colour}"` : ''}${k === state.reportFilter ? ' selected' : ''}>${label}</option>`).join('');
+}
 function drawReportBody() {
   const rep = state.report; if (!rep) return;
   const { r } = rep;
   let list = r.list;
-  if (state.reportFilter === 'below') list = list.filter((x) => x.below);
-  if (state.reportFilter === 'pending') list = list.filter((x) => x.pending);
-  // The order: tap a heading in the sheet view, or use the Sort choice; both set the same thing.
+  const q = $('#repSearch').value.trim().toLowerCase();
+  if (q) list = list.filter((x) => `${x.name} ${x.admNo}`.toLowerCase().includes(q));
+  if (state.reportFilter) list = list.filter((x) => (state.reportFilter === 'pending' ? x.pending : registerPart(x, r.threshold) === state.reportFilter));
+  // The order: tap a heading in the sheet view, or the order above the list; both set the same thing.
   list = Tables.sort('report', list, { adm: (x) => x.admNo, name: (x) => x.name, pct: (x) => x.pct, possible: (x) => x.possible, actual: (x) => x.actual }, 'adm');
   list.forEach((x, i) => { x.sn = i + 1; });
-  const ord = Tables.sortState('report', 'adm');
-  $('#rSort').value = ord.dir === 1 && { adm: 'list', name: 'name', pct: 'pct' }[ord.col] || 'custom';
   const view = reportView(), weeks = TermReport.columns(r);
   const tgl = $('#viewToggle');
   tgl.querySelector('use').setAttribute('href', view === 'sheet' ? '#i-rows' : '#i-grid');
@@ -1421,7 +1424,7 @@ function drawReportBody() {
       <div class="rinfo"><b>${esc(x.name)}${x.stream ? ` <span class="stag" title="Stream">${esc(x.stream)}</span>` : ''}${x.pending ? ' <span class="ptag">Pending</span>' : ''}</b>
         <span class="tadm">${esc(x.admNo)}</span>${TermReport.strip(x, weeks)}</div>
       <div class="rpct"><b>${x.pct === null ? '–' : x.pct + '%'}</b><span>${x.actual}/${x.possible} h</span></div>
-    </li>`).join('')}</ul>${Tables.bar('report', list)}` : '<p class="empty">Nobody matches this filter.</p>');
+    </li>`).join('')}</ul>${Tables.bar('report', list)}` : '<p class="empty">Nobody here.</p>');
 }
 
 /* Sign-off: the trainer submits the term register; the HOD approves or returns it. */
@@ -2632,6 +2635,7 @@ function wire() {
     renderTimetable();
   });
   $('#regSearch').addEventListener('input', () => { Tables.reset('register'); renderRegister(); });
+  $('#counts').addEventListener('click', (e) => { const b = e.target.closest('[data-regshow]'); if (b) { state.regShow = b.dataset.regshow; Tables.reset('register'); renderRegister(); } });
   $('#regSort').addEventListener('change', (e) => { saveSettings({ regSort: e.target.value }); Tables.reset('register'); renderRegister(); });
   Tables.on('register', renderRegister);
   $('#regNotes').addEventListener('input', () => { if (state.current) markDirty(); });
@@ -2680,8 +2684,8 @@ function wire() {
   $('#rUnit').addEventListener('change', () => { Tables.reset('report'); renderStreamSelect(); renderReport(); });
   $('#rStream').addEventListener('change', () => { $('#rStream').dataset.picked = '1'; Tables.reset('report'); renderReport(); });
   $('#rThreshold').addEventListener('change', async () => { await saveSettings({ threshold: Number($('#rThreshold').value) || 75 }); renderReport(); });
-  $('#rSort').addEventListener('change', (e) => { const col = { list: 'adm', name: 'name', pct: 'pct' }[e.target.value]; if (col) Tables.setSort('report', col, 1); drawReportBody(); });
-  $$('.chipbtn').forEach((b) => b.addEventListener('click', () => { Tables.reset('report'); state.reportFilter = b.dataset.filter; $$('.chipbtn').forEach((x) => x.classList.toggle('on', x === b)); drawReportBody(); }));
+  $('#repStatus').addEventListener('change', (e) => { Tables.reset('report'); state.reportFilter = e.target.value; drawReportBody(); });
+  $('#repSearch').addEventListener('input', () => { Tables.reset('report'); drawReportBody(); });
   $('#viewToggle').addEventListener('click', async () => { await saveSettings({ reportView: reportView() === 'sheet' ? 'list' : 'sheet' }); drawReportBody(); });
   $('#signoffCard').addEventListener('click', (e) => {
     if (e.target.closest('#soSubmit')) submitSignoff();

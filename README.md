@@ -596,6 +596,14 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
 
+## Changes in 4.85 (server 7.44.0, bridge 1.18.0)
+
+- **One way to find things in every list**, staff and student. One box searches and filters, and shows what is chosen; a coloured line with small labels shows how the list is divided and filters it with one tap; above the list are the count, **Clear** and the order. It replaces the filter panel, the chips and the sort boxes. See the User Guide 2.3.
+- **POE - Evidence lists every submission at once**, newest first, without choosing a class and unit first. Choose a unit to see who has not sent.
+- **More to filter by**: results analysis by what is missing, approvals and marksheets by status, POE stats by how much is sent, units by course.
+- Figures the coloured line now gives are no longer repeated above the lists. Exports still contain what is filtered.
+- Only the look changed: no database change, and the server and the Drive bridge stay as they are.
+
 ## Changes in 4.84 (server 7.44.0, bridge 1.18.0)
 
 - **Each unit carries how it is assessed and its CDACC code**: theory and practical, practical and oral, or theory only. The HOD and the MIS Officer set it in **Manage - Units**, one unit or several at once. A course assessed another way (MIS in a Diploma) has its own type.

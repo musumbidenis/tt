@@ -173,10 +173,11 @@ const POE = (() => {
     }
     $('#poeListCard').hidden = !rows.length;
     if ($('#poeListCount')) $('#poeListCount').textContent = rows.length || '';
-    try { if (!localStorage.getItem('tsort:poeMine')) Tables.setSort('poeMine', 'at', -1); } catch { /* private mode */ }   // newest first to start
     const q = ($('#poeSearch')?.value || '').trim().toLowerCase(), f = $('#poeFilter')?.value || '';
-    const shown = Tables.sort('poeMine', rows.filter((r) => (!f || r.status === f) && (!q || [r.unit, r.item, r.note, r.label].some((x) => String(x || '').toLowerCase().includes(q)))),
-      { unit: (r) => r.unit, item: (r) => r.item, v: (r) => r.version, at: (r) => r.at, status: (r) => r.label }, 'at');
+    const any = rows.filter((r) => !q || [r.unit, r.item, r.note, r.label].some((x) => String(x || '').toLowerCase().includes(q)));
+    for (const o of $('#poeFilter').options) if (o.value) o.dataset.n = any.filter((r) => r.status === o.value).length;
+    const shown = Tables.sort('poeMine', any.filter((r) => !f || r.status === f),
+      { unit: (r) => r.unit, item: (r) => r.item, v: (r) => r.version, at: (r) => r.at, status: (r) => r.label }, '-at');
     const page = Tables.slice('poeMine', shown), first = shown.indexOf(page[0]);
     $('#poeList').innerHTML = !shown.length ? '<p class="muted small">Nothing matches.</p>'
       : `<div class="table-wrap"><table class="report-table stu-table"><thead><tr><th class="num">S/N</th>${Tables.th('poeMine', 'unit', 'Document')}${Tables.th('poeMine', 'at', 'Sent')}${Tables.th('poeMine', 'status', 'Status')}</tr></thead>

@@ -201,7 +201,7 @@ const Admin = (() => {
   Tables.on('regsDel', drawRegs);
 
   /* ---------- HOD: registers to approve ---------- */
-  let soQuery = '', soSort = 'new', staffSort = 'name';
+  let soQuery = '', soSort = 'new', soShow = 'submitted', staffSort = 'name';
   const soPicked = new Set();
   /** The HOD approves the ticked registers with one PIN; each gets its own reference. */
   async function batchSignoffs(btn) {
@@ -229,34 +229,37 @@ const Admin = (() => {
     try {
       cache.signoffs = need(await api('signoffs')).signoffs;
       fill('m-signoffs', `<div class="list-tools"><input type="search" id="soSearch" class="so-search" placeholder="Search by class, unit or trainer" aria-label="Search registers to approve">
-        <select id="soSort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="class">By class</option><option value="unit">By unit</option><option value="trainer">By trainer</option></select></div><div id="soList"></div>`);
+        <select id="soSort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="class">Class</option><option value="unit">Unit</option><option value="trainer">Trainer</option></select>
+        <select id="soStatus" aria-label="Status"></select></div><div id="soList"></div>`);
       $('#soSearch').value = soQuery; $('#soSort').value = soSort;
       drawSignoffs();
     } catch (e) { fill('m-signoffs', `<p class="err-text">${esc(e.message)}</p>`); }
   }
+  /** The registers that match the words typed and the status chosen, in the order chosen. */
+  const soList = (show = soShow) => {
+    const q = soQuery.trim().toLowerCase();
+    return cache.signoffs.filter((s) => (!show || s.status === show) && (!q || [s.classCode, s.unitCode, s.unitName, s.trainerName].some((x) => String(x || '').toLowerCase().includes(q)))).sort(SO_SORT[soSort]);
+  };
   function drawSignoffs() {
     const box = $('#soList'); if (!box) return;
-    const q = soQuery.trim().toLowerCase();
-    const hit = (s) => !q || [s.classCode, s.unitCode, s.unitName, s.trainerName].some((x) => String(x || '').toLowerCase().includes(q));
-    const waiting = cache.signoffs.filter((s) => s.status === 'submitted' && hit(s)).sort(SO_SORT[soSort]);
-    const done = cache.signoffs.filter((s) => s.status !== 'submitted' && hit(s)).sort(SO_SORT[soSort]);
+    const list = soList(), any = soList(''), waiting = list.filter((s) => s.status === 'submitted');
+    $('#soStatus').innerHTML = '<option value="">All</option>' + [['submitted', 'To approve', 'a'], ['returned', 'Returned', 'r'], ['approved', 'Approved', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((s) => s.status === k).length}"${k === soShow ? ' selected' : ''}>${l}</option>`).join('');
     const item = (s) => `<li class="${s.status === 'submitted' ? 'pickable' : ''}">${s.status === 'submitted' ? `<input type="checkbox" class="so-pick" data-sopick="${esc(s.id)}"${soPicked.has(s.id) ? ' checked' : ''} aria-label="Select ${esc(s.classCode)} ${esc(s.unitCode)}">` : ''}<button type="button" class="mrow" data-open="${esc(s.classCode)}|${esc(s.unitCode)}">
       <span><b>${esc(s.classCode)} - ${esc(s.unitCode)}</b><small>${esc(s.unitName)} - ${esc(s.trainerName)}</small></span>
       <span class="pill ${s.status === 'approved' ? 'synced' : s.status === 'returned' ? 'rejected' : 'pending'}">${s.status === 'submitted' ? 'Submitted ' + fmtShort(s.submittedAt) : s.status === 'approved' ? 'Approved' : 'Returned'}</span></button></li>`;
-    const none = q ? '<p class="muted">Nothing matches that search.</p>' : '<p class="muted">Nothing is waiting. Trainers submit their term registers from Reports.</p>';
-    const shown = Tables.slice('signoffs', waiting);
+    const none = soQuery.trim() ? '<p class="muted">Nothing matches that search.</p>' : soShow && soShow !== 'submitted' ? '<p class="muted">Nothing here.</p>' : '<p class="muted">Nothing is waiting. Trainers submit their term registers from Reports.</p>';
+    const page = Tables.slice('signoffs', list), shown = page.filter((s) => s.status === 'submitted');
     for (const id of [...soPicked]) if (!waiting.some((s) => s.id === id)) soPicked.delete(id);
-    const bar = waiting.length ? `<div class="batch-bar"><label class="kchip"${shown.length < 2 ? ' hidden' : ''}><input type="checkbox" data-sopickall${shown.every((s) => soPicked.has(s.id)) ? ' checked' : ''}><span>Select all ${shown.length} shown</span></label>
+    const bar = shown.length ? `<div class="batch-bar"><label class="kchip"${shown.length < 2 ? ' hidden' : ''}><input type="checkbox" data-sopickall${shown.every((s) => soPicked.has(s.id)) ? ' checked' : ''}><span>Select all ${shown.length} shown</span></label>
       <button type="button" class="btn primary small" id="soBatch"${soPicked.size ? '' : ' disabled'}>Approve selected${soPicked.size ? ` (${soPicked.size})` : ''}</button>
       <span class="muted small help">Approve selected gives each register the comment: ${esc(OK_SAID.register)}</span></div>` : '';
-    box.innerHTML = (waiting.length ? `${bar}<ul class="mlist">${shown.map(item).join('')}</ul>${Tables.bar('signoffs', waiting)}` : none)
-      + (done.length ? fold('signoffsDone', `Approved or returned (${done.length})`, `<ul class="mlist">${Tables.slice('signoffsDone', done).map(item).join('')}</ul>${Tables.bar('signoffsDone', done)}`) : '');
+    box.innerHTML = list.length ? `${bar}<ul class="mlist">${page.map(item).join('')}</ul>${Tables.bar('signoffs', list)}` : none;
   }
 
   /* ---------- marksheets: the Assessment Officer receives them, the HOD approves them (several at once) ---------- */
   const msPicked = new Set();
   let msShow = null;   // '' is "All"; null until the person's own step is known
-  let msCls = '', msUnit = '';   // the class / unit dropdowns in the marksheets window
+  let msCls = '', msUnit = '', msQuery = '';   // the class / unit dropdowns in the marksheets window
   const MS_LABEL = { submitted: ['pending', 'To receive'], received: ['pending', 'To approve'], approved: ['synced', 'Approved'], returned: ['rejected', 'Returned'] };
   const myStep = () => (hasRole('HOD') ? 'received' : 'submitted');
   async function loadMarksheets() {
@@ -270,28 +273,29 @@ const Admin = (() => {
     if (msCls && !classList.includes(msCls)) msCls = '';
     const unitList = [...new Set(all.filter((m) => !msCls || m.classCode === msCls).map((m) => m.unitCode))].sort((a, b) => a.localeCompare(b));
     if (msUnit && !unitList.includes(msUnit)) msUnit = '';
-    const list = all.filter((m) => (!msShow || m.status === msShow) && (!msCls || m.classCode === msCls) && (!msUnit || m.unitCode === msUnit))
-      .sort((a, b) => a.classCode.localeCompare(b.classCode) || a.unitCode.localeCompare(b.unitCode));
+    const q = msQuery.trim().toLowerCase();
+    const any = all.filter((m) => (!msCls || m.classCode === msCls) && (!msUnit || m.unitCode === msUnit)
+      && (!q || `${m.classCode} ${m.unitCode} ${m.unitName} ${m.preparedName}`.toLowerCase().includes(q)));
+    const list = Tables.sort('marksheets', any.filter((m) => !msShow || m.status === msShow),
+      { cls: (m) => `${m.classCode} ${m.unitCode}`, unit: (m) => `${m.unitName || m.unitCode} ${m.classCode}`, trainer: (m) => `${m.preparedName} ${m.classCode}` }, 'cls');
     for (const id of [...msPicked]) if (!list.some((m) => m.id === id && m.status === step)) msPicked.delete(id);
-    const counts = {}; for (const m of all) counts[m.status] = (counts[m.status] || 0) + 1;
-    const chips = [['submitted', 'With the Assessment Officer'], ['received', 'With the HOD'], ['approved', 'Approved'], ['returned', 'Returned'], ['', 'All']]
-      .map(([k, l]) => `<button type="button" class="chipbtn${msShow === k ? ' on' : ''}" data-msshow="${k}">${l}${k && counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</button>`).join('');
     const picker = `<div class="ms-pick">
       <label class="small">Class <select id="msClass" aria-label="Class"><option value="">All classes</option>${classList.map((c) => `<option value="${esc(c)}"${c === msCls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      <label class="small">Unit <select id="msUnit" aria-label="Unit"><option value="">All units</option>${unitList.map((u) => `<option value="${esc(u)}"${u === msUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label></div>`;
+      <label class="small">Unit <select id="msUnit" aria-label="Unit"><option value="">All units</option>${unitList.map((u) => `<option value="${esc(u)}"${u === msUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
+      <input type="search" id="msSearch" placeholder="Search class, unit or trainer" aria-label="Search marksheets" value="${esc(msQuery)}">
+      <select id="msStatus" aria-label="Status"><option value="">All</option>${[['submitted', 'To receive', 'n'], ['received', 'To approve', 'a'], ['returned', 'Returned', 'r'], ['approved', 'Approved', 'g']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((m) => m.status === k).length}"${k === msShow ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
     const mine = list.filter((m) => m.status === step);
     const verb = hasRole('HOD') ? 'Approve' : 'Mark as received';
     fill('m-marksheets', `<p class="muted small help">Trainers send their marksheets from Reports - Marks. Open one to review its marks and ${hasRole('HOD') ? 'approve' : 'receive'} it here - the latest marks show, including any the trainer changed after sending.</p>
       ${picker}
-      <div class="chips" role="group" aria-label="Status">${chips}</div>
-      ${mine.length ? `<div class="batch-bar"><label class="kchip"${mine.length < 2 ? ' hidden' : ''}><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
+      <div class="ms-out">${mine.length ? `<div class="batch-bar"><label class="kchip"${mine.length < 2 ? ' hidden' : ''}><input type="checkbox" data-mspickall${mine.every((m) => msPicked.has(m.id)) ? ' checked' : ''}><span>Select all ${mine.length}</span></label>
         <button type="button" class="btn primary small" id="msBatch"${msPicked.size ? '' : ' disabled'}>${verb} selected${msPicked.size ? ` (${msPicked.size})` : ''}</button>
         ${hasRole('HOD') ? `<span class="muted small help">Approve selected gives each marksheet the comment: ${esc(OK_SAID.marksheet)}</span>` : ''}</div>` : ''}
       ${list.length ? `<ul class="mlist">${list.map((m) => { const [c, l] = MS_LABEL[m.status] || ['pending', m.status]; return `<li class="${m.status === step ? 'pickable' : ''}">
         ${m.status === step ? `<input type="checkbox" class="so-pick" data-mspick="${esc(m.id)}"${msPicked.has(m.id) ? ' checked' : ''} aria-label="Select ${esc(m.classCode)} ${esc(m.unitCode)}">` : ''}
         <button type="button" class="mrow" data-msreview="${esc(m.classCode)}|${esc(m.unitCode)}"><span><b>${esc(m.classCode)} - ${esc(m.unitCode)}</b>
         <small>${esc(m.unitName)} - prepared by ${esc(m.preparedName)}${m.receivedName ? ' - received by ' + esc(m.receivedName) : ''}${m.approvedName ? ' - approved by ' + esc(m.approvedName) : ''}</small></span>
-        <span class="pill ${c}">${l}</span></button></li>`; }).join('')}</ul>` : '<p class="muted">Nothing here.</p>'}`);
+        <span class="pill ${c}">${l}</span></button></li>`; }).join('')}</ul>` : '<p class="muted">Nothing here.</p>'}</div>`);
   }
   /** Review one marksheet inside this window (no jump to the Marks tab): its current marks, then receive or approve it. */
   async function openMarksheetReview(cls, unit) {
@@ -953,7 +957,7 @@ const Admin = (() => {
         <button class="btn small primary">${def ? 'Change' : 'Set'}</button>${def ? '<button type="button" class="btn small ghost" data-act="clearDefaultPin">Remove</button>' : ''}</span></form>`;
       fill('m-staff', `${firstPin}${noPin && !def ? `<p class="warn-text">${plural(noPin, 'staff member')} can't sign in yet. Set a first-time PIN above, or tap Issue PIN and give them a PIN privately.</p>` : ''}
         ${fold('staff', `Show the staff (${cache.staff.length})`, `<div class="list-tools"><input type="search" id="staffSearch" placeholder="Search staff" aria-label="Search staff">
-        <select id="staffSort" aria-label="Sort staff"><option value="name">By name</option><option value="code">By staff code</option><option value="role">By role</option><option value="pin">No PIN yet first</option></select></div>
+        <select id="staffSort" aria-label="Sort staff"><option value="name">Name</option><option value="code">Staff code</option><option value="role">Role</option><option value="pin">No PIN yet first</option></select></div>
         ${pickBar('staff', cache.staff.filter((s) => lower(s.code) !== lower(me()?.code || '')).length, [['staff-off', 'Switch off selected'], ['staff-delete', 'Delete selected', 'danger-text']])}
         <ul class="mlist staff">${cache.staff.map((s, i) => `<li data-code="${esc(s.code)}" data-q="${esc((s.name + ' ' + s.code).toLowerCase())}" class="${s.active ? '' : 'gone'}">
           ${lower(s.code) === lower(me()?.code || '') ? '' : pickBox('staff', s.code, s.name)}
@@ -1110,7 +1114,6 @@ const Admin = (() => {
       return;
     }
     if (t.closest('#msBatch')) { batchMarksheets(t.closest('#msBatch')); return; }
-    const mss = t.closest('[data-msshow]'); if (mss) { msShow = mss.dataset.msshow; drawMarksheets(); return; }
     const mso = t.closest('[data-msreview]');
     if (mso) { const [c, u] = mso.dataset.msreview.split('|'); openMarksheetReview(c, u); return; }
     const mra = t.closest('[data-msreact]');
@@ -1189,15 +1192,16 @@ const Admin = (() => {
     if (t.id === 'ovTerm') { ovTerm = t.value; loadOverview(); }
     if (t.id === 'msClass') { msCls = t.value; msUnit = ''; drawMarksheets(); return; }
     if (t.id === 'msUnit') { msUnit = t.value; drawMarksheets(); return; }
+    if (t.id === 'msStatus') { msShow = t.value; drawMarksheets(); return; }
     if (t.matches?.('[data-mspick]')) { if (t.checked) msPicked.add(t.dataset.mspick); else msPicked.delete(t.dataset.mspick); drawMarksheets(); return; }
-    if (t.matches?.('[data-mspickall]')) { for (const m of (cache.marksheets || []).filter((x) => x.status === myStep() && (!msShow || x.status === msShow))) { if (t.checked) msPicked.add(m.id); else msPicked.delete(m.id); } drawMarksheets(); return; }
+    if (t.matches?.('[data-mspickall]')) { for (const b of $$('#m-marksheets [data-mspick]')) { if (t.checked) msPicked.add(b.dataset.mspick); else msPicked.delete(b.dataset.mspick); } drawMarksheets(); return; }
     if (t.matches?.('[data-sopick]')) { if (t.checked) soPicked.add(t.dataset.sopick); else soPicked.delete(t.dataset.sopick); drawSignoffs(); return; }
     if (t.matches?.('[data-sopickall]')) {
-      const q = soQuery.trim().toLowerCase(), hit = (s) => !q || [s.classCode, s.unitCode, s.unitName, s.trainerName].some((v) => String(v || '').toLowerCase().includes(q));
-      for (const s of Tables.slice('signoffs', cache.signoffs.filter((s) => s.status === 'submitted' && hit(s)).sort(SO_SORT[soSort]))) { if (t.checked) soPicked.add(s.id); else soPicked.delete(s.id); }
+      for (const s of Tables.slice('signoffs', soList()).filter((x) => x.status === 'submitted')) { if (t.checked) soPicked.add(s.id); else soPicked.delete(s.id); }
       drawSignoffs(); return;
     }
-    if (t.id === 'soSort') { soSort = t.value; Tables.reset('signoffs'); Tables.reset('signoffsDone'); drawSignoffs(); }
+    if (t.id === 'soSort') { soSort = t.value; Tables.reset('signoffs'); drawSignoffs(); }
+    if (t.id === 'soStatus') { soShow = t.value; Tables.reset('signoffs'); drawSignoffs(); }
     if (t.id === 'staffSort') { staffSort = t.value; drawStaff(); }
     if (t.id === 'classFiles' && t.files.length) { addClassFiles([...t.files]); t.value = ''; }
     if (t.id === 'regFiles' && t.files.length) { readRegCodes([...t.files]); t.value = ''; }
@@ -1225,7 +1229,8 @@ const Admin = (() => {
       t.closest('.placement').querySelectorAll('.pl-list li').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); });
     }
     if (t.id === 'phoneSearch') { phoneQuery = t.value; Tables.reset('phones'); drawPhones(); return; }
-    if (t.id === 'soSearch') { soQuery = t.value; Tables.reset('signoffs'); Tables.reset('signoffsDone'); drawSignoffs(); return; }
+    if (t.id === 'soSearch') { soQuery = t.value; Tables.reset('signoffs'); drawSignoffs(); return; }
+    if (t.id === 'msSearch') { msQuery = t.value; drawMarksheets(); return; }
     if (t.id === 'grpSearch') { filterGrp(); return; }
     if (t.id === 'staffSearch') {
       const q = t.value.trim().toLowerCase();
@@ -1240,8 +1245,6 @@ const Admin = (() => {
   Tables.on('overview', drawOverview);
   Tables.on('signoffs', drawSignoffs);
   Tables.on('phones', drawPhones);
-  Tables.on('signoffsDone', drawSignoffs);
-  Tables.defaults('signoffsDone', 30);
   Tables.on('classes', () => { const el = $('#m-classes'); if (el) replaceBody(el, classesHtml()); });
   document.addEventListener('keydown', (e) => {
     const row = e.target.closest?.('tr[data-group], tr[data-open]');

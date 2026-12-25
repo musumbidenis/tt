@@ -13,12 +13,16 @@ function plural(n, one, many = one + 's') { return `${n} ${Number(n) === 1 ? one
 
 const Tables = (() => {
   const SIZES = [10, 25, 30, 50, 100];
-  const st = new Map(), redraw = new Map(), start = new Map([['marks', 30], ['register', 30], ['signoffs', 30]]);
+  const st = new Map(), redraw = new Map(), found = new Map(), start = new Map([['marks', 30], ['register', 30], ['signoffs', 30]]);
   const get = (key) => { if (!st.has(key)) st.set(key, { page: 1, size: start.get(key) || 30 }); return st.get(key); };
   /** How many rows a table starts with (before the person chooses another number). */
   const defaults = (key, size) => { start.set(key, size); };
 
+  /** How many rows a list has with the filters in force; count(key, n) says it for a list that uses neither sort nor slice. */
+  const count = (key, n) => { if (n !== undefined) found.set(key, n); return found.get(key); };
+
   function slice(key, list) {
+    count(key, list.length);
     const s = get(key), pages = Math.max(1, Math.ceil(list.length / s.size));
     s.page = Math.min(Math.max(1, s.page), pages);
     return list.slice((s.page - 1) * s.size, s.page * s.size);
@@ -44,13 +48,15 @@ const Tables = (() => {
   /* ---------- sorting: tap a heading, tap it again to reverse; remembered on this device ---------- */
   const sorts = new Map();
   const saved = (key) => { try { return JSON.parse(localStorage.getItem('tsort:' + key) || 'null'); } catch { return null; } };
-  const sortOf = (key, first) => { if (!sorts.has(key)) sorts.set(key, saved(key) || { col: first, dir: 1 }); return sorts.get(key); };
+  const sortOf = (key, first) => { if (!sorts.has(key)) sorts.set(key, saved(key) || (String(first).startsWith('-') ? { col: first.slice(1), dir: -1 } : { col: first, dir: 1 })); return sorts.get(key); };
   function th(key, col, label, cls = '', extra = '') {
     const s = sorts.get(key), on = s && s.col === col;
     return `<th${cls ? ` class="${cls}"` : ''}${extra} data-tkey="${key}" data-tsort="${col}" tabindex="0" aria-sort="${on ? (s.dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="sort-ind">${on ? (s.dir > 0 ? ' ▲' : ' ▼') : ''}</span></th>`;
   }
+  /** `first` is the column a list starts in; "-at" starts it the other way round (newest first). */
   function sort(key, list, getters, first) {
-    const s = sortOf(key, first), get = getters[s.col] || getters[first];
+    count(key, list.length);
+    const s = sortOf(key, first), get = getters[s.col] || getters[String(first).replace(/^-/, '')];
     if (!get) return list;
     return [...list].sort((a, b) => {
       const x = get(a), y = get(b);
@@ -104,12 +110,12 @@ const Tables = (() => {
     setTimeout(() => window.print(), 80);
   }
 
-  /** The order a table is in, and setting it (for a "Sort by" choice that sits beside the headings). */
-  const sortState = (key, first) => ({ ...sortOf(key, first) });
+  /** The order a table is in ({ col, dir }, or null before it is first drawn), and setting it (finder.js). */
+  const sortState = (key) => sorts.get(key) || saved(key);
   function setSort(key, col, dir = 1) {
     sorts.set(key, { col, dir });
     try { localStorage.setItem('tsort:' + key, JSON.stringify({ col, dir })); } catch { /* private mode */ }
     get(key).page = 1;
   }
-  return { slice, offset, bar, reset, on, defaults, th, sort, sortState, setSort, exportXlsx, print };
+  return { slice, offset, bar, count, reset, on, redraw: (key) => redraw.get(key)?.(), defaults, th, sort, sortState, setSort, exportXlsx, print };
 })();

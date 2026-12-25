@@ -400,17 +400,17 @@ async function renderAttendance() {
   const lessonsOnly = lessons.filter((l) => l.kind === 'lesson');
   const count = (st) => lessonsOnly.filter((l) => l.status === st).reduce((n, l) => n + (l.slots || 1), 0);
   const held = lessonsOnly.reduce((n, l) => n + (l.slots || 1), 0), came = count('Present') + count('Late');
-  $('#attendSum').textContent = `${plural(held, 'lesson')} marked: ${['Present', 'Late', 'Absent', 'Excused'].filter((st) => count(st)).map((st) => `${count(st)} ${st.toLowerCase()}`).join(', ')}`
-    + (held ? ` - ${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '') + (d.at ? ` - updated ${fmtTime(d.at)}` : '');
+  // How many of each mark is said by the coloured line under the box.
+  $('#attendSum').textContent = [held ? `${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '', d.at ? `updated ${fmtTime(d.at)}` : ''].filter(Boolean).join(' - ');
   // The table: searchable, filtered by unit and mark, sorted by tapping a heading.
   const unitSel = $('#attUnit'), units = [...new Set(lessons.map((l) => l.unitName))].sort();
   const keep = unitSel.value;
   unitSel.innerHTML = '<option value="">All units</option>' + units.map((u) => `<option${u === keep ? ' selected' : ''}>${esc(u)}</option>`).join('');
-  try { if (!localStorage.getItem('tsort:attMine')) Tables.setSort('attMine', 'date', -1); } catch { /* private mode */ }   // newest first to start
   const q = $('#attSearch').value.trim().toLowerCase(), unit = unitSel.value, mark = $('#attStatus').value;
-  const shown = Tables.sort('attMine', lessons.filter((l) => (!unit || l.unitName === unit) && (!mark || l.status === mark)
-    && (!q || [l.unitName, l.unitCode, l.date, fmtDate(l.date), l.period].some((x) => String(x || '').toLowerCase().includes(q)))),
-  { date: (l) => l.date + ' ' + l.period, unit: (l) => l.unitName, lesson: (l) => l.period, mark: (l) => l.status }, 'date');
+  const any = lessons.filter((l) => (!unit || l.unitName === unit) && (!q || [l.unitName, l.unitCode, l.date, fmtDate(l.date), l.period].some((x) => String(x || '').toLowerCase().includes(q))));
+  for (const o of $('#attStatus').options) if (o.value) o.dataset.n = any.filter((l) => l.status === o.value).length;
+  const shown = Tables.sort('attMine', any.filter((l) => !mark || l.status === mark),
+  { date: (l) => l.date + ' ' + l.period, unit: (l) => l.unitName, lesson: (l) => l.period, mark: (l) => l.status }, '-date');
   const page = Tables.slice('attMine', shown), first = shown.indexOf(page[0]);
   const PILL = { Present: 'synced', Late: 'pending', Absent: 'rejected', Excused: 'locked' };
   $('#attendList').innerHTML = !shown.length ? '<p class="muted small">Nothing matches.</p>'
