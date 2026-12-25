@@ -1352,7 +1352,6 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .cd-rule { border: 1px solid var(--line); border-radius: var(--r-sm); padding: .4rem .6rem .6rem; display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; }
 .cd-rule legend { font-weight: 600; padding: 0 .3rem; }
 .cand-res { margin-top: .75rem; }
-.cand-table tr.below td { background: var(--a-soft); background: color-mix(in srgb, var(--a-soft) 45%, var(--surface)); }
 @media print { .cand-print .rp-title h2 { margin: .5mm 0; } .cand-print > table:not(.sign-lines) { margin-top: 3mm; } }
 
 /* The printed marksheet (reports in bulk) */
@@ -1387,8 +1386,8 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .ext-own { margin: .6rem 0; }
 
 /* Compact chips and controls (design notes): candidates, reports in bulk, marksheets, first-time PIN, lesson kind */
-#m-candidates .kchip span, #m-bulk .kchip span, #m-marksheets .kchip span, .kind-row .kchip span { padding: .15rem .55rem; font-size: .8125rem; }
-#m-bulk .chips .chipbtn, #m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn { min-height: 30px; padding: .1rem .65rem; font-size: .8125rem; }
+#m-candidates .kchip span, #m-marksheets .kchip span, .kind-row .kchip span { padding: .15rem .55rem; font-size: .8125rem; }
+#m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn { min-height: 30px; padding: .1rem .65rem; font-size: .8125rem; }
 .cd-rule { padding: .25rem .5rem .4rem; gap: .3rem .5rem; font-size: .875rem; }
 .cd-rule legend { font-size: .875rem; }
 .cd-rule select { height: 32px; font-size: .8125rem; width: auto; margin: 0; padding-top: 0; padding-bottom: 0; }
@@ -1460,7 +1459,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .btn.small:not(#_, #_ #_):not(.del-regs), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
   .stats-who:not(#_, #_ #_), .stats-dept:not(#_, #_ #_), label.small:not(#_, #_ #_) { font-size: 13px; }
   .tt-days button span { font-size: 14px; }
-  .kchip span, .kchip span small, .kind-row .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, .catweeks .kchip span,
+  .kchip span, .kchip span small, .kind-row .kchip span, #m-candidates .kchip span, .catweeks .kchip span,
   .poe-doc .row-actions .btn,
   .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small, #poe .ver-table td small,
   .marks-table td.avg, .an-table th, .an-short, small.muted,
@@ -1471,7 +1470,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 /* Touch screens: every tap target at least 44px (desktop mouse keeps the compact sizes) */
 @media (pointer: coarse) {
   .bell-btn { width: 44px; height: 44px; }
-  .btn.small, .chipbtn, .poe-chips .chipbtn, #m-bulk .chips .chipbtn, #m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn,
+  .btn.small, .chipbtn, .poe-chips .chipbtn, #m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn,
   .says .chipbtn, #bkGo, .poe-doc .row-actions .btn, #poe .ver-table .btn.small,
   #poe .vt-tools .btn.small, .notice-form .send-row .btn, .linkish, .kchip-btn, #poeItems .kchip-btn, .item-chips .kchip-btn,
   .view-tabs button, .nt-top .view-tabs button, .rolechip, .seg.filt button, .manage-mode button, .pg-tools button,
@@ -1483,7 +1482,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   summary { padding-block: max(.55rem, 10px); }
   .fold-card > summary { margin-block: -.5rem; min-height: 44px; }
   .pm-btn { min-height: 44px; min-width: 44px; }
-  .kchip span, .catweeks .kchip span, #m-candidates .kchip span, #m-bulk .kchip span, #m-marksheets .kchip span, .kind-row .kchip span,
+  .kchip span, .catweeks .kchip span, #m-candidates .kchip span, #m-marksheets .kchip span, .kind-row .kchip span,
   .notice-form .kchip span, #poe .vt-tools .kchip span, #poe .vcheck .kchip span
     { min-height: 44px; display: inline-flex; align-items: center; }
   .chips select, .st-actions select, .list-tools select, .list-tools input[type=search], #regSort, .pager select,
@@ -2086,21 +2085,30 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 @media (prefers-reduced-motion: no-preference) { .pk-bar:not([hidden]) { animation: pk-up .16s ease-out; } @keyframes pk-up { from { transform: translateY(16px); opacity: 0; } } }
 
 /* ---------- Manage: Reports, People and System (small tabs inside a part, one-line rows, a window for one thing) ---------- */
-#m-overview, #m-candidates, #m-bulk, #m-phones, #m-staff, #m-classes, #m-poelinks, #m-system { & > .msec-head { display: none; } }
+#m-overview, #m-candidates, #m-phones, #m-staff, #m-classes, #m-system { & > .msec-head { display: none; } }
 .m-subs { display: flex; gap: 4px; padding: 4px; margin: 0 0 .75rem; background: var(--sunk); border-radius: var(--r-lg); overflow-x: auto; }
 .m-subs[hidden] { display: none; }
 .m-subs button { flex: 1 0 auto; min-height: 44px; padding: 0 .6rem; border: 0; border-radius: calc(var(--r-lg) - 4px); background: none; color: var(--ink-2); font: 600 .9375rem var(--text); cursor: pointer; }
 .m-subs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
 @media (min-width: 760px) { .m-subs { display: inline-flex; } .m-subs button { padding: 0 1.1rem; } }
+.m-subrow { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; }
+.m-subrow[hidden] { display: none; }
+.m-subrow .m-subs { margin: 0; flex: 1 1 auto; min-width: 0; }
+.m-subrow .m-add { margin: 0 0 0 auto; flex: none; }
+@media (max-width: 420px) { .m-subrow { gap: .5rem; } .m-subrow .m-subs button { padding: 0 .45rem; } .m-subrow .m-add { padding-inline: .7rem; } }
+@media (min-width: 760px) { .m-subrow .m-subs { flex: none; } }
 .m-now { margin: 0 0 .5rem; font-size: .875rem; }
-.m-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
-.m-acts .btn { margin: 0; }
-@media (max-width: 420px) { .m-acts .btn { padding-inline: .7rem; } }
 #regResult:empty { display: none; }
 .ml-row { display: flex; align-items: center; }
-.ml-row > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; min-height: 60px; padding: .55rem 1rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.ml-row > button:hover { background: var(--sunk); }
+.ml-row > button, .m-menu label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; min-height: 60px; padding: .55rem 1rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ml-row > button:hover, .m-menu label:hover { background: var(--sunk); }
 .ml-row > .pk-hit + button, .ml-row > .pk-hit + .ml-t { padding-left: .1rem; }
+#adminDialog .m-subs { margin: .25rem 0 .75rem; }
+.m-subs .n { font-weight: 400; }
+.m-menu label { position: relative; margin: 0; }
+.m-menu input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.m-menu label:focus-within { outline: 2px solid var(--link); outline-offset: -3px; }
+.m-menu .i { flex: none; width: 22px; height: 22px; }
 .ml-row > button:focus-visible { outline-offset: -3px; }
 .ml-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ml-t b { display: block; font-weight: 600; line-height: 1.3; }
@@ -2109,8 +2117,7 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .ml-v small { display: block; color: var(--muted); font-size: .8125rem; }
 .ml-x { display: none; color: var(--muted); }
 @media (min-width: 760px) { .ml-x { display: block; min-width: 8.5rem; } #ovList .ml-v > :last-child { min-width: 4.5rem; } .ml-v { max-width: 70%; } }
-.ml-row:not(:has(> button)) { min-height: 56px; padding: .4rem 1rem; gap: .75rem; }
-.ml-row[data-pktap] { padding-left: 0; gap: .1rem; }
+.ml-row:not(:has(> button, > label:not(.pk-hit))) { min-height: 56px; padding: .4rem 1rem; gap: .75rem; }
 .ml-go { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
 .ml-row .sys-dot { margin-left: 1rem; }
 .m-back { width: 44px; height: 44px; margin: -.35rem 0 -.35rem -.75rem; padding: 0; flex: none; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); cursor: pointer; display: inline-grid; place-items: center; }
@@ -2130,14 +2137,14 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .win-acts .btn { margin: 0; }
 .m-facts + .win-acts { margin-bottom: .25rem; }
 .m-plain { margin-top: 0; }
+.cand-res .ml-row { align-items: flex-start; }
+.cand-res .ml-x { font-size: .8125rem; }
 .m-far { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .m-far .btn { margin: 0; }
 .staff-one { list-style: none; margin: 0; padding: 0; }
 .staff.staff-one > li { display: block; padding: 0; border: 0; }
 .staff-one .roles { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
 .staff-one .ends { flex: 1 1 100%; margin-top: .25rem; white-space: nowrap; }
-.cd-head { display: flex; align-items: center; gap: .25rem; }
-.cd-head h3, .cd-head p { margin: 0; }
 .cd-rules { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 .5rem; font-size: .9375rem; }
 .cd-rules .m-more { flex: none; }
 #phoneList:not(:has(.pk-box)) .ml-row > .pk-hit { display: none; }

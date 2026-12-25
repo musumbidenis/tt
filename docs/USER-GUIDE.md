@@ -535,15 +535,17 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 
 ### 9.2 Reports: class units, candidates and files
 
-**Manage → Reports** has three small tabs. The Internal Assessment Officer sees Candidates only.
+**Manage → Reports** is one list of class units, with those behind on marking first (HOD). The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer; tap the search box to filter by class or trainer, or to look back at an earlier term. The MIS Officer has the same list without the marking figures.
 
-**Class units** (HOD) opens with the class units that are behind on marking first. The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer, and choose an earlier term under the search box to look back. The MIS Officer has the same list without the marking figures.
+**Tap a class unit** to see lessons marked against lessons due, the last lesson, the attendance rate, whether the term register is approved, and each student's attendance. From there:
 
-Tap a class unit to see lessons marked against lessons due, the last lesson, the attendance rate, whether the term register is approved, and each student's attendance. From there: **Open the report**, **Who can sit**, or **Make files**.
+- **Open the report** goes to its register in Reports.
+- **Who can sit** answers who can sit the unit's summative assessment, with the reason for each student who cannot. The rules are in one line at the top; **Change** sets the least attendance and the POE and marks needed, and they are remembered on this device. **Excel** and **PDF** download the list.
+- **Make files** makes its register and marksheet.
 
-**Candidates** answers who can sit a unit's summative assessment. Tap the class unit; the list shows straight away, with the rules in one line above it. **Change** sets the least attendance and the POE and marks needed; the rules are remembered on this device. **Excel** and **PDF** download the list.
+**To make many files at once**, tick the class units (the box beside the count ticks all that are shown) and tap **Make files** at the bottom. Choose registers, marksheets, Excel, PDF, whether to save them in Google Drive too, and one folder for each class, unit or trainer. You get one zip file. Files are made for this term, so an earlier term's list has no tick boxes.
 
-**Files** makes the registers and marksheets of many class units at once, as one zip file. Choose **By class**, **By unit** or **By trainer**, tick the rows, tap **Make files**, then choose what goes in: registers, marksheets, Excel, PDF, and whether to save them in Google Drive too.
+The **Internal Assessment Officer** sees the class units to choose from; tapping one shows who can sit.
 
 ### 9.3 Unlocking an earlier term's registers and marks
 
@@ -572,6 +574,8 @@ they see *"already registered on another phone or browser"*. To free them:
 2. Tap the student, then **Reset phone**, and confirm.
 
 To reset several at once, tick them and use the bar at the bottom.
+
+**POE helper.** A student with no phone can have a classmate scan and send their POE: open the student and tap **Set a helper**, or use **Add** (**Add a helper** for the HOD). To see everyone who has one, tap the search box and choose **Has a helper**.
 
 The next phone or browser the student sets up becomes theirs. Their old phone stops checking in. Their check-ins, evidence and attendance stay. Each reset is recorded with who did it and when.
 
@@ -648,7 +652,7 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 - **A comma** (*ICT L6ICT-26J, ICT L6ICT-26M-CT*): the classes learn **that unit together**, and other units apart. Each class gets the unit, with its own register, report and marksheet; the trainer marks them together as one lesson (see [3.1](#31-choose-the-lesson)). No class called "A, B" is made, and ones left by earlier loadings are removed when nothing uses them.
 
 **Class lists** (Manage → People → Classes)
-1. Tap **Class lists** and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
+1. Tap **Add**, then **Class lists**, and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
 2. For each file the app reads the class code (for example *CSCL6-25-S-RS*) and every student, and ticks the streams in the loading the class belongs to (*ICT L6CS-25SA / SB / SC*).
 3. Tap **Check changes** to see who is new, who is already on the list, names spelt differently, and anyone missing from the file.
 4. For a class with streams, every student is listed with the stream they will go to. The first time, the list is divided into equal parts in list order (for example 82 students in 3 streams: 28, 27, 27). Tap **A / B / C** next to a student to move them, or **Split the list evenly again**.
@@ -656,7 +660,7 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 
 Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. The list shows every class with its streams and number of students; tap a class to move a student between streams, or withdraw or restore them.
 
-**CDACC registration codes**: tap **Registration codes** on the same page and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works).
+**CDACC registration codes**: tap **Add**, then **Registration codes**, and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works).
 
 ### 10.2 Students added by trainers
 
@@ -673,11 +677,11 @@ A newer class list that includes a pending student confirms them automatically.
 
 | Task | How |
 |---|---|
-| **First-time PIN** | Tap **First-time PIN**, enter 4 to 8 digits and tap **Set the PIN** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
+| **First-time PIN** | Tap **Add**, then **First-time PIN**, enter 4 to 8 digits and tap **Set the PIN** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
 | **Reset a PIN** | Tap the person's row, then **Reset PIN**. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
 | **Roles** | Tap the person's row, then tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. An External Assessment Officer's row has **Account ends**: after that date the account stops working (it shows *Ended*). |
 | **Switch an account off** | Tap the person's row. **Switch off** signs them out on every device. **Switch on** restores the account. |
-| **Add a staff member** | **Add staff**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
+| **Add a staff member** | **Add**, then **Staff member**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
 
 
 <p align="center">

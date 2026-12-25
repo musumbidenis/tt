@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.87.0';
+const APP_VERSION = '4.88.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -2063,8 +2063,7 @@ async function pullRoster({ silent = false } = {}) {
     if (state.current) renderRegister();
     renderSheetsStatus();
     // Manage drawn before the lists arrived: its class and unit choices fill in now.
-    if ($('#m-candidates') && !$('#m-candidates button')) window.Admin?.redrawCandidates?.();
-    window.Bulk?.drawList();
+    if ($('#m-candidates') && !$('#cdSearch')) window.Admin?.redrawCandidates?.();
     window.Admin?.listsCame?.();
     if (!silent) toast(`Class lists saved: ${markClasses(ownUnits()).length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
   } catch (e) {

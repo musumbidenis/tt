@@ -41,22 +41,21 @@ const Admin = (() => {
     if (hasRole('HOD')) parts.push(section('m-signoffs', 'Registers to approve', '<p class="muted">Loading…</p>'));
     if (hasRole('HOD') || hasRole('IAO')) parts.push(section('m-marksheets', hasRole('HOD') ? 'Marksheets' : 'Marksheets to receive', '<p class="muted">Loading…</p>'));
     if (hasRole('HOD') || hasRole('MIS')) parts.push(section('m-overview', 'Class units', '<p class="muted">Loading…</p>'));
-    if (window.Candidates?.allowed()) parts.push(section('m-candidates', 'Candidates', Candidates.html()));
-    if (window.Bulk?.allowed()) parts.push(section('m-bulk', 'Files', Bulk.html()));
+    if (!hasRole('HOD') && !hasRole('MIS') && window.Candidates?.allowed()) parts.push(section('m-candidates', 'Candidates', Candidates.html()));
     if (window.Units?.allowed()) parts.push(section('m-units', 'Units', Units.html()));
     const wait = '<p class="muted">Loading…</p>';
     if (hasRole('MIS')) {
       parts.push(section('m-requests', 'Students added by trainers', wait));
       parts.push(section('m-term', 'Term', termHtml()));
       parts.push(section('m-loading', 'Trainer loading', loadingHtml()));
-      parts.push(section('m-phones', 'Students', wait), section('m-staff', 'Staff', wait), section('m-classes', 'Classes', classesHtml()), section('m-poelinks', 'Helpers', wait));
+      parts.push(section('m-phones', 'Students', wait), section('m-staff', 'Staff', wait), section('m-classes', 'Classes', classesHtml()));
       parts.push(section('m-system', 'System', wait), section('m-backup', 'Backup', wait), section('m-drive', 'Google Drive', wait));
       if (window.Health?.allowed()) parts.push(section('m-errors', 'Errors', wait), section('m-health', 'Server figures', wait));
-    } else if (hasRole('HOD')) parts.push(section('m-requests', 'Students waiting for the MIS Officer', wait), section('m-phones', 'Students', wait), section('m-poelinks', 'Helpers', wait), section('m-system', 'System', wait), section('m-backup', 'Backup', wait));
+    } else if (hasRole('HOD')) parts.push(section('m-requests', 'Students waiting for the MIS Officer', wait), section('m-phones', 'Students', wait), section('m-system', 'System', wait), section('m-backup', 'Backup', wait));
     if (hasRole('HOD') || hasRole('MIS')) parts.push(section('m-registers', 'Saved registers', regsHtml()));
     sysPage = '';
     box().innerHTML = groupTabs(parts) + subTabs(parts) + parts.join('');
-    drawSystem(); drawClassList(); window.Bulk?.drawList(); window.Candidates?.drawn();
+    drawSystem(); drawClassList(); window.Candidates?.drawn();
     showGroup_();
     const jobs = [];
     if (hasRole('HOD')) jobs.push(loadSignoffs());
@@ -70,11 +69,12 @@ const Admin = (() => {
   }
 
   /* Manage is split into groups, like Reports: only one group's sections show at a time (less to scroll through). */
-  const GROUPS = [['approvals', 'Approvals', ['m-signoffs', 'm-marksheets', 'm-requests']], ['reports', 'Reports', ['m-overview', 'm-candidates', 'm-bulk']],
-    ['setup', 'Term and classes', ['m-term', 'm-loading', 'm-registers']], ['units', 'Units', ['m-units']], ['people', 'People', ['m-phones', 'm-staff', 'm-classes', 'm-poelinks']], ['system', 'System', ['m-system', 'm-backup', 'm-drive', 'm-errors', 'm-health']]];
-  /* Reports and People show one list at a time, chosen by small tabs. System opens on a short list; each line has its own page. */
-  const SUBS = { reports: [['m-overview', 'Class units'], ['m-candidates', 'Candidates'], ['m-bulk', 'Files']], people: [['m-phones', 'Students'], ['m-staff', 'Staff'], ['m-classes', 'Classes'], ['m-poelinks', 'Helpers']] };
-  const sub = { reports: '', people: '' };
+  const GROUPS = [['approvals', 'Approvals', ['m-signoffs', 'm-marksheets', 'm-requests']], ['reports', 'Reports', ['m-overview', 'm-candidates']],
+    ['setup', 'Term and classes', ['m-term', 'm-loading', 'm-registers']], ['units', 'Units', ['m-units']], ['people', 'People', ['m-phones', 'm-staff', 'm-classes']], ['system', 'System', ['m-system', 'm-backup', 'm-drive', 'm-errors', 'm-health']]];
+  /* Reports is one list of class units. People is one list at a time, chosen by small tabs, with everything that adds
+   * something under one button. System opens on a short list; each line has its own page. */
+  const SUBS = { people: [['m-phones', 'Students'], ['m-staff', 'Staff'], ['m-classes', 'Classes']] };
+  const sub = { people: '' };
   let sysPage = '';
   let group = (() => { try { return localStorage.getItem('manageGroup') || ''; } catch { return ''; } })();
   function groupTabs(parts) {
@@ -87,16 +87,17 @@ const Admin = (() => {
     return Object.entries(SUBS).map(([g, list]) => {
       const have = list.filter(([id]) => html.includes(`id="${id}"`));
       if (!have.some(([id]) => id === sub[g])) sub[g] = have[0]?.[0] || '';
-      return have.length > 1 ? `<div class="m-subs" data-of="${g}" role="group" aria-label="Show" hidden>${have.map(([id, l]) => `<button type="button" data-msub="${id}">${l}</button>`).join('')}</div>` : '';
+      return have.length ? `<div class="m-subrow" data-of="${g}" hidden>${have.length > 1 ? `<div class="m-subs" role="group" aria-label="Show">${have.map(([id, l]) => `<button type="button" data-msub="${id}">${l}</button>`).join('')}</div>` : ''}
+        <button type="button" class="btn m-add" ${hasRole('MIS') ? 'data-act="addMenu" aria-haspopup="dialog"' : 'data-pladd=""'}>${icon('plus')}${hasRole('MIS') ? 'Add' : 'Add a helper'}</button></div>` : '';
     }).join('');
   }
   function showGroup_() {
     const ids = GROUPS.find(([k]) => k === group)?.[2] || [];
     const on = (id) => (!$('#manageMode') || ids.includes(id)) && (!(group in SUBS) || id === sub[group]) && (group !== 'system' || id === (sysPage || 'm-system'));
     for (const s of box().querySelectorAll('section.msec')) s.hidden = !on(s.id);
-    for (const t of box().querySelectorAll('.m-subs[data-of]')) {
+    for (const t of box().querySelectorAll('.m-subrow')) {
       t.hidden = t.dataset.of !== group;
-      for (const b of t.children) b.setAttribute('aria-pressed', String(b.dataset.msub === sub[t.dataset.of]));
+      for (const b of t.querySelectorAll('[data-msub]')) b.setAttribute('aria-pressed', String(b.dataset.msub === sub[t.dataset.of]));
     }
     $$('#manageMode [data-mgroup]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mgroup === group)));
   }
@@ -115,7 +116,7 @@ const Admin = (() => {
     showGroup_();
   });
 
-  /** Opens one list of a part: a person found while searching another list, or a class unit's candidates. */
+  /** Opens one list of a part: a person found while searching another list. */
   function goTo(g, id) { group = g; if (g in SUBS) sub[g] = id; closeDialog(); showGroup_(); window.scrollTo(0, 0); }
 
   function fill(id, html) { const el = $('#' + id); if (el) replaceBody(el, html); }
@@ -382,7 +383,8 @@ const Admin = (() => {
   }
   /* ---------- class units: the HOD sees who is behind first; the MIS Officer finds a class unit to work on ---------- */
   let ovTerm = '';
-  const ov = { q: '', cls: '', show: '' };
+  const ov = { q: '', cls: '', who: '', show: '' };
+  const ovKey = (r) => `${r.classCode}|${r.unitCode}`;
   async function loadOverview() {
     try {
       cache.overview = hasRole('HOD') ? need(await api('overview', ovTerm ? { termId: ovTerm } : {})) : { term: state.meta.term, plain: true };
@@ -392,15 +394,16 @@ const Admin = (() => {
   }
   const ovAll = () => (cache.overview.plain ? state.units.map((u) => ({ classCode: u.classCode, unitCode: u.code, unitName: u.name, trainerName: u.trainerName || '' })) : cache.overview.rows);
   const isBehind = (r) => r.lessons < r.due - 1;
-  const ovRows = (show = ov.show) => { const hit = words(ov.q); return ovAll().filter((r) => (!ov.cls || r.classCode === ov.cls) && (!show || (show === 'behind') === isBehind(r)) && hit(r.classCode, r.unitCode, r.unitName, r.trainerName)); };
+  const ovRows = (show = ov.show) => { const hit = words(ov.q); if (Picks.only('cu') && show !== '') return ovAll().filter((r) => Picks.has('cu', ovKey(r))); return ovAll().filter((r) => (!ov.who || r.trainerName === ov.who) && (!ov.cls || r.classCode === ov.cls) && (!show || (show === 'behind') === isBehind(r)) && hit(r.classCode, r.unitCode, r.unitName, r.trainerName)); };
   function drawOverview() {
     const o = cache.overview; if (!o || !$('#m-overview')) return;
     if (!o.term) { fill('m-overview', `<p class="muted">${hasRole('MIS') ? 'Set up the term first, under Term.' : 'The MIS Officer has not set up the term yet.'}</p>`); return; }
     if (!ovAll().length && !ovTerm) { fill('m-overview', '<p class="muted">Class units show here once the trainer loading is uploaded.</p>'); return; }
-    const past = o.plain ? [] : (state.meta.terms || []).filter((x) => x.id !== state.meta.term?.id), classes = [...new Set(ovAll().map((r) => r.classCode))].sort();
+    const past = o.plain ? [] : (state.meta.terms || []).filter((x) => x.id !== state.meta.term?.id), classes = [...new Set(ovAll().map((r) => r.classCode))].sort(), whos = [...new Set(ovAll().map((r) => r.trainerName).filter(Boolean))].sort();
     fill('m-overview', `${o.plain ? '' : `<p class="muted m-now">${esc(o.term.name)} - ${ovTerm ? 'ended' : `Week ${o.week} of 12`}</p>`}
       <div class="list-tools ov-tools"><input type="search" id="ovSearch" placeholder="Find a class, unit or trainer" aria-label="Find a class, unit or trainer" value="${esc(ov.q)}">
         <select id="ovClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === ov.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="ovWho" aria-label="Trainer"><option value="">All trainers</option>${whos.map((c) => `<option${c === ov.who ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
         ${past.length ? `<select id="ovTerm" aria-label="Earlier term"><option value="">This term</option>${past.map((x) => `<option value="${esc(x.id)}"${x.id === ovTerm ? ' selected' : ''}>${esc(x.duration || x.name)}</option>`).join('')}</select>` : ''}
         ${o.plain ? '' : '<select id="ovStatus" aria-label="Registers"></select>'}</div>
       <div id="ovList"></div>`);
@@ -410,11 +413,12 @@ const Admin = (() => {
     const el = $('#ovList'); if (!el) return;
     const plain = cache.overview.plain, any = ovRows(''), behind = any.filter(isBehind).length;
     if (!plain) $('#ovStatus').innerHTML = `<option value="">All</option>${[['behind', 'Behind', 'a', behind], ['ok', 'Up to date', 'g', any.length - behind]].map(([k, l, c, n]) => `<option value="${k}" data-c="${c}" data-n="${n}"${k === ov.show ? ' selected' : ''}>${l}</option>`).join('')}`;
-    const list = Tables.sort('overview', ovRows().sort((a, b) => a.classCode.localeCompare(b.classCode) || a.unitName.localeCompare(b.unitName)),
+    const list = Tables.sort('overview', ovRows(Picks.only('cu') ? 'picked' : ov.show).sort((a, b) => a.classCode.localeCompare(b.classCode) || a.unitName.localeCompare(b.unitName)),
       { behind: (r) => (isBehind(r) ? r.due - r.lessons : 0), cls: (r) => r.classCode, unit: (r) => r.unitName, trainer: (r) => r.trainerName, last: (r) => r.last || '0', pct: (r) => r.pct }, plain ? 'cls' : '-behind');
     el.innerHTML = list.length ? `<ul class="mlist">${Tables.slice('overview', list).map((r) => line(`data-ovopen="${esc(r.classCode)}|${esc(r.unitCode)}"`, r.unitName || r.unitCode, `${r.classCode} - ${r.trainerName || 'no trainer'}`,
-      plain ? '' : `<span class="ml-x">${r.last ? `Last marked ${fmtShort(r.last)}` : 'Not marked yet'}</span><span class="ml-x">${r.pct === null ? '' : `${r.pct}% attendance`}</span><span${isBehind(r) ? ' class="warn-text"' : ''}>${r.lessons} of ${r.due}<small>${isBehind(r) ? `${r.due - r.lessons} behind` : 'marked'}</small></span>`)).join('')}</ul>${Tables.bar('overview', list)}`
-      : `<p class="muted">${ov.show === 'behind' && !ov.q && !ov.cls ? 'Nobody is behind.' : 'Nothing matches.'}</p>`;
+      plain ? '' : `<span class="ml-x">${r.last ? `Last marked ${fmtShort(r.last)}` : 'Not marked yet'}</span><span class="ml-x">${r.pct === null ? '' : `${r.pct}% attendance`}</span><span${isBehind(r) ? ' class="warn-text"' : ''}>${r.lessons} of ${r.due}<small>${isBehind(r) ? `${r.due - r.lessons} behind` : 'marked'}</small></span>`, ovTerm ? '' : Picks.box('cu', ovKey(r), `${r.unitName}, ${r.classCode}`))).join('')}</ul>${Tables.bar('overview', list)}`
+      : `<p class="muted">${ov.show === 'behind' && !ov.q && !ov.cls && !ov.who ? 'Nobody is behind.' : 'Nothing matches.'}</p>`;
+    Picks.sync();
   }
   /** One class unit: its figures, its students' attendance, and what can be done with it. */
   async function openUnitWin(key) {
@@ -432,6 +436,10 @@ const Admin = (() => {
       at.innerHTML = `<ul class="mlist m-plain">${rep.list.map((x) => ({ x, p: pctOf(x) })).sort((a, b) => (a.p ?? 101) - (b.p ?? 101)).map(({ x, p }) => `<li class="ml-row"><span class="ml-t"><b>${esc(x.name)}</b><small>${esc(x.admNo)}</small></span><span class="ml-v${p !== null && p < low ? ' err-text' : ''}">${p === null ? '–' : `${p}%`}</span></li>`).join('')}</ul>`;
     } catch { /* offline or not marked: the figures above are enough */ }
   }
+  // Files are made from this term's registers and marks, so an earlier term's list has no tick boxes.
+  const ovPick = (list) => (ovTerm ? [] : list.map((r) => ({ id: ovKey(r), name: `${r.unitName || r.unitCode} - ${r.classCode}` })));
+  Picks.on('cu', { root: '#ovList', noun: 'class unit', all: () => ovPick(ovAll()), match: () => ovPick(ovRows(Picks.only('cu') ? 'picked' : ov.show)), draw: drawOvList, ready: () => !!cache.overview?.term,
+    acts: () => [{ k: 'make', label: 'Make files', main: true, open: (rows) => Bulk.ask(rows.map((r) => r.id)) }] });
   const SIGNED = { submitted: 'With the HOD', approved: 'Approved', returned: 'Returned' };
   const pctOf = (x) => (Number.isFinite(x.pct) ? Math.round(x.pct) : null);
 
@@ -617,14 +625,12 @@ const Admin = (() => {
     const n = new Map(); for (const t of state.trainees) if (t.active !== false) n.set(t.classCode, (n.get(t.classCode) || 0) + 1);
     const hit = words(clsQ), all = Tables.sort('classes', [...classGroups().entries()].filter(([g, codes]) => hit(g, ...codes)).map(([g, codes]) => ({ g, codes, n: codes.reduce((a, c) => a + (n.get(c) || 0), 0) })), { g: (x) => x.g, n: (x) => x.n }, 'g');
     $('#clsAlso').innerHTML = also(clsQ, 'cls');
-    el.innerHTML = all.length ? `<ul class="mlist">${Tables.slice('classes', all).map((x) => line(`data-group="${esc(x.g)}"`, x.g, x.codes.length > 1 ? x.codes.map((c) => `${c.split(' ').pop()} ${n.get(c) || 0}`).join(' - ') : x.codes[0] === x.g ? '' : x.codes[0], plural(x.n, 'student'))).join('')}</ul>${Tables.bar('classes', all)}` : `<p class="muted">${clsQ ? 'No class matches.' : 'No classes yet. Upload the class lists to begin.'}</p>`;
+    el.innerHTML = all.length ? `<ul class="mlist">${Tables.slice('classes', all).map((x) => line(`data-group="${esc(x.g)}"`, x.g, x.codes.length > 1 ? x.codes.map((c) => `${c.split(' ').pop()} ${n.get(c) || 0}`).join(' - ') : x.codes[0] === x.g ? '' : x.codes[0], plural(x.n, 'student'))).join('')}</ul>${Tables.bar('classes', all)}` : `<p class="muted">${clsQ ? 'No class matches.' : 'No classes yet. Tap Add, then Class lists.'}</p>`;
   }
   function classesHtml() {
     const count = (code) => state.trainees.filter((t) => t.classCode === code && t.active !== false).length;
     return `<p class="muted help">Upload the class registers from the MIS system (PDF, or the same register saved as Excel). New students are added; nobody is removed without your say.</p>
       <p class="muted help">Registration codes are the CDACC codes on the marksheets: upload any Excel or CSV with admission numbers and codes (a filled marksheet works). Trainers can enter marks before this.</p>
-      <div class="m-acts"><label class="btn small file-btn">${icon('upload')}Class lists<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label>
-        <label class="btn small file-btn">${icon('upload')}Registration codes<input type="file" id="regFiles" accept=".xlsx,.xlsm,.csv" multiple></label></div>
       <p id="regResult" class="small" role="status"></p>
       <div id="classImports">${classImports.map(importCard).join('')}</div>
       <div class="list-tools cls-tools"><input type="search" id="clsSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(clsQ)}"></div>
@@ -828,7 +834,7 @@ const Admin = (() => {
   /* ---------- HOD and MIS: student phones ----------
    * Each student checks in from one registered phone (one browser on it). Reset frees them to set up another:
    * a new or lost phone, a reset phone, cleared browser data, or a different browser. */
-  const people = { q: '', cls: '', show: '' };
+  const people = { q: '', cls: '', help: '', show: '' };
   const FINDALL = () => (hasRole('MIS') ? 'Find a student, staff member or class' : 'Find a student');
   async function loadPhones() {
     try { cache.phones = need(await api('phones')).phones; drawPeople(); } catch (e) { failed('m-phones', e); }
@@ -843,15 +849,17 @@ const Admin = (() => {
   const pupilList = (show = people.show, all = pupils()) => {
     if (Picks.only('phone') && show !== '') return all.filter((s) => Picks.has('phone', s.admNo));
     const hit = words(people.q);
-    return all.filter((s) => (!people.cls || s.classCode === people.cls) && (!show || (show === 'none') === !s.phone) && hit(s.name, s.admNo, s.classCode));
+    return all.filter((s) => (!people.cls || s.classCode === people.cls) && (!people.help || s.help) && (!show || (show === 'none') === !s.phone) && hit(s.name, s.admNo, s.classCode));
   };
   const phoneList = () => pupilList(Picks.only('phone') ? 'picked' : people.show).filter((s) => s.phone);
   function drawPeople() {
     if (!$('#m-phones') || !cache.phones) return;
     const classes = [...new Set(pupils().map((s) => s.classCode))].sort();
     fill('m-phones', `<p class="muted help">A student checks in only from the phone (and browser) they set up. If they change phones, clear the browser's data, or need a different browser, open the student and reset their phone; the next one they set up becomes theirs. Their check-ins and evidence stay.</p>
+      <p class="muted help">A helper is a classmate (in the same class, or another stream of it) who scans and sends the POE of a student with no phone. The work is still filed as the student's own. Check-in and marks still need the student's own phone.</p>
       <div class="list-tools stu-tools"><input type="search" id="phoneSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(people.q)}">
         <select id="phoneClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === people.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="phoneHelp" aria-label="POE helper"><option value="">Everyone</option><option value="1"${people.help ? ' selected' : ''}>Has a helper</option></select>
         <select id="phoneStatus" aria-label="Phone"></select></div>
       <div id="stuAlso"></div><div id="phoneList"></div>`);
     drawPhones();
@@ -863,7 +871,7 @@ const Admin = (() => {
     $('#stuAlso').innerHTML = only ? '' : also(people.q, 'stu');
     const list = Tables.sort('phones', pupilList(only ? 'picked' : people.show, every), { name: (p) => p.name, cls: (p) => p.classCode, seen: (p) => p.phone?.lastSeen }, 'name');
     if (!list.length) {
-      box.innerHTML = every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-mgo="m-classes">Upload the class lists</button>' : ''}</div>`;
+      box.innerHTML = every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-act="addMenu">Add the class lists</button>' : ''}</div>`;
       Picks.sync(); return;
     }
     box.innerHTML = `<ul class="mlist">${Tables.slice('phones', list).map((s) => line(`data-stuopen="${esc(s.admNo)}"`, s.name, `${s.classCode} - ${s.admNo}${s.left ? ' - not on a list' : ''}`,
@@ -874,9 +882,9 @@ const Admin = (() => {
     const s = pupils().find((x) => x.admNo === adm); if (!s) return;
     const group = [...classGroups()].find(([, codes]) => codes.includes(s.classCode))?.[0];
     win(s.name, '', facts([['Class', esc(s.classCode)], ['Admission no.', esc(s.admNo)], s.left ? null : ['Registration code', s.regCode ? esc(s.regCode) : '<span class="muted">None yet</span>'],
-      ['Phone', s.phone ? `Last used ${esc(fmtShort(s.phone.lastSeen))}` : '<span class="warn-text">None</span>'], s.phone ? ['Set up', esc(fmtShort(s.phone.registeredAt))] : null, ['POE helper', s.help ? esc(s.help.hostName) : 'None']])
+      ['Phone', s.phone ? `Last used ${esc(fmtShort(s.phone.lastSeen))}` : '<span class="warn-text">None</span>'], s.phone ? ['Set up', esc(fmtShort(s.phone.registeredAt))] : null, ['POE helper', pl.err ? '<span class="warn-text">Could not be read</span>' : s.help ? esc(s.help.hostName) : 'None'], s.help?.email ? ['POE also goes to', esc(s.help.email)] : null])
       + `<div class="win-acts">${s.phone ? `<button type="button" class="btn" data-resetphone="${esc(s.admNo)}">Reset phone</button>` : ''}
-        ${s.help ? `<button type="button" class="btn" data-plremove="${esc(s.admNo)}" data-who="${esc(s.name)}">Remove helper</button>` : s.left ? '' : `<button type="button" class="btn" data-pladd="${esc(s.classCode)}|${esc(s.admNo)}">Set a helper</button>`}
+        ${s.help ? `<button type="button" class="btn" data-plremove="${esc(s.admNo)}" data-who="${esc(s.name)}">Remove helper</button>` : s.left || pl.err ? '' : `<button type="button" class="btn" data-pladd="${esc(s.classCode)}|${esc(s.admNo)}">Set a helper</button>`}
         ${hasRole('MIS') && group ? `<button type="button" class="btn" data-group="${esc(group)}">Open the class</button>` : ''}</div>`);
   }
   async function resetPhone(btn) {
@@ -903,23 +911,18 @@ const Admin = (() => {
   /* ---------- POE submission helpers: a classmate submits POE for a device-less student (POE only) ---------- */
   // A device-less student keeps their own identity everywhere; here we only say which classmate sends their POE, and to
   // which college email it is also delivered. Everything else (check-in, marks) still needs the student's own phone.
-  const pl = { cls: '', ben: '', classes: [], students: [], classmates: [], links: [] };
+  const pl = { cls: '', ben: '', classes: [], students: [], classmates: [], links: [], err: '' };
   async function loadPoeLinks() {
     try {
       pl.links = need(await api('poeLinks')).links || [];
       if (!pl.classes.length) pl.classes = (need(await api('poeClass', {})).classes) || [];
-      drawPoeLinks();
-    } catch (e) { failed('m-poelinks', e); }
+      pl.err = '';
+    } catch (e) { pl.err = e.message; }
+    drawPhones();
   }
   const plOpts = (list, sel, blank) => `<option value="">${esc(blank)}</option>${list.map((s) => `<option value="${esc(s.admNo)}"${s.admNo === sel ? ' selected' : ''}>${esc(s.name)} (${esc(s.admNo)})</option>`).join('')}`;
   // The host list spans every stream of the class; show the stream when it differs from the chosen one.
   const plHostOpts = (list, blank) => `<option value="">${esc(blank)}</option>${list.map((s) => `<option value="${esc(s.admNo)}">${esc(s.name)} (${esc(s.admNo)})${s.stream && s.stream !== pl.cls ? ' - ' + esc(s.stream) : ''}</option>`).join('')}`;
-  function drawPoeLinks() {
-    fill('m-poelinks', `<p class="muted help">For a student who has no phone of their own: a classmate in the same class (the same stream, or another stream of it) scans and sends that student's POE. The work is still filed as the student's own. This affects POE only: check-in and marks still need the student's own phone.</p>
-      <div class="m-acts"><button type="button" class="btn small" data-pladd="">${icon('plus')}Add a helper</button></div>
-      ${pl.links.length ? `<ul class="mlist">${pl.links.map((l) => line(`data-stuopen="${esc(l.beneficiaryAdm)}"`, l.beneficiaryName, `${l.classCode} - POE sent by ${l.hostName}${l.email ? ` - ${l.email}` : ''}`)).join('')}</ul>` : '<p class="muted">No helpers yet.</p>'}`);
-    drawPhones();
-  }
   const plSub = 'A classmate scans and sends POE for a student who has no phone.';
   function drawPoeForm() {
     win('POE helper', plSub, `<form id="plForm" class="pl-form">
@@ -1034,7 +1037,6 @@ const Admin = (() => {
     // Without a first-time PIN, staff who have none of their own cannot sign in at all.
     const n = (k) => cache.staff.filter((s) => staffKind(s) === k).length, KIND = { nopin: ['No PIN yet', def ? 'a' : 'r'], ended: ['Ended', 'a'], ok: ['Can sign in', 'g'], off: ['Switched off', 'n'] };
     fill('m-staff', `<p class="muted help">Anyone without a PIN of their own signs in with the first-time PIN, then chooses their own.</p>
-      <div class="m-acts"><button type="button" class="btn small" data-act="addStaff">${icon('plus')}Add staff</button><button type="button" class="btn small" data-act="firstPin">First-time PIN${def ? '' : ': not set'}</button></div>
       <div class="list-tools"><input type="search" id="staffSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}" value="${esc(staffQ)}">
         <select id="staffSort" aria-label="Sort staff"><option value="name">Name</option><option value="code">Staff code</option><option value="role">Role</option><option value="pin">No PIN yet first</option></select>
         <select id="staffStatus" aria-label="Sign-in"><option value="">All</option>${Object.entries(KIND).map(([k, [l, c]]) => `<option value="${k}" data-c="${c}" data-n="${n(k)}"${k === staffShow ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -1059,6 +1061,13 @@ const Admin = (() => {
           <span class="win-acts"><button type="button" class="btn" data-pin>${s.hasPin ? 'Reset PIN' : def ? 'Issue own PIN' : 'Issue PIN'}</button>
           <button type="button" class="btn" data-active="${s.active ? '0' : '1'}">${s.active ? 'Switch off' : 'Switch on'}</button></span>
           ${notMe(s) ? `<div class="m-far"><button type="button" class="btn danger-text" data-delstaff="${esc(s.code)}" data-name="${esc(s.name)}">Delete this account</button></div>` : ''}</li></ul>`);
+  }
+  /** Everything that adds something to People, in one place. */
+  function addMenu() {
+    const def = cache.defaultPin, file = (id, accept, title, small) => `<li class="ml-row"><label>${icon('upload')}<span class="ml-t"><b>${title}</b><small>${small}</small></span><input type="file" id="${id}" accept="${accept}" multiple></label></li>`;
+    const go = (attr, i, title, small) => `<li class="ml-row"><button type="button" ${attr}>${icon(i)}<span class="ml-t"><b>${title}</b><small>${small}</small></span>${GO}</button></li>`;
+    win('Add', '', `<ul class="mlist m-menu">${file('classFiles', '.pdf,.xlsx,.xlsm,.csv', 'Class lists', 'From the MIS system: PDF, Excel or CSV')}${file('regFiles', '.xlsx,.xlsm,.csv', 'Registration codes', 'Excel or CSV')}
+      ${go('data-act="addStaff"', 'add', 'Staff member', 'Creates the account and a PIN')}${go('data-act="firstPin"', 'me', 'First-time PIN', def ? 'Set' : 'Not set')}${go('data-pladd=""', 'poe', 'POE helper', 'For a student with no phone')}</ul>`);
   }
   const addStaffWin = () => win('Add a staff member', '', `<form id="addStaff" class="grid2">
           <label>Staff code<input id="nsCode" required autocapitalize="characters" placeholder="ICT070"></label><label>Name<input id="nsName" required placeholder="ICT OTIENO .J"></label>
@@ -1260,18 +1269,19 @@ const Admin = (() => {
     if (go) { deleteGroup(go.dataset.deleteGo); return; }
     const at = (a) => t.closest(`[data-${a}]`)?.dataset[a];
     const again = at('mretry');
-    if (again) { ({ 'm-overview': loadOverview, 'm-phones': loadPhones, 'm-poelinks': loadPoeLinks, 'm-staff': loadStaff, 'm-backup': loadBackup, 'm-drive': loadDrive })[again]?.(); return; }
+    if (again) { ({ 'm-overview': loadOverview, 'm-phones': loadPhones, 'm-staff': loadStaff, 'm-backup': loadBackup, 'm-drive': loadDrive })[again]?.(); return; }
     if (at('ovopen')) { openUnitWin(at('ovopen')); return; }
-    if (at('ovcand')) { const [c, u] = at('ovcand').split('|'); goTo('reports', 'm-candidates'); Candidates.open(c, u); return; }
-    if (at('ovfiles')) { const [c, u] = at('ovfiles').split('|'); Bulk.ask(c, u); return; }
+    if (at('ovcand')) { Candidates.open(...at('ovcand').split('|')); return; }
+    if (at('ovfiles')) { Bulk.ask([at('ovfiles')]); return; }
     if (at('stuopen')) { studentWin(at('stuopen')); return; }
     if (at('staopen')) { staffWin(at('staopen')); return; }
     const mg = t.closest('[data-mgo]');
     if (mg) {
       const q = mg.dataset.q; goTo('people', mg.dataset.mgo);
-      if (q) { if (mg.dataset.mgo === 'm-staff') { staffQ = q; staffShow = ''; drawStaff(); } else if (mg.dataset.mgo === 'm-classes') { clsQ = q; drawClasses(); } else { people.q = q; people.show = people.cls = ''; Tables.reset('phones'); drawPeople(); } }
+      if (q) { if (mg.dataset.mgo === 'm-staff') { staffQ = q; staffShow = ''; drawStaff(); } else if (mg.dataset.mgo === 'm-classes') { clsQ = q; drawClasses(); } else { people.q = q; people.show = people.cls = people.help = ''; Tables.reset('phones'); drawPeople(); } }
       return;
     }
+    if (t.closest('[data-act="addMenu"]')) { addMenu(); return; }
     if (t.closest('[data-act="addStaff"]')) { addStaffWin(); return; }
     if (t.closest('[data-act="firstPin"]')) { firstPinWin(); return; }
     if (t.closest('[data-act="sysRefresh"]')) { refreshSystem(t.closest('[data-act="sysRefresh"]')); return; }
@@ -1336,9 +1346,9 @@ const Admin = (() => {
     const t = e.target;
     if (t.id === 'loadingFile' && t.files[0]) { readLoading(t.files[0]); t.value = ''; }
     if (t.closest('#loadingDepts')) drawLoadingSummary();
-    if (t.id === 'ovTerm') { ovTerm = t.value; loadOverview(); }
-    if (t.id === 'ovClass' || t.id === 'ovStatus') { ov[t.id === 'ovClass' ? 'cls' : 'show'] = t.value; Tables.reset('overview'); drawOvList(); }
-    if (t.id === 'phoneClass' || t.id === 'phoneStatus') { people[t.id === 'phoneClass' ? 'cls' : 'show'] = t.value; Tables.reset('phones'); drawPhones(); }
+    if (t.id === 'ovTerm') { ovTerm = t.value; Picks.clear('cu'); loadOverview(); }
+    if (['ovClass', 'ovWho', 'ovStatus'].includes(t.id)) { ov[{ ovClass: 'cls', ovWho: 'who', ovStatus: 'show' }[t.id]] = t.value; Tables.reset('overview'); drawOvList(); }
+    if (['phoneClass', 'phoneHelp', 'phoneStatus'].includes(t.id)) { people[{ phoneClass: 'cls', phoneHelp: 'help', phoneStatus: 'show' }[t.id]] = t.value; Tables.reset('phones'); drawPhones(); }
     if (t.id === 'staffStatus') { staffShow = t.value; filterStaff(); }
     if (t.id === 'msClass') { msCls = t.value; msUnit = ''; drawMarksheets(); return; }
     if (t.id === 'msUnit') { msUnit = t.value; drawMarksheets(); return; }
@@ -1346,8 +1356,8 @@ const Admin = (() => {
     if (t.id === 'soSort') { soSort = t.value; Tables.reset('signoffs'); drawSignoffs(); }
     if (t.id === 'soStatus') { soShow = t.value; Tables.reset('signoffs'); drawSignoffs(); }
     if (t.id === 'staffSort') { staffSort = t.value; drawStaff(); }
-    if (t.id === 'classFiles' && t.files.length) { addClassFiles([...t.files]); t.value = ''; }
-    if (t.id === 'regFiles' && t.files.length) { readRegCodes([...t.files]); t.value = ''; }
+    if (t.id === 'classFiles' && t.files.length) { const f = [...t.files]; goTo('people', 'm-classes'); addClassFiles(f); }
+    if (t.id === 'regFiles' && t.files.length) { const f = [...t.files]; goTo('people', 'm-classes'); readRegCodes(f); }
     if (t.matches('#tBreaks input') && t.value && t === $$('#tBreaks input').at(-1)) t.insertAdjacentHTML('afterend', '<input type="date">');
     if (t.matches('.import .streams input, .import .misCode')) { const card = t.closest('.import'); const imp = readImportCard(card); imp.diff = null; card.outerHTML = importCard(imp, Number(card.dataset.i)); }
     if (t.matches('[data-drivefolder]')) setDriveFolder(t);
