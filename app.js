@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.69.0';
+const APP_VERSION = '4.90.1';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -21,30 +21,25 @@ const IDLE_AFTER_MS = window.__idleAfterMs || 10 * 60000;
 // While the QR is shown, the register (whose QR record grows every 20 s) is uploaded at most every 2 minutes,
 // and again when the QR is closed. The server accepts genuine codes for "right now" without waiting for it.
 const QR_UPLOAD_MS = window.__qrUploadMs || 120000;
-const MAX_LESSONS_PER_WEEK = 3; // the register has 3 lesson cells per week
+const MAX_LESSONS_PER_WEEK = 5; // the register has room for 5 lessons a week (PER in report.js and worker.js)
 // The college timetable: six slots a day. Two slots back to back make a double lesson (two cells in the register).
 const SLOTS = [['7.30', '9.00'], ['9.00', '10.30'], ['10.30', '12.00'], ['13.00', '14.30'], ['14.30', '16.00'], ['16.00', '17.30']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const LUNCH_AFTER = 3; // a double is two slots in the same morning or afternoon
-const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00']; // lunch can hold a CAT or extra attendance, never a lesson
-const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT', extra: 'Extra CAT attendance' };
+const LUNCH_SLOT = 7, LUNCH_TIME = ['12.00', '13.00']; // CAT registers made before 4.82 can be in the lunch hour; a lesson never is
+/** Kinds of register: a lesson, CAT attendance, and "extra" (extra CAT attendance, made before 4.82). */
+const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT attendance', extra: 'CAT attendance' };
+/** What CAT attendance can be for. The code takes the place of the lesson in the register's id; staff-outbox.js has the same list. */
+const CAT_TITLES = { C1: 'CAT 1 Attendance', C2: 'CAT 2 Attendance', C3: 'CAT 3 Attendance', C4: 'Supplementary CAT Attendance',
+  P1: 'Practical 1 Attendance', P2: 'Practical 2 Attendance', P3: 'Practical 3 Attendance' };
 
-/* Tools tab: kinds and statuses */
-const TOOL_KINDS = {
-  'learning-plan': { label: 'Learning plan', icon: 'i-chart', color: 'var(--p)', desc: 'One per unit per term, from loading & CAT weeks. HOD approves.' },
-  'session-plan': { label: 'Session plan', icon: 'i-list', color: 'var(--forest)', desc: 'One per lesson on timetable. Reuse last term\'s plans.' },
-  'assessment-tool': { label: 'Assessment tool', icon: 'i-print', color: 'var(--a)', desc: 'CAT1-4 or PRAC1-3 paper with marking guide. IAO reviews before CAT.' },
-  'marking-scheme': { label: 'Marking scheme', icon: 'i-grid', color: 'var(--l)', desc: 'Question breakdown, marks per question, grade boundaries for linked assessment.' }
-};
-
-const ASSESSMENT_TYPES = [
-  { code: 'CAT1', label: 'CAT 1' }, { code: 'CAT2', label: 'CAT 2' },
-  { code: 'CAT3', label: 'CAT 3' }, { code: 'CAT4', label: 'CAT 4' },
-  { code: 'PRAC1', label: 'PRAC 1' }, { code: 'PRAC2', label: 'PRAC 2' },
-  { code: 'PRAC3', label: 'PRAC 3' }
-];
-const TOOL_STATUSES = ['draft', 'ready', 'submitted', 'approved'];
-const TOOL_STATUS_LABEL = { draft: 'Draft', ready: 'Ready', submitted: 'Submitted', approved: 'Approved' };
+/* How a unit is assessed, set by the HOD or MIS Officer (Manage, Setup, Unit types). No type: every column shows, as before. */
+const UNIT_TYPES = { TP: 'Theory and practical', PO: 'Practical and oral', T: 'Theory only' };
+const unitTypeAt = (classCode, unitCode) => state.units.find((u) => u.classCode === classCode && u.code === unitCode)?.assess || '';
+/** An item as the unit calls it: CAT1 is ORAL1 on a practical and oral unit ("CAT 1" is "ORAL 1"). */
+const itemName = (item, type) => (type === 'PO' ? String(item).replace(/\bCAT(?=\s?\d)/i, 'ORAL') : String(item));
+/** The CAT attendance titles a unit has. */
+const catTitles = (type) => Object.fromEntries(Object.entries(CAT_TITLES).filter(([k]) => type !== 'T' || k[0] === 'C').map(([k, v]) => [k, type === 'PO' ? v.replace('CAT', 'Oral') : v]));
 
 const PERIODS = [
   { code: 'L1', label: 'Lesson 1' }, { code: 'L2', label: 'Lesson 2' },
@@ -59,7 +54,6 @@ const state = {
   auth: null,             // { token, staff: { code, name, roles }, mustChange }
   deviceId: '',
   classes: [], units: [], trainees: [], addreqs: [],
-  tools: [],              // learning plans, session plans, assessment tools, marking schemes
   meta: { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [] },
   current: null,          // session document open in the Mark tab
   dirty: false,           // unsaved changes in the open register
@@ -68,8 +62,8 @@ const state = {
   syncing: false,
   activeTab: 'mark',
   report: null,           // last report shown, for export
-  reportFilter: 'all',
-  toolsFilter: { type: '', status: '', search: '' },
+  reportFilter: '',   // the part of the term register on show: low, mid, high, none or pending
+  regShow: '',        // the marks on show while marking: P, L, A, E or none
 };
 
 /* ---------------- small helpers ---------------- */
@@ -80,7 +74,7 @@ const nowISO = () => new Date().toISOString();
 const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
-const periodLabel = (code) => (PERIODS.find((p) => p.code === code) || { label: code }).label;
+const periodLabel = (code) => CAT_TITLES[code] || (PERIODS.find((p) => p.code === code) || { label: code }).label;
 const slotNo = (period) => { const m = /^L(\d)$/.exec(period || ''); return m ? Number(m[1]) : 0; };
 /** "Lesson 2 - 9.00–10.30", or for a double "Lessons 1–2 - 7.30–10.30". */
 function slotLabel(period, slots = 1) {
@@ -91,18 +85,25 @@ function slotLabel(period, slots = 1) {
   return (slots === 2 ? `Lessons ${n}–${n + 1}` : `Lesson ${n}`) + ` - ${SLOTS[n - 1][0]}–${end}`;
 }
 const kindOf = (s) => (s && ['cat', 'extra'].includes(s.kind) ? s.kind : 'lesson');
-/** What a register is: "Lesson 2 - 9.00–10.30" or "CAT 1 - Lesson 3 - 10.30–12.00". */
-const sessionLabel = (s) => (kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1);
+/** What a register is: "Lesson 2 - 9.00–10.30" or "CAT 1 Attendance"; before 4.82 "CAT 1 - Lesson 3 - 10.30–12.00". */
+const sessionLabel = (s) => (kindOf(s) !== 'lesson' && CAT_TITLES[s.period] ? s.title || CAT_TITLES[s.period]
+  : (kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `) + slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1));
 const fmtDate = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
 const fmtShort = (iso) => { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const fmtSize = (bytes) => { if (!bytes) return '—'; const units = ['B', 'KB', 'MB', 'GB']; let i = 0; let v = Number(bytes); while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; } return v.toFixed(i === 0 ? 0 : 1) + ' ' + units[i]; };
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const lower = (s) => String(s ?? '').trim().toLowerCase();
 const me = () => state.auth?.staff || null;
-const hasRole = (r) => !!me()?.roles?.includes(r);
+/* A trainer who also holds an office role sees the app one way at a time, with the switch at the top. As a trainer they have only
+ * the Trainer role; as an admin, the rest. The server narrows the lists the same way (VIEW_ACTIONS in worker.js). Work already
+ * saved is always sent with everything they hold (holds), so changing the view never leaves it refused. */
+const OFFICE_ROLES = ['HOD', 'MIS', 'IAO'];
+const holds = (r) => !!me()?.roles?.includes(r);
+const twoViews = () => !!state.teaches && holds('TRAINER') && OFFICE_ROLES.some(holds);
+const asTrainer = () => twoViews() && state.settings.views?.[me().code] === 'trainer';
+const hasRole = (r) => holds(r) && (!twoViews() || (asTrainer() ? r === 'TRAINER' : r !== 'TRAINER'));
 const trainerLabel = () => me()?.name || 'Unknown trainer';
 /* The server: the address in config.js, unless this device was given another one. An old Google Apps Script
  * address saved on the device gives way once config.js points at the new database. */
@@ -114,12 +115,28 @@ const serverUrl = () => {
 
 let toastTimer;
 const scrollBehavior = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-function toast(msg, kind = '') {
-  const t = $('#toast');
+/** action = { label, run }: a button in the message (Undo). It stays 8 seconds, and longer while it is pointed at or focused. */
+const UNDO_MS = 8000;
+function toast(msg, kind = '', action = null) {
+  const t = $('#toast'), w = $('#adminDialog');
+  // A message behind an open window could not be read: it goes into the window until that is closed.
+  if (w?.open && t.parentElement !== w && !document.querySelector('#pkDialog[open]')) { w.append(t); w.addEventListener('close', () => document.body.append(t), { once: true }); }
   t.textContent = msg;
   t.className = 'show ' + kind;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, kind === 'err' ? 6000 : 3500);
+  let btn = null;
+  const hide = () => {
+    if (btn?.matches(':hover, :focus-visible')) { toastTimer = setTimeout(hide, 1000); return; }
+    t.className = '';
+    btn?.remove();
+  };
+  if (action) {
+    btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = action.label;
+    btn.addEventListener('click', () => { clearTimeout(toastTimer); t.className = ''; btn.remove(); action.run(); });
+    t.append(btn);
+  }
+  toastTimer = setTimeout(hide, action ? UNDO_MS : kind === 'err' ? 6000 : 3500);
 }
 
 /* ---------------- local (non-replicating) docs ---------------- */
@@ -183,25 +200,43 @@ async function loadRoster() {
   state.units = (await byPrefix('unit:')).sort((a, b) => a.code.localeCompare(b.code));
   state.trainees = (await byPrefix('trainee:')).sort((a, b) => a.name.localeCompare(b.name));
   state.addreqs = await byPrefix('addreq:');
+  noteTeaching();
   const { _id, _rev, ...meta } = await getLocal('meta', { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {} });
-  state.meta = { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [], ...meta };
+  state.meta = { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [], ended: [], ...meta };
+  if (asTrainer()) ownStudentsOnly();
   renderClassSelects();
   $('#emptyRoster').hidden = markableUnits().length > 0;
   $('#rosterInfo').textContent = state.classes.length
-    ? `On this device: ${markClasses().length} classes, ${markableUnits().length} units${state.meta.term ? ` - ${state.meta.term.name}` : ''}.`
+    ? `On this device: ${markClasses(ownUnits()).length} classes, ${ownUnits().length} units${state.meta.term ? ` - ${state.meta.term.name}` : ''}.`
     : 'No class lists on this device yet.';
   renderWeekSelect();
 }
 
-/** Units this person marks: their own loading, or every unit when no loading has been uploaded. */
-function markableUnits() {
-  if (!(hasRole('TRAINER') || hasRole('HOD'))) return [];
+/** Whether the person signed in has units in this term's loading. */
+function noteTeaching() { const code = lower(me()?.code); state.teaches = !!code && state.units.some((u) => lower(u.trainerCode) === code); }
+/** As a trainer: the students of their own classes, and the other streams of those classes, as the server sends them to a trainer. */
+function ownStudentsOnly() {
+  const base = (code) => /^(.*\d{2}-?[A-Z])-?[A-H]$/.exec(String(code || ''))?.[1].replace(/-$/, '') || '';
+  const mine = new Set(ownUnits().flatMap((u) => classParts(u.classCode))), bases = new Set([...mine].map(base).filter(Boolean)), all = state.trainees, were = new Set(earlierUnits().flatMap((u) => classParts(u.classCode)));
+  state.trainees = all.filter((t) => mine.has(t.classCode) || were.has(t.classCode));
+  state.meta.streamMates = all.filter((t) => !mine.has(t.classCode) && t.active !== false && bases.has(base(t.classCode))).map((t) => ({ admNo: t.admNo, name: t.name, classCode: t.classCode }));
+}
+/** Units this person marks: none while they look at the app as an admin. */
+const markableUnits = () => (hasRole('TRAINER') || (hasRole('HOD') && !twoViews()) ? ownUnits() : []);
+/** Their own loading, or every unit when no loading has been uploaded. */
+function ownUnits() {
+  if (!(holds('TRAINER') || holds('HOD'))) return [];
   const loaded = state.units.some((u) => u.trainerCode);
   return loaded ? state.units.filter((u) => lower(u.trainerCode) === lower(me()?.code)) : state.units;
 }
-const markClasses = () => { const set = new Set(markableUnits().map((u) => u.classCode)); return state.classes.filter((c) => set.has(c.code)); };
+const markClasses = (units = markableUnits()) => { const set = new Set(units.map((u) => u.classCode)); return state.classes.filter((c) => set.has(c.code)); };
 /** Units whose reports this person may open: their own, or all for the HOD and MIS Officer. */
-function reportUnits() { return hasRole('HOD') || hasRole('MIS') || hasRole('IAO') ? state.units : markableUnits(); }
+function reportUnits() { return hasRole('HOD') || hasRole('MIS') || hasRole('IAO') ? [...state.units, ...(state.meta.ended || [])] : [...markableUnits(), ...earlierUnits()]; }
+/** Units they taught earlier this term and somebody else has now, or that left the class: to read, not to mark. */
+function earlierUnits() {
+  const code = lower(me()?.code), was = (u) => (u.before || []).some((c) => lower(c) === code);
+  return [...state.units.filter((u) => lower(u.trainerCode) !== code && was(u)), ...(state.meta.ended || []).filter(was)];
+}
 /** The units the Reports choices offer: this term's, or (looking back) the chosen earlier term's. */
 const reportUnitList = () => (state.reportTerm ? state.pastUnits || [] : reportUnits());
 /** Earlier terms, newest first; the running one is the first choice. */
@@ -262,7 +297,7 @@ function reportGroup() {
 /** May this person see this stream's report? The HOD and MIS Officer always; a trainer for the streams they teach. */
 function streamAccess(classCode, unitCode) {
   if (reportUnitList().some((u) => u.classCode === classCode && u.code === unitCode)) return { ok: true };
-  const u = (state.reportTerm ? state.pastUnits || [] : state.units).find((x) => x.classCode === classCode && x.code === unitCode);
+  const u = (state.reportTerm ? state.pastUnits || [] : [...state.units, ...(state.meta.ended || [])]).find((x) => x.classCode === classCode && x.code === unitCode);
   return u ? { ok: false, who: u.trainerName || '' } : { ok: false, none: true };
 }
 /** The streams that take the chosen unit, and which of them may be seen. */
@@ -304,15 +339,15 @@ function normaliseRoster(input) {
   const units = (input.units || []).filter((u) => u.classCode && u.code).map((u) => ({
     _id: `unit:${u.classCode}:${u.code}`, type: 'unit', classCode: u.classCode, code: u.code, name: u.name || u.code,
     trainerCode: u.trainerCode || '', trainerName: u.trainerName || '', lessonsPerWeek: Number(u.lessonsPerWeek) || 2, hoursPerWeek: Number(u.hoursPerWeek) || 3,
-    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}) }));
+    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}), ...(u.assess ? { assess: u.assess } : {}), ...(u.cdacc ? { cdacc: u.cdacc } : {}), ...(u.before?.length ? { before: u.before } : {}), ...(u.v > 1 ? { v: u.v } : {}) }));
   for (const x of [...trainees, ...units]) {
     if (!known.has(x.classCode)) { known.add(x.classCode); classes.push({ _id: 'class:' + x.classCode, type: 'class', code: x.classCode, name: x.classCode, level: '', misClass: '' }); }
   }
   return { classes, units, trainees };
 }
 
-/* Replace the roster docs on this device with the server's. */
-async function replaceRoster(incoming) {
+/* Replace the roster docs on this device with the server's. With `only` (some classes), the units and students of the others stay as they are. */
+async function replaceRoster(incoming, only = null) {
   const norm = normaliseRoster(incoming);
   const lists = { class: norm.classes, unit: norm.units, trainee: norm.trainees };
   const docs = [];
@@ -331,7 +366,7 @@ async function replaceRoster(incoming) {
       }
       docs.push(doc);
     }
-    for (const old of existing) if (!seen.has(old._id)) docs.push({ _id: old._id, _rev: old._rev, _deleted: true });
+    for (const old of existing) if (!seen.has(old._id) && (!only || kind === 'class' || only.has(old.classCode))) docs.push({ _id: old._id, _rev: old._rev, _deleted: true });
   }
   if (docs.length) {
     const res = await db.bulkDocs(docs);
@@ -376,8 +411,12 @@ const sessionId = (date, classCode, unitCode, period, kind = 'lesson') => `sessi
 const unitsFor = (classCode, list = markableUnits()) => list.filter((u) => u.classCode === classCode);
 const activeTraineesFor = (classCode) => state.trainees.filter((t) => t.classCode === classCode && t.active !== false);
 
+/** The class and unit last chosen on this device are kept for each person, so the app opens on them again. */
+const pickKey = (id) => `pick:${me()?.code || ''}:${id}`;
+const lastPick = (id) => { try { return localStorage.getItem(pickKey(id)) || ''; } catch { return ''; } };
+const keepPick = (e) => { try { localStorage.setItem(pickKey(e.target.id), e.target.value); } catch { /* private mode */ } };
 function fillSelect(sel, options, value, placeholder) {
-  const prev = value ?? sel.value;
+  const prev = value ?? (sel.value || lastPick(sel.id));
   sel.innerHTML = (placeholder ? `<option value="">${esc(placeholder)}</option>` : '')
     + options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
   if (options.some((o) => o.value === prev)) sel.value = prev;
@@ -424,9 +463,9 @@ function renderUnitSelect() {
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 /** Weeks to choose from: the term's 12 teaching weeks, or (no term yet) the last few weeks. */
 function weekOptions() {
-  const weeks = state.meta.weeks || [], cats = state.meta.term?.catWeeks || [];
-  // Short: "Week 6 - 12 Oct", or "Week 6 - CAT" (the timetable below shows each day's date).
-  if (weeks.length) return weeks.map((m, i) => ({ value: m, label: `Week ${i + 1} - ${cats.includes(i + 1) ? 'CAT' : fmtShort(m)}` }));
+  const weeks = state.meta.weeks || [];
+  // Short: "Week 6 - 12 Oct" (the timetable below shows each day's date).
+  if (weeks.length) return weeks.map((m, i) => ({ value: m, label: `Week ${i + 1} - ${fmtShort(m)}` }));
   const now = TermReport.mondayOf(todayISO());
   return [0, 1, 2, 3, 4, 5].map((k) => addDays(now, -7 * k)).map((m) => ({ value: m, label: `Week of ${fmtShort(m)}` }));
 }
@@ -442,32 +481,49 @@ function renderWeekSelect(keep = true) {
   renderKind();
 }
 const chosenKind = () => ($$('input[name="fKind"]').find((r) => r.checked) || {}).value || 'lesson';
-const isCatWeek = (monday) => { const i = (state.meta.weeks || []).indexOf(monday); return i !== -1 && (state.meta.term?.catWeeks || []).includes(i + 1); };
+/** The Lesson tab chooses a slot on the timetable; the CAT Attendances tab, a title and the date. */
 function renderKind() {
-  const cat = isCatWeek($('#fWeek').value);
-  const catRadio = $('input[name="fKind"][value="cat"]'), lessonRadio = $('input[name="fKind"][value="lesson"]');
-  catRadio.disabled = !cat;
-  $('#kindCat').classList.toggle('off', !cat);
-  $('#kindCat').title = cat ? '' : 'CAT registers are for the CAT weeks the MIS Officer set';
-  // In a CAT week there are no lessons: the CAT register (or extra CAT attendance) is taken instead.
-  lessonRadio.disabled = cat;
-  lessonRadio.closest('.kchip').classList.toggle('off', cat);
-  lessonRadio.closest('.kchip').title = cat ? 'This is a CAT week: take the CAT register, or extra CAT attendance' : '';
-  if (cat && lessonRadio.checked) catRadio.checked = true;
-  if (!cat && catRadio.checked) lessonRadio.checked = true;
-  $('#fTitleBox').hidden = chosenKind() !== 'extra';
+  const cat = chosenKind() === 'cat';
+  $('#catBox').hidden = $('#catTaken').hidden = !cat;
+  for (const el of [$('#timetable'), $('#weekHint'), $('#fWeek').closest('label')]) el.hidden = cat;
   renderTimetable();
 }
+/** CAT attendance: what it is for and the day it is, or was, done. Below it, what this class and unit already have. */
+async function renderCatForm() {
+  const title = $('#fTitle'), day = $('#fCatDate'), btn = $('#openBtn'), today = todayISO(), range = termRange();
+  const type = unitTypeAt($('#fClass').value, $('#fUnit').value);
+  if (title.options.length < 2 || title.dataset.type !== type) {
+    const was = title.value;
+    fillSelect(title, Object.entries(catTitles(type)).map(([value, label]) => ({ value, label })), undefined, 'Choose the title');
+    title.dataset.type = type;
+    title.value = [...title.options].some((o) => o.value === was) ? was : '';
+  }
+  day.min = range?.from || ''; day.max = range && range.to < today ? range.to : today;
+  if (!day.value && !day.dataset.set) { day.value = day.max; day.dataset.set = '1'; }
+  const classCode = $('#fClass').value, unitCode = $('#fUnit').value, date = day.value;
+  $('#fDate').value = date; $('#fPeriod').value = title.value; $('#fSlots').value = '1';
+  $('#repeatBox').hidden = true;
+  btn.disabled = !(classCode && unitCode && title.value && date);
+  btn.textContent = btn.disabled ? 'Choose the title and date' : 'Open register';
+  const seq = (renderCatForm.seq = (renderCatForm.seq || 0) + 1);
+  const list = (await byPrefix('session:')).filter((s) => s.classCode === classCode && s.unitCode === unitCode && kindOf(s) !== 'lesson' && (!range || (s.date >= range.from && s.date <= range.to)))
+    .map((s) => ({ id: s._id, date: s.date, period: sessionLabel(s), kind: kindOf(s), title: s.title, marks: s.marks, local: true }));
+  if (seq === renderCatForm.seq) $('#catTaken').innerHTML = list.length ? `<ul class="mlist">${catRows(list)}</ul>` : '';
+}
 
+/** On a phone the week does not fit with room to tap and read, so it shows one day at a time. */
+const phoneGrid = matchMedia('(max-width: 600px)');
+phoneGrid.addEventListener('change', () => { if (me()) renderTimetable(); });
 /** Mon–Fri × 6 slots for the chosen week: registers already made, and the slot(s) chosen now. */
 async function renderTimetable() {
   const box = $('#timetable'); if (!box) return;
+  if (chosenKind() === 'cat') return renderCatForm();
   const monday = $('#fWeek').value, classCode = $('#fClass').value, unitCode = $('#fUnit').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(monday || '')) { box.innerHTML = ''; return; }
   const seq = (renderTimetable.seq = (renderTimetable.seq || 0) + 1);
   const days = DAYS.map((d, k) => ({ name: d, date: addDays(monday, k) }));
   const r = monday ? await db.allDocs({ include_docs: true, startkey: 'session:' + monday, endkey: 'session:' + addDays(monday, 4) + '￿' }) : { rows: [] };
-  if (seq !== renderTimetable.seq) return;
+  if (seq !== renderTimetable.seq || chosenKind() === 'cat') return;
   const mineHere = {}, elsewhere = {};
   for (const { doc } of r.rows) {
     if (!doc || doc.type !== 'session') continue;
@@ -482,7 +538,7 @@ async function renderTimetable() {
   // A slot marked "repeat every week" is already chosen when you reach a week without a register in it.
   const rkey = `${classCode}|${unitCode}`;
   const repeats = (state.settings.repeats || {})[rkey] || [];
-  if ((!state.pick || state.pick.monday !== monday || (state.pick.classCode && (state.pick.classCode !== classCode || state.pick.unitCode !== unitCode))) && repeats.length && state.autoOff !== `${monday}|${rkey}` && chosenKind() === 'lesson') {
+  if ((!state.pick || state.pick.monday !== monday || (state.pick.classCode && (state.pick.classCode !== classCode || state.pick.unitCode !== unitCode))) && repeats.length && state.autoOff !== `${monday}|${rkey}`) {
     const nowIso = todayISO();
     for (const r of repeats) {
       const date = addDays(monday, r.day);
@@ -491,32 +547,48 @@ async function renderTimetable() {
       if (free) { state.pick = { monday, date, slot: r.slot, slots: r.slots, classCode, unitCode }; break; }
     }
   }
-  const lessonMode = chosenKind() === 'lesson';
-  if (lessonMode && state.pick?.slot === LUNCH_SLOT) state.pick = null;   // lunch is never a lesson
   // The chosen slot belongs to one class, unit and week; a background refresh of the lists keeps it.
   const p = state.pick;
   const sel = p && p.monday === monday && (!p.classCode || (p.classCode === classCode && p.unitCode === unitCode)) ? p : null;
   const today = todayISO();
+  const byDay = phoneGrid.matches;
   // Days run down the side and the six lessons across the top, with lunch as a thin column between them.
   const cellFor = (d, n) => {
     const key = `${d.date}|${n}`, have = mineHere[key], other = elsewhere[key];
     const picked = sel && sel.date === d.date && n >= sel.slot && n < sel.slot + sel.slots;
     const future = d.date > today;
+    // What a screen reader says for the slot: the grid shows its day and time only in the headings.
+    const [from, to] = (n === LUNCH_SLOT ? LUNCH_TIME : SLOTS[n - 1]).map((x) => x.replace('.', ':'));
+    const when = `${new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${from} ${byDay ? '-' : 'to'} ${to}`, gap = byDay ? ' ' : ', ';   // on a phone the label holds the same words as the button
     if (have) {
       const k = kindOf(have.doc);
       const c = countMarks(have.doc);
-      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register">
-        <b>${have.first ? esc(k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k])) : '←'}</b>${have.first ? `<span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
+      const what = k === 'lesson' ? (Number(have.doc.slots) === 2 ? 'Double' : 'Marked') : (have.doc.title || KIND_LABEL[k]);
+      return `<button type="button" class="tt-cell have ${k}${have.first ? '' : ' cont'}" data-open="${esc(have.doc._id)}" title="Open this register" aria-label="${esc(`${when}${gap}${what} ${c.P + c.L}/${c.P + c.L + c.A + c.E}, open this register`)}">
+        ${byDay ? `<span class="tt-when">${from} - ${to}</span> ` : ''}<b>${have.first || byDay ? esc(what) : '←'}</b>${have.first ? ` <span>${c.P + c.L}/${c.P + c.L + c.A + c.E}</span>` : ''}</button>`;
     }
+    const others = other ? other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', ') : '';
     return `<button type="button" class="tt-cell${picked ? ' picked' : ''}${picked && n > sel.slot ? ' cont' : ''}${future ? ' future' : ''}" data-date="${d.date}" data-slot="${n}" ${future ? 'disabled' : ''}
-      aria-pressed="${picked}">${other ? `<span class="other">${esc(other.map((o) => o.classCode.split(' ').pop() + ' ' + o.unitCode).join(', '))}</span>` : ''}</button>`;
+      aria-pressed="${!!picked}" aria-label="${esc(`${when}${gap}${others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free')}`)}">${byDay ? `<span class="tt-when">${from} - ${to}</span> <span class="other">${esc(others || (picked ? 'Chosen' : future ? 'Not yet' : 'Free'))}</span>`
+      : others ? `<span class="other">${esc(others)}</span>` : ''}</button>`;
   };
-  // Lunch: a thin break for lessons; for a CAT or extra attendance it is a slot that can be chosen.
-  const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] || !lessonMode ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
-    : '<button type="button" class="tt-cell lunch off" disabled title="Lunch is for a CAT or extra attendance, not a lesson"></button>');
-  let html = '<div class="tt-corner"></div>';
+  // Lunch: a thin break, unless a CAT register from before 4.82 is in it.
+  const lunchCell = (d) => (mineHere[`${d.date}|${LUNCH_SLOT}`] ? cellFor(d, LUNCH_SLOT).replace('class="tt-cell', 'class="tt-cell lunch')
+    : '<button type="button" class="tt-cell lunch off" disabled title="Lunch"></button>');
+  let html = '';
+  if (byDay) {
+    // The day tapped, else the chosen slot's day, else today, else the first day with a register.
+    const has = (d) => [1, 2, 3, 4, 5, 6, LUNCH_SLOT].filter((n) => mineHere[`${d.date}|${n}`]?.first).length;
+    const day = (state.ttDay?.monday === monday && days.find((d) => d.date === state.ttDay.date)) || days.find((d) => d.date === sel?.date)
+      || days.find((d) => d.date === today) || days.find(has) || days[0];
+    html = `<div class="tt-days" role="group" aria-label="Day">${days.map((d) => { const n = has(d);
+      return `<button type="button" data-ttday="${d.date}" class="${d.date === today ? 'today' : ''}" aria-pressed="${d === day}"><b>${d.name}</b><span>${Number(d.date.slice(8))}${n ? `<i class="tt-has"></i><span class="sr">, ${n} marked</span>` : ''}</span></button>`; }).join('')}</div>`;
+    SLOTS.forEach((_, i) => { html += cellFor(day, i + 1); });
+    if (mineHere[`${day.date}|${LUNCH_SLOT}`]) html += lunchCell(day);
+  } else {
+  html += '<div class="tt-corner"></div>';
   SLOTS.forEach(([a, b], i) => {
-    if (i === LUNCH_AFTER) html += `<div class="tt-lunch" title="Lunch ${LUNCH_TIME[0]}–${LUNCH_TIME[1]}${lessonMode ? '' : ': can be chosen for this'}"><span>Lunch</span></div>`;
+    if (i === LUNCH_AFTER) html += `<div class="tt-lunch" title="Lunch ${LUNCH_TIME[0]}–${LUNCH_TIME[1]}"><span>Lunch</span></div>`;
     html += `<div class="tt-time"><b>${a.replace('.', ':')} - ${b.replace('.', ':')}</b></div>`;
   });
   for (const d of days) {
@@ -526,7 +598,9 @@ async function renderTimetable() {
       html += cellFor(d, i + 1);
     });
   }
-  box.classList.add('lunch-open');
+  }
+  box.classList.toggle('lunch-open', !byDay);
+  box.classList.toggle('by-day', byDay);
   box.innerHTML = html;
   // The button says exactly what will open.
   const btn = $('#openBtn');
@@ -536,24 +610,19 @@ async function renderTimetable() {
     btn.textContent = 'Open register';
     const dayIdx = days.findIndex((d) => d.date === sel.date);
     const dayName = new Date(sel.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' });
-    $('#repeatBox').hidden = chosenKind() !== 'lesson';
-    $('#repeatText').textContent = `Repeat every ${dayName} at ${(sel.slot === LUNCH_SLOT ? LUNCH_TIME : SLOTS[sel.slot - 1])[0].replace('.', ':')}`;
+    $('#repeatBox').hidden = false;
+    $('#repeatText').textContent = `Repeat every ${dayName} at ${SLOTS[sel.slot - 1][0].replace('.', ':')}`;
     $('#repeatOn').checked = repeats.some((r) => r.day === dayIdx && r.slot === sel.slot && r.slots === sel.slots);
   } else {
     $('#fDate').value = ''; $('#fPeriod').value = '';
     btn.disabled = true;
-    btn.textContent = 'Tap a slot above (tap the next one too for a double)';
+    btn.textContent = byDay ? 'Tap a lesson time above' : 'Tap a slot above (tap the next one too for a double)';
     $('#repeatBox').hidden = true;
   }
   renderWeekHint();
 }
 function pickSlot(date, slot) {
   const monday = TermReport.mondayOf(date), p = state.pick;
-  // Lunch is one slot on its own: never half of a double.
-  if (p && (slot === LUNCH_SLOT || p.slot === LUNCH_SLOT) && !(p.date === date && slot === p.slot)) {
-    state.pick = { monday, date, slot, slots: 1, classCode: $('#fClass').value, unitCode: $('#fUnit').value };
-    return renderTimetable();
-  }
   if (p && p.monday === monday && p.date === date && p.classCode === $('#fClass').value && p.unitCode === $('#fUnit').value) {
     if (slot === p.slot && p.slots === 1) { state.pick = null; state.autoOff = `${monday}|${$('#fClass').value}|${$('#fUnit').value}`; return renderTimetable(); }           // tap again: clear
     const sameHalf = (a, b) => (a <= LUNCH_AFTER) === (b <= LUNCH_AFTER);
@@ -568,11 +637,9 @@ function pickSlot(date, slot) {
 async function openFromForm(e) {
   e?.preventDefault();
   const date = $('#fDate').value, classCode = $('#fClass').value, unitCode = $('#fUnit').value, period = $('#fPeriod').value;
-  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = $('#fTitle').value.trim();
-  if (!date || !classCode || !unitCode || !period) { toast('Choose a class, unit and a slot on the timetable first', 'err'); return; }
-  if (kind === 'extra' && !title) { toast('Give this attendance a title, e.g. "CAT 1 make-up"', 'err'); $('#fTitle').focus(); return; }
+  const slots = Number($('#fSlots').value) === 2 ? 2 : 1, kind = chosenKind(), title = catTitles(unitTypeAt(classCode, unitCode))[period] || '';
+  if (!date || !classCode || !unitCode || !period) { toast(kind === 'cat' ? 'Choose the class, unit, title and date first' : 'Choose a class, unit and a slot on the timetable first', 'err'); return; }
   if (date > todayISO()) { toast('That day has not come yet', 'err'); return; }
-  if (kind === 'lesson' && slotNo(period) === LUNCH_SLOT) { toast('Lunch can hold a CAT or extra attendance, not a lesson', 'err'); return; }
   if (state.dirty) await saveCurrent();
   // A combined lesson opens (or starts) the register of every stream ticked, and shows them as one.
   const codes = chosenStreams(), docs = [];
@@ -597,17 +664,17 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   catch (err) { if (err.status !== 404) throw err; }
   const { week, term } = weekInfo(date);
   if (term && !week) { toast(`${fmtDate(date)} is not in a teaching week of ${term.name}`, 'err'); return null; }
-  if (kind === 'cat' && !isCatWeek(TermReport.mondayOf(date))) { toast('CAT registers are for the CAT weeks set by the MIS Officer. Use "Extra CAT attendance" for other weeks.', 'err'); return null; }
   const sameWeek = (await byPrefix('session:')).filter((s) => s.classCode === classCode && s.unitCode === unitCode
     && TermReport.mondayOf(s.date) === TermReport.mondayOf(date));
   const n = slotNo(period);
-  const clash = sameWeek.find((s) => s.date === date && (() => { const a = slotNo(s.period), b = a + (Number(s.slots) === 2 ? 1 : 0); return n <= b && n + slots - 1 >= a; })());
+  // CAT attendance has a date but no lesson time, so only lessons can want the same slot.
+  const clash = n && sameWeek.find((s) => s.date === date && slotNo(s.period) && (() => { const a = slotNo(s.period), b = a + (Number(s.slots) === 2 ? 1 : 0); return n <= b && n + slots - 1 >= a; })());
   if (clash && combining) { toast(`${who}that slot already has a register (${sessionLabel(clash)}). Untick stream ${streamLetter(classCode)} or choose another slot.`, 'err'); return null; }
   if (clash) { toast(`That slot already has a register (${sessionLabel(clash)}); opening it`); return { open: clash }; }
   if (kind === 'lesson') {
     const used = sameWeek.filter((s) => kindOf(s) === 'lesson').reduce((a, s) => a + (Number(s.slots) === 2 ? 2 : 1), 0);
     if (used + slots > MAX_LESSONS_PER_WEEK) {
-      toast(`${who}${unitCode} already has ${used} lesson(s) in ${week ? 'week ' + week : 'this week'}. The register has room for ${MAX_LESSONS_PER_WEEK} a week${slots === 2 ? ' (a double counts as two)' : ''}; open one of those instead.`, 'err');
+      toast(`${who}${unitCode} already has ${plural(used, 'lesson')} in ${week ? 'week ' + week : 'this week'}. The register has room for ${MAX_LESSONS_PER_WEEK} a week${slots === 2 ? ' (a double counts as two)' : ''}; open one of those instead.`, 'err');
       return null;
     }
   }
@@ -619,11 +686,10 @@ async function sessionFor(classCode, { date, unitCode, period, slots, kind, titl
   const cls = state.classes.find((c) => c.code === classCode);
   const marks = {}, names = {};
   for (const t of rosterFor(classCode)) { marks[t.admNo] = state.settings.defaultStatus || 'P'; names[t.admNo] = t.name; }
-  const catNo = kind === 'cat' ? (state.meta.term?.catWeeks || []).indexOf(week) + 1 : 0;
   return { doc: {
     _id: id, type: 'session', date, classCode, className: cls?.name || classCode,
-    unitCode, unitName: unit?.name || unitCode, period, slots, kind, title: kind === 'cat' ? (title || `CAT ${catNo || ''}`.trim()) : kind === 'extra' ? title : '',
-    periodLabel: slotLabel(period, slots),
+    unitCode, unitName: unit?.name || unitCode, period, slots, kind, title,
+    periodLabel: title || slotLabel(period, slots),
     termId: term?.id || '', week: week || '',
     trainerId: me()?.code || '', trainerName: trainerLabel(), deviceId: state.deviceId,
     marks, names, explicit: {}, notes: '', createdAt: nowISO(), updatedAt: nowISO(), editLog: [],
@@ -634,10 +700,11 @@ function setCurrent(doc, isNew = false) {
   state.current = doc;
   state.dirty = false;
   state.editReasonGiven = false;
-  $('#regSearch').value = ''; Tables.reset('register');
+  $('#regSearch').value = ''; state.regShow = ''; Tables.reset('register');
   $('#regNotes').value = doc.notes || '';
   setSaveState(isNew ? 'Not saved yet' : 'Saved on this device', isNew ? '' : 'ok');
   renderRegister();
+  if (regFills() && history.state?.first) history.pushState({ tab: 'mark' }, '');   // so Back has a step to come from
   $('#register').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   goLive();
 }
@@ -816,12 +883,13 @@ function renderRegister() {
   })() : () => '';
   const wk = s.week ? `Week ${s.week} ` : '';
   const day = fmtDate(s.date).replace(/, (?=[0-9]{4}$)/, ' ');
-  $('#regSub').textContent = `${s.unitName} - ${wk}(${day})${termLocked(s) ? ' - term ended, locked' : isLocked(s) ? ' - locked' : ''}`;
+  $('#regSub').textContent = `${kindOf(s) === 'lesson' ? '' : `${s.title || KIND_LABEL[kindOf(s)]} - `}${s.unitName} - ${wk}(${day})${termLocked(s) ? ' - term ended, locked' : isLocked(s) ? ' - locked' : ''}`;
   $('#register').dataset.kind = kindOf(s);
   const q = $('#regSearch').value.trim().toLowerCase();
   const order = { P: 0, L: 1, E: 2, A: 3 };
   const by = $('#regSort')?.value || 'name';
-  const all = rosterForCurrent().filter((t) => !q || t.name.toLowerCase().includes(q) || t.admNo.toLowerCase().includes(q))
+  const all = rosterForCurrent().filter((t) => (!q || t.name.toLowerCase().includes(q) || t.admNo.toLowerCase().includes(q))
+    && (!state.regShow || (s.marks?.[t.admNo] || 'none') === state.regShow))
     .sort(by === 'adm' ? (x, y) => x.admNo.localeCompare(y.admNo, undefined, { numeric: true })
       : by === 'absent' ? (x, y) => (order[s.marks?.[y.admNo]] ?? -1) - (order[s.marks?.[x.admNo]] ?? -1) || x.name.localeCompare(y.name)
         : (x, y) => x.name.localeCompare(y.name))
@@ -836,14 +904,14 @@ function renderRegister() {
       <div class="seg" role="group" aria-label="Status for ${esc(t.name)}">
         ${Object.keys(STATUSES).map((k) => `<button type="button" data-s="${k}" class="${st === k ? 'on' : ''}" title="${STATUSES[k]}" aria-pressed="${st === k}">${k}</button>`).join('')}
       </div></li>`;
-  }).join('') : q ? '<li class="empty">No trainees match.</li>'
+  }).join('') : q || state.regShow ? '<li class="empty">Nobody here.</li>'
     : `<li class="empty roster-empty"><b>No students on ${esc(s.classCode)}'s list on this device yet.</b>
       <span>Tap <b>Download class lists</b>. If it stays empty, the MIS Officer needs to upload this class's register, with stream ${esc(s.classCode.split(' ').pop())} ticked.</span>
       <button type="button" class="btn" data-action="pull-roster">Download class lists</button></li>`;
   renderCounts();
   const log = s.editLog || [];
   $('#editLogInfo').textContent = log.length
-    ? `Edited after locking ${log.length} time(s). Last: ${fmtTime(log[log.length - 1].at)} by ${log[log.length - 1].by} - "${log[log.length - 1].reason}"`
+    ? `Edited after locking ${plural(log.length, 'time')}. Last: ${fmtTime(log[log.length - 1].at)} by ${log[log.length - 1].by} - "${log[log.length - 1].reason}"`
     : '';
 }
 
@@ -861,9 +929,9 @@ function renderCounts() {
   const roster = rosterForCurrent();
   const c = { P: 0, A: 0, L: 0, E: 0, none: 0 };
   for (const t of roster) { const v = s.marks?.[t.admNo]; if (c[v] !== undefined) c[v]++; else c.none++; }
-  $('#counts').innerHTML = Object.keys(STATUSES).map((k) => `<span class="chip ${k}">${STATUSES[k]} ${c[k]}</span>`).join('')
-    + (c.none ? `<span class="chip">Unmarked ${c.none}</span>` : '')
-    + `<span class="chip">Total ${roster.length}</span>`;
+  // Shown by finder.js as the thin line above the list: tap one to see only those students.
+  $('#counts').innerHTML = [['P', 'g'], ['L', 'a'], ['A', 'r'], ['E', 'b'], ['none', 'n']].map(([k, colour]) => `<button type="button" data-regshow="${k}" data-c="${colour}" data-n="${c[k]}" aria-pressed="${state.regShow === k}">${STATUSES[k] || 'Not marked'}</button>`).join('')
+    + `<button type="button" data-regshow="" data-all aria-pressed="${!state.regShow}">All</button>`;
 }
 
 async function ensureEditable() {
@@ -894,10 +962,34 @@ async function setMark(adm, status, { rerender = true } = {}) {
 async function setAll(status) {
   if (!state.current) return;
   if (!(await ensureEditable())) return;
-  for (const t of rosterForCurrent()) { state.current.marks[t.admNo] = status; state.current.names[t.admNo] = t.name; stampMark(state.current, t.admNo); }
-  state.current.explicit = {}; // "All present/absent" sets the default; QR check-ins can still change it
+  const s = state.current, at = nowISO();
+  const roster = rosterForCurrent();
+  const before = roster.map(({ admNo }) => ({ admNo, mark: s.marks[admNo] || '', explicit: !!s.explicit?.[admNo] }));
+  for (const t of roster) { s.marks[t.admNo] = status; s.names[t.admNo] = t.name; stampMark(s, t.admNo, at); }
+  s.explicit = {}; // "All present/absent" sets the default; QR check-ins can still change it
   renderRegister();
   markDirty();
+  const said = `Everyone marked ${STATUSES[status].toLowerCase()}`;
+  if (before.every((b) => b.mark === status && !b.explicit)) { toast(said, 'ok'); return; }
+  // A mark can be changed later but never taken back once it is sent, so a register with unmarked students waits for the Undo.
+  if (before.some((b) => !b.mark)) { clearTimeout(saveTimer); saveTimer = setTimeout(saveCurrent, UNDO_MS + 500); }
+  toast(said, 'ok', { label: 'Undo', run: () => undoAll(registerKeyOf(s), status, at, before) });
+}
+const registerKeyOf = (s) => `${s._id}|${s.classCode}`;
+/** Puts back the marks from before "All present/absent". A student marked or checked in since then keeps the newer mark. */
+function undoAll(key, status, at, before) {
+  const s = state.current;
+  if (!s || registerKeyOf(s) !== key) { toast('Open that register again to change its marks', 'err'); return; }
+  s.explicit = s.explicit || {};
+  for (const b of before) {
+    if (s.marks[b.admNo] !== status || s.marksAt?.[b.admNo] !== at) continue;
+    if (b.mark) { s.marks[b.admNo] = b.mark; stampMark(s, b.admNo); }   // stamped now, so it also wins on the server and the trainer's other devices
+    else { delete s.marks[b.admNo]; delete s.marksAt[b.admNo]; }
+    if (b.explicit) s.explicit[b.admNo] = true;
+  }
+  renderRegister();
+  markDirty();
+  toast('The marks are back as they were', 'ok');
 }
 
 let saveTimer;
@@ -953,7 +1045,9 @@ async function doSave() {
 async function closeRegister() {
   if (state.dirty) await saveCurrent();
   state.current = null;
+  $('#toast button')?.remove();   // Undo works on the open register only
   renderRegister();
+  if (chosenKind() === 'cat') renderCatForm();   // the register just marked joins the list
 }
 
 /* ---------------- adding a student while marking (pending until the MIS Officer approves) ---------------- */
@@ -1132,7 +1226,9 @@ async function openSessionById(id) {
   const monday = TermReport.mondayOf(doc.date);
   if (![...$('#fWeek').options].some((o) => o.value === monday)) $('#fWeek').insertAdjacentHTML('beforeend', `<option value="${monday}">Week of ${esc(fmtShort(monday))}</option>`);
   $('#fWeek').value = monday;
-  state.pick = null; renderKind();
+  state.pick = null;
+  $(`input[name="fKind"][value="${kindOf(doc) === 'lesson' ? 'lesson' : 'cat'}"]`).checked = true;
+  renderKind();
   setCurrent(await withPartners(doc));
 }
 
@@ -1171,12 +1267,12 @@ async function reportSource(classCode, unitCode) {
     if (!mine || String(l.updatedAt) > String(mine.updatedAt)) byId.set(l.id, { ...l, local: false });
   }
   const all = [...byId.values()];
-  // The term register is lessons only; CATs and extra CAT attendance are listed on their own.
+  // The term register is lessons only; CAT attendance is listed on its own.
   return { unit, lessons: all.filter((l) => kindOf(l) === 'lesson'), assessments: all.filter((l) => kindOf(l) !== 'lesson'), server, localCount: local.length };
 }
 
 async function renderReport() {
-  if (state.reportMode === 'absences') return window.Alerts?.render();   // Absences is its own Report(s) section
+  if (state.reportMode === 'absences') return window.Alerts?.render();   // Absences is its own Reports section
   if (state.reportMode === 'marks') return Marks.render();
   if (state.reportMode === 'analysis') return window.Analysis?.render();
   const codes = reportCodes(), unitCode = $('#rUnit').value;
@@ -1205,9 +1301,11 @@ async function renderReport() {
   const localCount = parts.reduce((a, p) => a + p.src.localCount, 0), servers = parts.map((p) => p.src.server);
   $('#reportSource').textContent = (servers.every(Boolean)
     ? (servers.some((s) => s.cached) ? `From the server as of ${fmtTime(servers.find((s) => s.cached).cached)}` : 'Up to date with the server')
-      + (localCount ? ` - includes this device's ${localCount} register(s)` : '')
+      + (localCount ? ` - includes this device's ${plural(localCount, 'register')}` : '')
     : localCount ? 'From the registers on this device (connect to include other devices)' : (p0.mine ? 'No lessons marked yet for this unit this term.' : 'Connect to the internet to load this report.'))
     + (one ? '' : ' - Choose one stream to submit or approve its register.');
+  // Nothing to act on when it is all up to date: it is read under "?" then.
+  $('#reportSource').classList.toggle('help', servers.every((x) => x && !x.cached));
   if (!r.list.length) {
     $('#reportSummary').innerHTML = `<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg><b>No trainees in this class yet</b><span>Once the class list is loaded, the register shows up here.</span></div>`;
     $('#reportControls').hidden = true; $('#reportLegend').hidden = true; $('#signoffCard').hidden = true; $('#catCard').hidden = true;
@@ -1217,17 +1315,11 @@ async function renderReport() {
   const helds = parts.map((p) => p.r.lessonsHeld), same = new Set(helds).size === 1;
   $('#reportSummary').innerHTML = `
     <div class="stat"><b>${same ? helds[0] : helds.join(' / ')}</b><span>Lessons recorded${same ? '' : ` (${parts.map((p) => p.letter).join(' / ')})`}</span></div>
-    <div class="stat"><b>${r.list.length}</b><span>Trainees${one ? '' : ` in ${parts.length} streams`}</span></div>
-    <div class="stat"><b>${r.avg}%</b><span>Average attendance</span></div>
-    <div class="stat ${r.below ? 'warn' : ''}"><b>${r.below}</b><span>Below ${r.threshold}%</span></div>`;
+    <div class="stat"><b>${r.avg}%</b><span>Average attendance</span></div>`;   // how many students, and how many are below the minimum, are said by the finder
   $('#reportControls').hidden = false;
-  $('#chipBelow').textContent = `Below ${r.threshold}% (${r.below})`;
-  const pendingN = r.list.filter((x) => x.pending).length;
-  $('#chipPending').textContent = `Pending (${pendingN})`;
-  $('#chipPending').hidden = !pendingN;
-  $$('.chipbtn').forEach((b) => b.classList.toggle('on', b.dataset.filter === state.reportFilter));
+  drawReportStatus(r);
   $('#legendHours').textContent = `Late counts - ${r.latePct}%, Excused counts - ${r.excusedPct}%`;
-  $('#legendCat').hidden = !TermReport.catMap(r).size;
+  $('#legendCat').hidden = !r.cats.length;
   $('#reportLegend').hidden = false;
   drawReportBody();
   if (one) renderSignoff();
@@ -1238,7 +1330,7 @@ async function renderReport() {
 async function reportPart(classCode, unitCode) {
   const src = await reportSource(classCode, unitCode);
   const unit = src.unit || {};
-  const mine = !state.reportTerm && isMyUnit(unit) && (hasRole('TRAINER') || hasRole('HOD'));
+  const mine = !state.reportTerm && !unit.ended && isMyUnit(unit) && (hasRole('TRAINER') || hasRole('HOD'));
   const trainer = mine ? { latePct: state.settings.latePct, excusedPct: state.settings.excusedPct }
     : (state.meta.staff?.[unit.trainerCode] || { latePct: 50, excusedPct: 100 });
   const aliases = {};
@@ -1250,8 +1342,6 @@ async function reportPart(classCode, unitCode) {
     roster: rosterFor(classCode), aliases, rejected,
     lessonHours: src.server?.term?.lessonHours || (!state.reportTerm && state.meta.term?.lessonHours) || (unit.hoursPerWeek || 3) / (unit.lessonsPerWeek || 2),
     latePct: trainer.latePct, excusedPct: trainer.excusedPct, threshold,
-    // CAT weeks have no lessons: the register shows each as one "CAT 1" column, dated from the CAT registers.
-    catWeeks: (state.reportTerm ? src.server?.term?.catWeeks : src.server?.term?.catWeeks || state.meta.term?.catWeeks) || [],
     assessments: src.assessments,
   });
   return { classCode, letter: streamLetter(classCode) || classCode, src, unit, mine, r };
@@ -1260,12 +1350,10 @@ async function reportPart(classCode, unitCode) {
 function mergeReports(parts) {
   const list = parts.flatMap((p) => p.r.list.map((x) => ({ ...x, stream: p.letter })));
   const withPct = list.filter((x) => x.pct !== null);
-  // A CAT week is one column only if no stream had lessons in it; its dates are every stream's.
-  const cats = parts[0].r.cats.map((c) => {
-    const all = parts.map((p) => p.r.cats.find((x) => x.w === c.w)).filter(Boolean);
-    return { ...c, merge: all.length === parts.length && all.every((x) => x.merge), dates: [...new Set(all.flatMap((x) => x.dates))].sort() };
-  });
-  return { ...parts[0].r, list, cats, overflow: parts.flatMap((p) => p.r.overflow), lessonsHeld: Math.max(...parts.map((p) => p.r.lessonsHeld)),
+  // A week has as many columns as the stream with the most lessons; the same CAT in the same week is one column for all.
+  const cats = [...new Map(parts.flatMap((p) => p.r.cats).map((c) => [c.key, c])).values()];
+  const used = parts[0].r.used.map((_, w) => Math.max(...parts.map((p) => p.r.used[w] || 0)));
+  return { ...parts[0].r, list, cats, used, overflow: parts.flatMap((p) => p.r.overflow), lessonsHeld: Math.max(...parts.map((p) => p.r.lessonsHeld)),
     avg: withPct.length ? Math.round(withPct.reduce((a, x) => a + x.pct, 0) / withPct.length) : 0, below: list.filter((x) => x.below).length };
 }
 
@@ -1291,41 +1379,48 @@ async function toggleReportLock(action) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-/** CATs and extra CAT attendance for this class and unit (not part of the term register's hours). */
+/** One row for each CAT register, by date. The lesson time shows on those made before 4.82, which had one. */
+const catRows = (list) => [...list].sort((a, b) => (a.date + a.period).localeCompare(b.date + b.period)).map((l) => {
+  const v = Object.values(l.marks || {}), time = /(Lessons? \d|Lunch).*$/.exec(l.period)?.[0];
+  const sat = v.filter((x) => x === 'P' || x === 'L').length;
+  return `<li><button type="button" class="mrow" ${l.local ? `data-session="${esc(l.id)}"` : 'disabled'}>
+      <span><b>${esc(l.title || KIND_LABEL[kindOf(l)])}</b><small>${esc(fmtDate(l.date))}${time ? ` - ${esc(time)}` : ''}${l.local ? '' : ' - marked on another device'}</small></span>
+      <span class="pill ${kindOf(l)}">${sat} sat - ${v.filter((x) => x === 'A').length} absent</span></button></li>`;
+}).join('');
+/** CAT attendance for this class and unit (not part of the term register's hours). */
 function renderCats(list, roster) {
   const card = $('#catCard');
-  if (!list.length) { card.hidden = true; return; }
-  const rows = [...list].sort((a, b) => (a.date + a.period).localeCompare(b.date + b.period)).map((l) => {
-    const v = Object.values(l.marks || {});
-    const sat = v.filter((x) => x === 'P' || x === 'L').length;
-    return `<li><button type="button" class="mrow" ${l.local ? `data-session="${esc(l.id)}"` : 'disabled'}>
-      <span><b>${esc(l.title || KIND_LABEL[kindOf(l)])}</b><small>${esc(fmtDate(l.date))} - ${esc(String(l.period).replace(/^.*?\s[·-]\s(?=Lesson)/, ''))}${l.local ? '' : ' - marked on another device'}</small></span>
-      <span class="pill ${kindOf(l)}">${sat} sat - ${v.filter((x) => x === 'A').length} absent</span></button></li>`;
-  }).join('');
-  card.hidden = false;
-  card.innerHTML = `<h2>CATs and extra attendance</h2><p class="muted small">Recorded separately: these do not count in the term register's hours. ${roster.length} on the class list.</p><ul class="mlist">${rows}</ul>`;
+  card.hidden = !list.length;
+  if (list.length) card.innerHTML = `<h2>CAT Attendances</h2><p class="muted small">Recorded separately: these do not count in the term register's hours. ${roster.length} on the class list.</p><ul class="mlist">${catRows(list)}</ul>`;
 }
 
 function reportView() {
   return state.settings.reportView || (matchMedia('(min-width: 900px)').matches ? 'sheet' : 'list');
 }
+/** The parts of the term register: below the minimum, between it and 90%, 90% up, and no lessons yet. */
+const registerPart = (x, min) => (x.pct === null ? 'none' : x.below ? 'low' : x.pct < Math.max(90, min) ? 'mid' : 'high');
+function drawReportStatus(r) {
+  const of = (k) => r.list.filter((x) => (k === 'pending' ? x.pending : registerPart(x, r.threshold) === k)).length, t = r.threshold;
+  const list = [['low', `Below ${t}%`, 'r'], ...(t < 90 ? [['mid', `${t} to 89%`, 'a']] : []), ['high', `${Math.max(90, t)}% up`, 'g'], ['none', 'No lessons', 'n'], ['pending', 'Waiting for approval', '']];
+  if (state.reportFilter && !of(state.reportFilter)) state.reportFilter = '';
+  $('#repStatus').innerHTML = '<option value="">All</option>' + list.map(([k, label, colour]) => `<option value="${k}" data-n="${of(k)}"${colour ? ` data-c="${colour}"` : ''}${k === state.reportFilter ? ' selected' : ''}>${label}</option>`).join('');
+}
 function drawReportBody() {
   const rep = state.report; if (!rep) return;
   const { r } = rep;
   let list = r.list;
-  if (state.reportFilter === 'below') list = list.filter((x) => x.below);
-  if (state.reportFilter === 'pending') list = list.filter((x) => x.pending);
-  // The order: tap a heading in the sheet view, or use the Sort choice; both set the same thing.
+  const q = $('#repSearch').value.trim().toLowerCase();
+  if (q) list = list.filter((x) => `${x.name} ${x.admNo}`.toLowerCase().includes(q));
+  if (state.reportFilter) list = list.filter((x) => (state.reportFilter === 'pending' ? x.pending : registerPart(x, r.threshold) === state.reportFilter));
+  // The order: tap a heading in the sheet view, or the order above the list; both set the same thing.
   list = Tables.sort('report', list, { adm: (x) => x.admNo, name: (x) => x.name, pct: (x) => x.pct, possible: (x) => x.possible, actual: (x) => x.actual }, 'adm');
   list.forEach((x, i) => { x.sn = i + 1; });
-  const ord = Tables.sortState('report', 'adm');
-  $('#rSort').value = ord.dir === 1 && { adm: 'list', name: 'name', pct: 'pct' }[ord.col] || 'custom';
-  const view = reportView(), cats = TermReport.catMap(r);
+  const view = reportView(), weeks = TermReport.columns(r);
   const tgl = $('#viewToggle');
   tgl.querySelector('use').setAttribute('href', view === 'sheet' ? '#i-rows' : '#i-grid');
   tgl.querySelector('span').textContent = view === 'sheet' ? 'List view' : 'Sheet view';
   const warn = r.overflow.length
-    ? `<p class="card warn-banner">${r.overflow.length} lesson(s) are not on the register: ${r.overflow.slice(0, 3).map((l) => esc(fmtShort(l.date) + ' ' + l.period)).join(', ')}${r.overflow.length > 3 ? '…' : ''}. They fall outside the term's 12 weeks or go past 3 lessons in one week (a double counts as two).</p>` : '';
+    ? `<p class="card warn-banner">${r.overflow.length} lesson(s) are not on the register: ${r.overflow.slice(0, 3).map((l) => esc(fmtShort(l.date) + ' ' + l.period)).join(', ')}${r.overflow.length > 3 ? '…' : ''}. They fall outside the term's 12 weeks or go past 5 lessons in one week (a double counts as two).</p>` : '';
   if (view === 'sheet') {
     const th = (col, label, cls, extra) => Tables.th('report', col, label, cls, extra);
     $('#reportBody').innerHTML = warn + `<div class="card sheet-wrap">${TermReport.sheetTable({ ...r, list: Tables.slice('report', list) }, esc, th)}</div>${Tables.bar('report', list)}`;
@@ -1334,9 +1429,9 @@ function drawReportBody() {
   $('#reportBody').innerHTML = warn + (list.length ? `<ul class="card rlist">${Tables.slice('report', list).map((x) => `
     <li class="rrow${x.below ? ' below' : ''}">
       <div class="rinfo"><b>${esc(x.name)}${x.stream ? ` <span class="stag" title="Stream">${esc(x.stream)}</span>` : ''}${x.pending ? ' <span class="ptag">Pending</span>' : ''}</b>
-        <span class="tadm">${esc(x.admNo)}</span>${TermReport.strip(x.cells, cats)}</div>
+        <span class="tadm">${esc(x.admNo)}</span>${TermReport.strip(x, weeks)}</div>
       <div class="rpct"><b>${x.pct === null ? '–' : x.pct + '%'}</b><span>${x.actual}/${x.possible} h</span></div>
-    </li>`).join('')}</ul>${Tables.bar('report', list)}` : '<p class="empty">Nobody matches this filter.</p>');
+    </li>`).join('')}</ul>${Tables.bar('report', list)}` : '<p class="empty">Nobody here.</p>');
 }
 
 /* Sign-off: the trainer submits the term register; the HOD approves or returns it. */
@@ -1390,7 +1485,7 @@ async function decideSignoff(decision) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-/** Opens a class and unit's marksheet in Reports (from Manage - Marksheets). */
+/** Opens a class and unit's marksheet in Reports (from Manage). */
 window.openMarks = (cls, unit) => {
   switchTab('reports');
   const sel = $('#rClass');
@@ -1560,7 +1655,7 @@ function googleMessage(html) {
 async function api(action, body = {}) {
   if (!state.auth?.token) { showSignin(); throw new Error('Sign in first'); }
   const used = state.auth.token;
-  const res = await callSheets('POST', { action, auth: used, ...body });
+  const res = await callSheets('POST', { action, auth: used, ...(asTrainer() ? { as: 'trainer' } : {}), ...body });
   // A reply to a request sent before a PIN change carries the old sign-in: ignore it rather than sign out.
   if (res && res.authError) { if (state.auth?.token === used) showSignin(res.error); throw new Error(res.error); }
   if (res && res.mustChange) { showSignin(); showPinForm(); throw new Error(res.error); }
@@ -1672,7 +1767,7 @@ async function takeServerCopy(x) {
 }
 /** The trainer's registers that reached the server from their other devices since the last time. */
 async function pullMine({ force = false } = {}) {
-  if (!state.auth || state.auth.mustChange || !navigator.onLine || !(hasRole('TRAINER') || hasRole('HOD'))) return 0;
+  if (!state.auth || state.auth.mustChange || !navigator.onLine || !(holds('TRAINER') || holds('HOD'))) return 0;
   if (!force && Date.now() - (pullMine.at || 0) < 2 * 60e3) return 0;
   pullMine.at = Date.now();
   const key = `${serverUrl()}|${me()?.code || ''}`;
@@ -1715,7 +1810,7 @@ async function dropLocal(ids) {
 }
 async function deleteRegisters(ids) {
   ids = [...new Set(ids)];
-  const out = { deleted: 0, failed: [], waiting: 0 };
+  const out = { deleted: 0, ids: [], failed: [], waiting: 0 };
   if (!ids.length) return out;
   if (state.dirty) await saveCurrent();
   let gone = [];
@@ -1730,7 +1825,7 @@ async function deleteRegisters(ids) {
     gone = ids.filter((id) => !map[id]);
     out.waiting = ids.length - gone.length;
   }
-  out.deleted = await dropLocal(gone);
+  out.deleted = await dropLocal(gone); out.ids = gone;
   renderTimetable(); refreshPending();
   return out;
 }
@@ -1756,32 +1851,33 @@ ${DEL_WARN}`)) return;
   try { deletedToast(await deleteRegisters(ids)); } catch (e) { toast(e.message, 'err'); }
 }
 /** The registers on this device for the chosen class and unit, newest first, to tick and delete together. */
-const delPicked = new Set();
+let delRows = [];
 async function openDeleteList() {
   const cls = $('#fClass').value, unit = $('#fUnit').value;
   if (!cls || !unit) { toast('Choose the class and unit first', 'err'); return; }
   if (state.dirty) await saveCurrent();
-  delPicked.clear();
+  Picks.clear('del');
   await drawDeleteList();
   $('#delRegsDialog').showModal();
 }
+Picks.on('del', { root: '#delRegsBody .del-list', noun: 'register', all: () => delRows, match: () => delRows, draw: () => {},
+  acts: () => [{ k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, size: 50, offline: true, after: drawDeleteList, say: (rows) => (rows.length === 1 ? DEL_WARN : DEL_WARN_MANY),
+    call: async (ids) => {
+      const r = await deleteRegisters(ids);
+      return { done: r.ids, failed: [...r.failed, ...(r.waiting ? ids.filter((id) => !r.ids.includes(id)).map((id) => ({ id, error: 'It is on the server already: deleting it needs internet' })) : [])] };
+    } }] });
 async function drawDeleteList() {
   const cls = $('#fClass').value, unit = $('#fUnit').value;
   const list = (await byPrefix('session:')).filter((s) => s.classCode === cls && s.unitCode === unit)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || slotNo(a.period) - slotNo(b.period));
   const uname = (unitsFor(cls).find((u) => u.code === unit) || {}).name || unit;
   const day = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  const rows = list.map((s) => {
-    const c = countMarks(s), wk = s.week ? `Week ${s.week} - ` : '';
-    return `<li><label><input type="checkbox" data-delpick="${esc(s._id)}"${delPicked.has(s._id) ? ' checked' : ''}>
-      <span><b>${esc(wk + day(s.date))} - ${esc(sessionLabel(s))}</b><small>${c.P + c.L}/${c.P + c.L + c.A + c.E} present${termLocked(s) ? ' - term ended' : ''}</small></span></label></li>`;
-  }).join('');
-  const n = delPicked.size;
+  delRows = list.map((s) => { const c = countMarks(s); return { id: s._id, name: `${s.week ? `Week ${s.week} - ` : ''}${day(s.date)} - ${sessionLabel(s)}`, sub: `${c.P + c.L}/${c.P + c.L + c.A + c.E} present${termLocked(s) ? ' - term ended' : ''}` }; });
   $('#delRegsBody').innerHTML = `<div class="scan-head"><strong>Delete registers - ${esc(cls)} - ${esc(unit)}</strong><button type="button" class="btn small ghost" data-delclose>Close</button></div>
-    <p class="muted small">${esc(uname)}. Tick the registers marked by mistake. ${DEL_WARN_MANY}</p>
-    ${list.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-delall${n && n === list.length ? ' checked' : ''}><span>Select all ${list.length}</span></label>
-      <button type="button" class="btn small danger solid" data-delgo${n ? '' : ' disabled'}>Delete selected${n ? ` (${n})` : ''}</button></div>
-      <ul class="del-list">${rows}</ul>` : '<p class="muted">No registers for this class and unit on this device.</p>'}`;
+    <p class="muted small">${esc(uname)}. Tick the registers marked by mistake.</p>
+    ${list.length ? `<div class="pk-line">${Picks.head('del', '<span role="status" data-pkn="del"></span>')}</div>
+      <ul class="del-list">${delRows.map((r) => `<li data-pktap>${Picks.box('del', r.id, r.name)}<span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span></li>`).join('')}</ul>` : '<p class="muted">No registers for this class and unit on this device.</p>'}`;
+  Picks.sync();
 }
 
 async function pendingSessions() {
@@ -1809,7 +1905,7 @@ async function refreshPending() {
   const warn = $('#syncWarn');
   if (days >= 2) {
     warn.hidden = false;
-    warn.textContent = `${pending.length} register(s) not sent for ${days} days${qr ? ` (${qr} with student QR check-ins waiting to be verified)` : ''}. They are safe on this device and will be sent when the device is online.`;
+    warn.textContent = `${plural(pending.length, 'register')} not sent for ${days} days${qr ? ` (${qr} with student QR check-ins waiting to be verified)` : ''}. They are safe on this device and will be sent when the device is online.`;
   } else if (state.storage === 'not-protected' && n) {
     warn.hidden = false;
     warn.textContent = 'Install this app (Browser menu → Add to Home screen) so the device keeps unsent registers safely.';
@@ -1887,7 +1983,7 @@ async function syncSheets({ silent = false, pull = true, force = !silent } = {})
     // Registers this trainer made on another device come down first, so nothing here is sent over them.
     const fromOthers = await pullMine({ force: !silent }).catch((e) => { console.warn('pull', e); return 0; });
     await pushPending();
-    if (locked) toast(`${locked} register(s) from a term that has ended were not changed: they are locked. The HOD or MIS Officer can unlock them.`, 'err');
+    if (locked) toast(`${plural(locked, 'register')} from a term that has ended not changed, because the term is locked. The HOD or MIS Officer can unlock it.`, 'err');
     await Marks.syncAll({ quiet: true }).catch(() => {});
     const reqs = await pushRequests();
     const qrUpdated = pull ? await pullCheckins() : 0; // uploads alone skip fetching; the live pulse handles that
@@ -1896,14 +1992,14 @@ async function syncSheets({ silent = false, pull = true, force = !silent } = {})
     renderSheetsStatus();
     if (!silent) {
       const parts = [];
-      if (sent) parts.push(`Sent ${sent} register(s)`);
-      if (fromOthers) parts.push(`${fromOthers} register(s) brought in from your other devices`);
-      if (reqs) parts.push(`${reqs} added student(s) sent to the MIS Officer`);
-      if (qrUpdated) parts.push(`QR check-ins added to ${qrUpdated} register(s)`);
+      if (sent) parts.push(`Sent ${plural(sent, 'register')}`);
+      if (fromOthers) parts.push(`${plural(fromOthers, 'register')} brought in from your other devices`);
+      if (reqs) parts.push(`${plural(reqs, 'added student')} sent to the MIS Officer`);
+      if (qrUpdated) parts.push(`QR check-ins added to ${plural(qrUpdated, 'register')}`);
       toast(parts.join(' - ') || 'Everything is already sent', 'ok');
     }
   } catch (e) {
-    showSyncStatus(`Sync stopped${sent ? ` after ${sent} register(s)` : ''}: ${e.message}`);
+    showSyncStatus(`Sync stopped${sent ? ` after ${plural(sent, 'register')}` : ''}: ${e.message}`);
     if (!silent) toast('Sync failed: ' + e.message, 'err');
   } finally {
     state.syncing = false;
@@ -1941,7 +2037,7 @@ async function pullRoster({ silent = false } = {}) {
     const log0 = await getLocal('syncLog');
     // Background checks send the version this device has; the server then answers "unchanged" in a few bytes.
     const have = silent && state.trainees.length && log0.rosterServer === serverUrl() ? log0.rosterVersion || '' : '';
-    const res = await api('roster', have ? { version: have } : {});
+    const res = await api('roster', have ? { version: have, parts: 1 } : {});
     if (!res.ok) throw new Error(res.error || 'Could not read the class lists');
     if (res.unchanged) {
       if (res.me) await saveAuth({ ...state.auth, staff: { ...state.auth.staff, ...res.me, roles: res.me.roles } });
@@ -1949,12 +2045,12 @@ async function pullRoster({ silent = false } = {}) {
       renderSheetsStatus();
       return;
     }
-    if (!(res.trainees || []).length && state.trainees.length) throw new Error('the server has no students yet — kept the class lists already on this device');
-    const r = await replaceRoster(res);
+    if (!res.partial && !(res.trainees || []).length && state.trainees.length) throw new Error('the server has no students yet — kept the class lists already on this device');
+    const r = await replaceRoster(res, res.partial ? new Set(res.partial) : null);
     await applyReset(res.resetAt);
     await updateLocal('meta', (d) => {
       Object.assign(d, { term: res.term || null, weeks: res.weeks || [], pending: res.pending || [], rejected: res.rejected || [], aliases: res.aliases || [], staff: res.staff || {},
-        terms: res.terms || [], unlocks: res.unlocks || [], archived: res.archived || [], streamMates: res.streamMates || [] });
+        terms: res.terms || [], unlocks: res.unlocks || [], ...(res.partial ? {} : { archived: res.archived || [] }), streamMates: res.streamMates || [], ended: res.ended || [] });
     });
     // Students this device added: done once the MIS Officer has decided (on the list, rejected or merged).
     const stillPending = new Set((res.pending || []).map((p) => `${p.classCode}|${lower(p.admNo)}`));
@@ -1971,10 +2067,9 @@ async function pullRoster({ silent = false } = {}) {
     applyRoles();
     if (state.current) renderRegister();
     renderSheetsStatus();
-    // Manage drawn before the lists arrived: its class and unit choices fill in now.
-    if ($('#cdClass') && !$('#cdClass').value) window.Admin?.redrawCandidates?.();
-    if ($('#m-bulk') && !$('#m-bulk [data-bkpick]')) window.Bulk?.redraw();
-    if (!silent) toast(`Class lists saved: ${markClasses().length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
+    // Manage shows names and classes from these lists.
+    window.Admin?.listsCame?.();
+    if (!silent) toast(`Class lists saved: ${markClasses(ownUnits()).length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
   } catch (e) {
     showSyncStatus('Class list download failed: ' + e.message);
     if (!silent) toast(e.message, 'err');
@@ -2095,7 +2190,7 @@ async function openLessonQR() {
       const t = await qrToken(s.qr.secret, s._id, w);
       // A combined lesson: each other stream's code too, so every student checks in to their own stream's register.
       const xs = s._parts ? Object.fromEntries(await Promise.all(s._parts.slice(1).map(async (p) => [p.classCode, await qrToken(s.qr.secret, p._id, w)]))) : null;
-      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
+      const url = studentPageUrl() + '#l=' + b64url({ v: 1, s: s._id, c: s.classCode, un: (kindOf(s) === 'lesson' || CAT_TITLES[s.period] ? '' : (s.title || 'CAT') + ' - ') + s.unitName, p: kindOf(s) !== 'lesson' && CAT_TITLES[s.period] ? sessionLabel(s) : slotLabel(s.period, Number(s.slots) === 2 ? 2 : 1), n: s.trainerName, u: serverUrl(), w, t, ...(xs ? { x: xs } : {}) });
       const box = $('#lessonQrCode');
       box.innerHTML = qrSvg(url, 6);
       box.dataset.url = url;
@@ -2220,56 +2315,12 @@ async function pullCheckins() {
     // Ask again from 2 minutes earlier next time, so nothing written at the same moment is missed.
     await updateLocal('syncLog', (d) => { d.checkinsSince = new Date(new Date(res.serverTime).getTime() - 120000).toISOString(); d.checkinsServer = serverUrl(); });
   }
-  if (newOnOpen) { toast(`${newOnOpen} student(s) checked in by QR`, 'ok'); renderQrLive(); navigator.vibrate?.(40); }
+  if (newOnOpen) { toast(`${plural(newOnOpen, 'student')} checked in by QR`, 'ok'); renderQrLive(); navigator.vibrate?.(40); }
   return changed;
 }
 
 /* ---------------- sign-in ---------------- */
-function showSignin(message = '') {
-  $('#signin').hidden = false;
-  document.body.classList.add('locked');
-  $('#signinForm').hidden = false;
-  $('#pinForm').hidden = true;
-  $('#siMsg').textContent = message || (!navigator.onLine ? 'Connect to the internet to sign in.' : '');
-  if (state.auth?.staff?.code && !$('#siCode').value) $('#siCode').value = state.auth.staff.code;
-}
-function showPinForm() {
-  $('#signin').hidden = false;
-  document.body.classList.add('locked');
-  $('#signinForm').hidden = true;
-  $('#pinForm').hidden = false;
-  $('#pinMsg').textContent = '';
-  setTimeout(() => $('#newPin').focus(), 50);
-}
-function hideSignin() { $('#signin').hidden = true; document.body.classList.remove('locked'); }
-
-async function signIn(e) {
-  e.preventDefault();
-  const code = $('#siCode').value.trim(), pin = $('#siPin').value.trim();
-  const btn = $('#siBtn'); btn.disabled = true; $('#siMsg').textContent = 'Signing in…';
-  try {
-    const res = await callSheets('POST', { action: 'login', staff: code, pin });
-    if (!res.ok) throw new Error(res.error);
-    $('#siPin').value = '';
-    await saveAuth({ token: res.token, staff: res.staff, mustChange: res.mustChange });
-    if (res.mustChange) { showPinForm(); return; }
-    await afterSignIn();
-  } catch (err) { $('#siMsg').textContent = err.message; }
-  finally { btn.disabled = false; }
-}
-async function savePin(e) {
-  e.preventDefault();
-  const a = $('#newPin').value.trim(), b = $('#newPin2').value.trim();
-  if (a !== b) { $('#pinMsg').textContent = 'The two PINs are different.'; return; }
-  try {
-    const res = await callSheets('POST', { action: 'setPin', auth: state.auth.token, newPin: a });
-    if (!res.ok) throw new Error(res.error);
-    $('#newPin').value = ''; $('#newPin2').value = '';
-    await saveAuth({ token: res.token, staff: res.staff, mustChange: false });
-    toast('PIN saved', 'ok');
-    await afterSignIn();
-  } catch (err) { $('#pinMsg').textContent = err.message; }
-}
+// The sign-in screens (pick your profile, number pad, choosing a PIN) are in signin.js.
 function homeTab() {
   if (hasRole('GUEST') && !['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'].some(hasRole)) return 'sumprac';   // a guest only enters practical marks
   if (markableUnits().length) return 'mark';
@@ -2289,10 +2340,12 @@ async function afterSignIn() {
 }
 async function signOut() {
   const pending = (await pendingSessions()).length;
-  if (!confirm(pending ? `${pending} register(s) are not sent yet. They stay on this device and are sent after you sign in again. Sign out?` : 'Sign out of this device?')) return;
+  if (!confirm(pending ? `${plural(pending, 'register')} not sent yet. Unsent registers stay on this device and are sent after you sign in again. Sign out?` : 'Sign out of this device?')) return;
   await saveAuth(null);
   PoeStaff.reset();
+  Tools.reset();
   Notices.reset();
+  Admin.forget();
   showSignin();
 }
 
@@ -2323,7 +2376,7 @@ async function importBackup(file) {
 
 async function wipeData() {
   const pending = (await pendingSessions()).length;
-  const warn = pending ? `\n\n${pending} register(s) have NOT been synced and will be lost.` : '';
+  const warn = pending ? `\n\n${plural(pending, 'register')} NOT synced yet will be lost.` : '';
   if (!confirm('Erase all attendance data and settings from this device?' + warn)) return;
   if (pending && prompt('Type ERASE to confirm') !== 'ERASE') return;
   await db.destroy();
@@ -2338,26 +2391,72 @@ async function renderDbInfo() {
 }
 
 /* ---------------- tabs, roles, network, wiring ---------------- */
-function switchTab(name) {
+function switchTab(name, fromBack = false) {
   const btn = $(`.tabs button[data-tab="${name}"]`);
-  if (!btn || btn.hidden) name = !$('.tabs button[data-tab="reports"]').hidden ? 'reports' : ($$('.tabs button').find((b) => !b.hidden)?.dataset.tab || 'reports');
+  if (!btn || btn.hidden) name = !$('.tabs button[data-tab="reports"]').hidden ? 'reports' : ($$('.tabs [data-tab]').find((b) => !b.hidden)?.dataset.tab || 'reports');
   state.activeTab = name;
+  rememberTab(name, fromBack);
   state.tabSeq = (state.tabSeq || 0) + 1;
-  $$('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tabs [data-tab]').forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('#moreBtn').classList.toggle('active', !!$('.tabs .in-more.active'));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
   if (name === 'reports') renderReport();   // Absences moved to the POE tab (a section after Trainer POE)
   if (name === 'manage') window.Admin?.render();
   if (name === 'sumprac') window.SummativePracticals?.render();
   if (name === 'poe') PoeStaff.render();
+  if (name === 'tools') Tools.render();
   if (name === 'board') Notices.renderTab($('#board'));
   if (name === 'me') { renderDbInfo(); renderMe(); }
 }
 
+/** Each tab a person moves to is a step in the browser's history, so the phone's Back button returns to the tab before. */
+function rememberTab(name, fromBack) {
+  const at = history.state?.tab;
+  if (fromBack || !me()) return;
+  if (!at) history.replaceState({ tab: name, first: true }, '');
+  else if (at !== name) history.pushState({ tab: name }, '');
+}
+const regFills = () => matchMedia('(max-width: 759px)').matches;
+function onBack(e) {
+  const tab = e.state?.tab;
+  if (!tab || !me()) return;
+  const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
+  if (open.some((d) => d.id === 'toolsDialog') && Tools.stepBack()) { history.pushState({ tab: state.activeTab }, ''); return; }   // one question back
+  if (open.length) { open.forEach((d) => d.close()); history.pushState({ tab: state.activeTab }, ''); return; }
+  // On a phone the open register fills the screen, so Back returns to the lesson times first.
+  if (state.activeTab === 'mark' && state.current && regFills()) { closeRegister(); history.pushState({ tab: 'mark' }, ''); return; }
+  if (tab === 'tools' && state.activeTab === 'tools' && Tools.back()) return;   // from a unit back to the list
+  if (tab === 'manage' && state.activeTab === 'manage' && Admin.back()) return;   // from one page back to the list
+  if (tab !== state.activeTab) { switchTab(tab, true); window.scrollTo(0, 0); }
+}
+
+/** A phone's bottom bar holds five buttons: with more tabs than that, four stay and the rest go under More. */
+const TAB_FIRST = ['mark', 'reports', 'poe', 'manage', 'board', 'sumprac', 'tools', 'me'];
+function fitTabs() {
+  const seen = $$('.tabs [data-tab]').filter((b) => !b.hidden);
+  const order = [...seen].sort((a, b) => TAB_FIRST.indexOf(a.dataset.tab) - TAB_FIRST.indexOf(b.dataset.tab));
+  const rest = seen.length > 5 ? order.slice(4) : [];
+  $$('.tabs [data-tab]').forEach((b) => b.classList.toggle('in-more', rest.includes(b)));
+  $('#moreBtn').hidden = !rest.length;
+  $('#moreBtn').classList.toggle('active', !!$('.tabs .in-more.active'));
+  $('.tabs').style.setProperty('--tabs', rest.length ? 5 : seen.length);
+}
+function openMore() {
+  $('#moreList').innerHTML = $$('.tabs .in-more').map((b) => `<button type="button" data-more="${b.dataset.tab}"${b.classList.contains('active') ? ' aria-current="page"' : ''}>${b.innerHTML.replace(/ id="[^"]*"/g, '')}</button>`).join('');
+  $('#moreDialog').showModal();
+}
+
 /** Shows only the sections this person's roles allow. */
 function applyRoles() {
-  const marks = hasRole('TRAINER') || hasRole('HOD');
+  noteTeaching();
+  showViews();
+  const marks = hasRole('TRAINER') || (hasRole('HOD') && !twoViews());   // a HOD who teaches takes attendance in the Trainer view
   $('.tabs button[data-tab="mark"]').hidden = !marks;
-  $('.tabs button[data-tab="tools"]').hidden = !marks;   // professional tools: coming soon
+  $('.tabs button[data-tab="tools"]').hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   $('.tabs button[data-tab="manage"]').hidden = !(hasRole('HOD') || hasRole('MIS') || hasRole('IAO'));
   // Summative practicals: for the staff, external officers and guests (a guest sees only this tab and their Profile).
   const guest = hasRole('GUEST') && !['TRAINER', 'HOD', 'MIS', 'IAO', 'EAO'].some(hasRole);
@@ -2367,10 +2466,10 @@ function applyRoles() {
   $('.tabs button[data-tab="board"]').hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
   // An External Assessment Officer (a visitor) sees only the POE tab's verification work and their Profile.
   $('.tabs button[data-tab="reports"]').hidden = (hasRole('EAO') || hasRole('GUEST')) && !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
-  // Absences is a Report(s) section for the HOD and MIS Officer only.
+  // Absences is a Reports section for the HOD and MIS Officer only.
   const absBtn = $('#reportMode [data-rmode="absences"]'); if (absBtn) absBtn.hidden = !(hasRole('HOD') || hasRole('MIS'));
   const anBtn = $('#reportMode [data-rmode="analysis"]'); if (anBtn) anBtn.hidden = !['TRAINER', 'HOD', 'MIS', 'IAO'].some(hasRole);
-  $('.tabs').style.setProperty('--tabs', $$('.tabs button').filter((b) => !b.hidden).length);
+  fitTabs();
   if ($(`.tabs button[data-tab="${state.activeTab}"]`)?.hidden) switchTab(marks ? 'mark' : guest ? 'sumprac' : $('.tabs button[data-tab="reports"]').hidden ? 'poe' : 'reports');
   renderIdentity();
   renderClassSelects();
@@ -2378,6 +2477,25 @@ function applyRoles() {
   if (me() && !guest) PoeStaff.refreshBadge();
   Notices.show();
   if (me()) Notices.tick();
+}
+
+/** The Trainer | Admin switch, for trainers in the loading who also hold an office role. */
+function showViews() {
+  const on = twoViews(), now = asTrainer() ? 'trainer' : 'admin';
+  $('#viewSwitch').hidden = !on;
+  document.body.classList.toggle('two-views', on);
+  $$('#viewSwitch [data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === now)));
+}
+/** Remembered on this device for each person. The page starts again, so nothing from the other view stays on the screen. */
+async function setView(view) {
+  if (!twoViews() || (view === 'trainer') === asTrainer()) return;
+  $$('#viewSwitch button').forEach((b) => { b.disabled = true; });
+  document.activeElement?.blur?.();
+  if (state.dirty) await saveCurrent();
+  await Marks.state.saving;
+  await updateLocal('settings', (d) => { d.views = { ...(d.views || {}), [me().code]: view }; });
+  history.replaceState(null, '');
+  location.reload();
 }
 
 function updateNet() {
@@ -2393,7 +2511,7 @@ const ROLE_ORDER = ['HOD', 'MIS', 'IAO', 'EAO', 'TRAINER', 'GUEST'];
 const roleText = (s) => ROLE_ORDER.filter((r) => s.roles.includes(r)).map((r) => ROLE_NAMES[r]).join(', ');
 function renderIdentity() {
   const s = me();
-  $('#trainerLabel').textContent = !s ? 'Not signed in' : `${s.name} - ${roleText(s) || 'no role yet'}`;
+  $('#trainerLabel').textContent = !s ? 'Not signed in' : roleText(s) ? s.name : `${s.name} - no role yet`;
 }
 /* ---------- the trainer's college Google account ----------
  * Students share their POE documents (in their own Drive) with this address, and the app opens them with it. */
@@ -2434,7 +2552,7 @@ function renderGoogleCard() {
   const mail = me().email || '';
   $('#googleInfo').innerHTML = mail
     ? `Connected: <b>${esc(mail)}</b>. Students' POE documents are shared with this address, and you open them with it.`
-    : 'Connect your college Google account, so the POE documents students save in their own Drive are shared with you and you can open them.';
+    : 'You need it to open students\' documents. You do this once.';
   $('#googleConnect').textContent = mail ? 'Use another account' : 'Connect Google';
 }
 
@@ -2457,447 +2575,6 @@ function fillSettingsForms() {
   if (server) server.value = s.serverUrl || '';
 }
 
-/* ==================== TOOLS TAB: professional tools ==================== */
-
-// ---- tool persistence (PouchDB) ----
-async function loadTools() {
-  try {
-    const r = await db.allDocs({ include_docs: true, startkey: 'tool:', endkey: 'tool:￿' });
-    state.tools = r.rows.map((x) => x.doc).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  } catch (e) {
-    if (e.status !== 404) throw e;
-    state.tools = [];
-  }
-}
-
-function toolId(kind, title) {
-  return 'tool:' + kind + ':' + title.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) + '-' + Date.now().toString(36);
-}
-
-async function saveTool(doc) {
-  doc._id = doc._id || toolId(doc.kind, doc.title);
-  doc.updatedAt = nowISO();
-  if (!doc.createdAt) doc.createdAt = doc.updatedAt;
-  const res = await db.put(doc);
-  doc._rev = res.rev;
-  await loadTools();
-  renderTools();
-  return doc;
-}
-
-async function deleteTool(id) {
-  const doc = state.tools.find((t) => t._id === id);
-  if (!doc) return;
-  await db.remove(doc);
-  await loadTools();
-  renderTools();
-  toast('Tool deleted', 'ok');
-}
-
-function toolsForClassUnit(classCode, unitCode) {
-  return state.tools.filter((t) => t.classCode === classCode && t.unitCode === unitCode);
-}
-
-// ---- rendering the tools table ----
-function renderTools() {
-  const body = $('#toolsTableBody');
-  const wrap = $('#toolsTableWrap');
-  const empty = $('#toolsEmpty');
-  if (!body) return;
-
-  const { type, status, search } = state.toolsFilter;
-  let filtered = state.tools;
-
-  if (type) filtered = filtered.filter((t) => t.kind === type);
-  if (status) filtered = filtered.filter((t) => t.status === status);
-  if (search) {
-    const q = search.toLowerCase();
-    filtered = filtered.filter((t) => t.title.toLowerCase().includes(q) ||
-      (t.classCode?.toLowerCase().includes(q)) ||
-      (t.unitCode?.toLowerCase().includes(q)) ||
-      (t.description?.toLowerCase().includes(q)));
-  }
-
-  if (filtered.length === 0) {
-    body.innerHTML = '';
-    wrap.hidden = true;
-    empty.hidden = false;
-    return;
-  }
-  wrap.hidden = false;
-  empty.hidden = true;
-
-  body.innerHTML = filtered.map((t, i) => {
-    const kind = TOOL_KINDS[t.kind] || { label: t.kind, icon: 'i-tools', color: 'var(--muted)' };
-    const updated = t.updatedAt ? fmtShort(t.updatedAt) : '';
-    const classUnit = t.classCode && t.unitCode ? `${t.classCode} / ${t.unitCode}` : (t.classCode || t.unitCode || '—');
-    // Show assessment type for assessment tools
-    const typeLabel = t.kind === 'assessment-tool' && t.assessmentType ? `${kind.label} (${t.assessmentType})` : kind.label;
-    return `
-      <tr data-id="${esc(t._id)}">
-        <td class="sn">${i + 1}</td>
-        <td class="type ${esc(t.kind)}">
-          <svg class="i" aria-hidden="true"><use href="#${kind.icon}"/></svg>
-          ${esc(typeLabel)}
-        </td>
-        <td><b>${esc(t.title)}</b>${t.description ? '<br><small class="muted">' + esc(t.description).slice(0, 80) + (t.description.length > 80 ? '…' : '') + '</small>' : ''}</td>
-        <td>${esc(classUnit)}</td>
-        <td class="num">${esc(updated)}</td>
-        <td>
-          <div class="tool-actions">
-            <button type="button" class="btn ghost small tool-view" data-id="${esc(t._id)}" title="View"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg></button>
-            <button type="button" class="btn ghost small tool-edit" data-id="${esc(t._id)}" title="Edit"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg></button>
-            <button type="button" class="btn ghost small danger tool-delete" data-id="${esc(t._id)}" title="Delete"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-
-  // wire row actions
-  $$('#toolsTableBody .tool-view').forEach((b) => b.addEventListener('click', () => openToolsDialog(b.dataset.id, 'view')));
-  $$('#toolsTableBody .tool-edit').forEach((b) => b.addEventListener('click', () => openToolsDialog(b.dataset.id, 'edit')));
-  $$('#toolsTableBody .tool-delete').forEach((b) => b.addEventListener('click', () => confirmDeleteTool(b.dataset.id)));
-}
-
-// ---- dialog: create / edit / view ----
-function openToolsDialog(id, mode = 'create', preSelectedKind) {
-  const dialog = $('#toolsDialog');
-  const body = $('#toolsDialogBody');
-  if (!dialog || !body) return;
-
-  let tool = null;
-  if (id) tool = state.tools.find((t) => t._id === id);
-  const isNew = !tool;
-  const kind = isNew ? (preSelectedKind || 'learning-plan') : tool.kind;
-  const kindInfo = TOOL_KINDS[kind];
-
-  const title = isNew ? 'New ' + kindInfo.label : (mode === 'view' ? 'View ' + kindInfo.label : 'Edit ' + kindInfo.label);
-
-  // build form - filter classes/units by trainer's loading
-  const isTrainer = hasRole('TRAINER');
-  const classOpts = (isTrainer ? markClasses() : state.classes).map((c) => ({ value: c.code, label: classLabel(c) }));
-
-  // All units with classCode for filtering
-  const allUnitOpts = (isTrainer ? markableUnits() : state.units).map((u) => ({
-    value: u.code,
-    label: u.code + ' - ' + u.name,
-    classCode: u.classCode
-  }));
-
-  body.innerHTML = `
-    <div class="scan-head">
-      <strong>${esc(title)}</strong>
-      <button type="button" class="btn small ghost" id="toolsDialogClose">Cancel</button>
-    </div>
-    <form id="toolsForm" method="dialog">
-      <input type="hidden" name="id" value="${esc(tool?._id || '')}">
-      <input type="hidden" name="kind" value="${esc(kind)}">
-      <input type="hidden" name="createdAt" value="${esc(tool?.createdAt || '')}">
-
-      <label>Type<select name="kind"${isNew ? '' : ' disabled'}>${Object.entries(TOOL_KINDS).map(([k, v]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${v.label}</option>`).join('')}${isNew ? `<option value="archive-upload"${kind === 'archive-upload' ? ' selected' : ''}>Upload to archive</option>` : ''}</select></label>
-
-      ${kind !== 'archive-upload' ? `
-      <label>Class<select name="classCode" required>${classOpts.map(o => `<option value="${o.value}"${tool?.classCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>
-
-      <label>Unit<select name="unitCode" required>${allUnitOpts.filter(u => !tool?.classCode || u.classCode === tool.classCode).map(o => `<option value="${o.value}"${tool?.unitCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>
-
-      <label>Document (Word for Google Docs preview)<input type="file" name="document" accept=".doc,.docx" required></label>
-      ` : `
-      <label>Folder (optional)<input type="text" name="folder" value="${esc((isNew ? (me()?.driveFolder || '') : (tool?.folder || '')))}" placeholder="Subfolder name (e.g. Certificates, Reports)"></label>
-
-      <label>File<input type="file" name="document" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" required></label>
-      `}
-
-      <p id="toolsMsg" class="err-text small" role="alert"></p>
-
-      <div class="row-actions">
-        ${isNew ? `<button type="button" class="btn ghost" id="toolsCancelBtn">Cancel</button>` : ''}
-        ${mode !== 'view' ? `<button type="submit" class="btn primary" id="toolsSaveBtn">${kind === 'archive-upload' ? 'Upload' : (isNew ? 'Create' : 'Save')}</button>` : ''}
-      </div>
-    </form>
-  `;
-
-  // wire unit dropdown to filter by class
-  const classSelect = $('#toolsDialogBody select[name="classCode"]');
-  const unitSelect = $('#toolsDialogBody select[name="unitCode"]');
-  if (classSelect && unitSelect) {
-    classSelect.addEventListener('change', () => {
-      const selectedClass = classSelect.value;
-      const filteredUnits = allUnitOpts.filter(u => !selectedClass || u.classCode === selectedClass);
-      unitSelect.innerHTML = filteredUnits.map(o => `<option value="${o.value}"${tool?.unitCode === o.value ? ' selected' : ''}>${o.label}</option>`).join('');
-    });
-  }
-
-  // wire kind change (re-render form)
-  const kindSelect = $('#toolsDialogBody select[name="kind"]');
-  if (kindSelect) {
-    kindSelect.addEventListener('change', (e) => {
-      // need to re-render with new kind - simplest: close and reopen with new kind
-      const formData = new FormData($('#toolsForm'));
-      const values = Object.fromEntries(formData.entries());
-      openToolsDialogWithData(values, mode);
-    });
-  }
-
-  // wire close/cancel
-  $('#toolsDialogClose')?.addEventListener('click', () => dialog.close());
-  $('#toolsCancelBtn')?.addEventListener('click', () => dialog.close());
-  $('#toolsSubmitBtn')?.addEventListener('click', () => { dialog.close(); submitTool(tool._id); });
-
-  // wire form submit
-  $('#toolsForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target);
-    const data = Object.fromEntries(formData.entries());
-
-    // archive upload: upload a document to the trainer's archive folder
-    if (data.kind === 'archive-upload') {
-      const fileInput = $('#toolsForm input[name="document"]');
-      const file = fileInput?.files?.[0];
-      if (!file) { $('#toolsMsg').textContent = 'Please select a file'; return; }
-      if (file.size > 20 * 1024 * 1024) { $('#toolsMsg').textContent = 'File is over 20 MB'; return; }
-      $('#toolsMsg').textContent = '';
-      try {
-        toast('Getting upload ticket…');
-        const ticketRes = await api('tarchiveTicket', { folder: data.folder || '', name: file.name, bytes: file.size });
-        if (!ticketRes.ok) throw new Error(ticketRes.error);
-        toast('Uploading to Drive…');
-        const dataUrl = await fileToBase64(file);
-        const uploadRes = await fetch(ticketRes.driveUrl, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'tarchiveUpload', ticket: ticketRes.ticket, mime: file.type || 'application/octet-stream', data: dataUrl.split(',')[1] || '' }),
-          redirect: 'follow'
-        });
-        const uploadOut = await uploadRes.json();
-        if (!uploadOut.ok) throw new Error(uploadOut.error || 'The Drive did not save the file');
-        await api('tarchiveDone', { ticket: ticketRes.ticket, fileId: uploadOut.fileId, fileName: uploadOut.fileName, version: uploadOut.version, sig: uploadOut.sig });
-        toast('Uploaded to archive', 'ok');
-        dialog.close();
-        await loadToolsArchive();
-      } catch (err) {
-        $('#toolsMsg').textContent = err.message || 'Upload failed';
-      }
-      return;
-    }
-
-    // validate
-    if (!data.classCode) { $('#toolsMsg').textContent = 'Class is required'; return; }
-    if (!data.unitCode) { $('#toolsMsg').textContent = 'Unit is required'; return; }
-
-    // auto-generate title from kind + class + unit
-    const kindInfo = TOOL_KINDS[data.kind] || { label: data.kind };
-    const classInfo = state.classes.find(c => c.code === data.classCode);
-    const unitInfo = state.units.find(u => u.code === data.unitCode);
-    const classLabel = classInfo ? classInfo.name || classInfo.code : data.classCode;
-    const unitLabel = unitInfo ? unitInfo.name || unitInfo.code : data.unitCode;
-    data.title = `${kindInfo.label} - ${classLabel} - ${unitLabel}`;
-
-    // handle file upload - convert to base64
-    const fileInput = $('#toolsForm input[name="document"]');
-    if (fileInput?.files?.[0]) {
-      const file = fileInput.files[0];
-      data.documentName = file.name;
-      data.documentType = file.type;
-      data.documentSize = file.size;
-      data.documentData = await fileToBase64(file);
-    }
-
-    // save
-    try {
-      await saveTool(data);
-      dialog.close();
-      toast(isNew ? 'Tool created' : 'Tool saved', 'ok');
-    } catch (err) {
-      $('#toolsMsg').textContent = err.message;
-    }
-  });
-
-// helper: convert File to base64
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-  dialog.showModal();
-}
-
-function openToolsDialogWithData(data, mode) {
-  // create a temporary tool object and open dialog
-  const tempTool = { _id: data.id || '', kind: data.kind, ...data };
-  state._tempTool = tempTool;
-  openToolsDialog(data.id, mode, data.kind);
-  delete state._tempTool;
-}
-
-async function submitTool(id) {
-  const tool = state.tools.find((t) => t._id === id);
-  if (!tool) return;
-  const nextStatus = { draft: 'ready', ready: 'submitted', submitted: 'approved' }[tool.status];
-  if (!nextStatus) return;
-
-  if (nextStatus === 'submitted' && tool.kind === 'assessment-tool' && !navigator.onLine) {
-    toast('Submitting assessment tools needs internet (IAO notification)', 'err'); return;
-  }
-  if (nextStatus === 'approved' && !hasRole('HOD') && !hasRole('MIS') && !hasRole('IAO')) {
-    toast('Only HOD, MIS Officer or IAO can approve', 'err'); return;
-  }
-
-  tool.status = nextStatus;
-  await saveTool(tool);
-  toast(`Tool marked as ${TOOL_STATUS_LABEL[nextStatus]}`, 'ok');
-}
-
-function confirmDeleteTool(id) {
-  if (!confirm('Delete this tool permanently?')) return;
-  deleteTool(id);
-}
-
-// ---- wire tools tab ----
-function wireTools() {
-  // new tool button
-  $('#toolsNewBtn')?.addEventListener('click', () => openToolsDialog(null, 'create'));
-
-  // archive buttons
-  $('#toolsArchiveReload')?.addEventListener('click', () => loadToolsArchive());
-
-  // filters
-  $('#toolsSearch')?.addEventListener('input', debounce(() => {
-    state.toolsFilter.search = $('#toolsSearch').value.trim();
-    renderTools();
-  }, 200));
-
-  $('#toolsTypeFilter')?.addEventListener('change', (e) => {
-    state.toolsFilter.type = e.target.value;
-    renderTools();
-  });
-
-  $('#toolsStatusFilter')?.addEventListener('change', (e) => {
-    state.toolsFilter.status = e.target.value;
-    renderTools();
-  });
-
-  // re-render when tools tab becomes active
-  const originalSwitchTab = window.switchTab;
-  window.switchTab = function(tab) {
-    originalSwitchTab(tab);
-    if (tab === 'tools') {
-      renderTools();
-      loadToolsArchive();
-    }
-  };
-}
-
-// ---- init tools on startup ----
-async function initTools() {
-  await loadTools();
-  wireTools();
-}
-
-// ---- Trainer Archive ----
-async function loadToolsArchive() {
-  if (!hasRole('TRAINER') && !hasRole('HOD') && !hasRole('MIS') && !hasRole('IAO') && !hasRole('EAO')) return;
-  const loading = $('#toolsArchiveLoading');
-  const wrap = $('#toolsArchiveWrap');
-  const empty = $('#toolsArchiveEmpty');
-  if (loading) loading.hidden = false;
-  if (wrap) wrap.hidden = true;
-  if (empty) empty.hidden = true;
-  try {
-    const res = await api('tarchiveList', {});
-    if (!res.ok) throw new Error(res.error);
-    state.toolsArchive = res.files || [];
-    renderToolsArchive();
-  } catch (err) {
-    console.error('Failed to load archive:', err);
-    if (loading) loading.hidden = true;
-    if (wrap) wrap.hidden = true;
-    if (empty) { empty.hidden = false; empty.querySelector('p').textContent = 'Could not load archive: ' + err.message; }
-  }
-}
-
-function renderToolsArchive() {
-  const body = $('#toolsArchiveBody');
-  const wrap = $('#toolsArchiveWrap');
-  const empty = $('#toolsArchiveEmpty');
-  const loading = $('#toolsArchiveLoading');
-  if (!body) return;
-  if (loading) loading.hidden = true;
-  const files = state.toolsArchive || [];
-  if (files.length === 0) {
-    body.innerHTML = '';
-    wrap.hidden = true;
-    empty.hidden = false;
-    return;
-  }
-  wrap.hidden = false;
-  empty.hidden = true;
-  body.innerHTML = files.map((f, i) => {
-    const size = f.size ? fmtSize(f.size) : '—';
-    const modified = f.modifiedTime ? fmtShort(f.modifiedTime) : '—';
-    const path = f.path || '';
-    return `
-      <tr data-id="${esc(f.id)}">
-        <td class="sn">${i + 1}</td>
-        <td><b>${esc(f.name)}</b></td>
-        <td><small class="muted">${esc(path)}</small></td>
-        <td class="num">${esc(size)}</td>
-        <td class="num">${esc(modified)}</td>
-        <td>
-          <div class="tool-actions">
-            <button type="button" class="btn ghost small tool-archive-view" data-id="${esc(f.id)}" data-name="${esc(f.name)}" data-mime="${esc(f.mimeType)}" title="View"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg></button>
-            <button type="button" class="btn ghost small tool-archive-download" data-id="${esc(f.id)}" data-name="${esc(f.name)}" data-mime="${esc(f.mimeType)}" title="Download"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-  // wire actions
-  $$('#toolsArchiveBody .tool-archive-view').forEach((b) => b.addEventListener('click', () => viewArchiveFile(b.dataset.id, b.dataset.name, b.dataset.mime)));
-  $$('#toolsArchiveBody .tool-archive-download').forEach((b) => b.addEventListener('click', () => downloadArchiveFile(b.dataset.id, b.dataset.name, b.dataset.mime)));
-}
-
-async function viewArchiveFile(fileId, fileName, mimeType) {
-  toast('Opening…');
-  try {
-    const v = await api('tarchiveView', { fileId });
-    if (!v.ok) throw new Error(v.error);
-    const res = await fetch(v.driveUrl + (v.driveUrl.includes('?') ? '&' : '?') + 'action=file&ticket=' + encodeURIComponent(v.ticket), { redirect: 'follow' });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || 'The Drive did not send the file');
-    const bin = atob(out.data), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: out.mime || mimeType || 'application/octet-stream' }));
-    const w = window.open(url, '_blank');
-    if (!w) { const a = document.createElement('a'); a.href = url; a.download = out.name || fileName; a.click(); }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) { toast(err.message || 'Could not open file', 'err'); }
-}
-
-async function downloadArchiveFile(fileId, fileName, mimeType) {
-  toast('Downloading…');
-  try {
-    const v = await api('tarchiveView', { fileId });
-    if (!v.ok) throw new Error(v.error);
-    const res = await fetch(v.driveUrl + (v.driveUrl.includes('?') ? '&' : '?') + 'action=file&ticket=' + encodeURIComponent(v.ticket), { redirect: 'follow' });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || 'The Drive did not send the file');
-    const bin = atob(out.data), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: out.mime || mimeType || 'application/octet-stream' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = out.name || fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast('Download started', 'ok');
-  } catch (err) { toast(err.message || 'Could not download file', 'err'); }
-}
-
 function wire() {
   $('#googleConnect')?.addEventListener('click', () => connectGoogle(!!me()?.email));
   // On wide screens the tabs become a side bar that starts just under the header, so it needs the header's height.
@@ -2905,29 +2582,49 @@ function wire() {
   const measureBar = () => document.documentElement.style.setProperty('--top-h', bar.offsetHeight + 'px');
   measureBar(); window.addEventListener('resize', measureBar);
   if (window.ResizeObserver) new ResizeObserver(measureBar).observe(bar);
-  $$('.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('#moreBtn').addEventListener('click', openMore);
+  $('#moreDialog').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-more]');
+    if (b || e.target.id === 'moreDialog' || e.target.closest('[data-moreclose]')) $('#moreDialog').close();
+    if (b) { switchTab(b.dataset.more); window.scrollTo(0, 0); }
+  });
+  window.addEventListener('popstate', onBack);
   PoeStaff.wire();
   Notices.wire();
   Marks.wire();
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); switchTab(g.dataset.goto); } });
 
   // Sign-in
-  $('#signinForm').addEventListener('submit', signIn);
-  $('#pinForm').addEventListener('submit', savePin);
+  wireSignin();
   $('#signOut').addEventListener('click', signOut);
   $('#changePin').addEventListener('click', () => { if (!navigator.onLine) { toast('Changing your PIN needs internet', 'err'); return; } showPinForm(); });
 
   // Mark
   $('#sessionForm').addEventListener('submit', openFromForm);
+  for (const id of ['fClass', 'fUnit', 'rClass', 'rUnit']) $('#' + id).addEventListener('change', keepPick);
   $('#fClass').addEventListener('change', renderUnitSelect);
   $('#fUnit').addEventListener('change', () => { renderStreamChoice(); renderTimetable(); });
   $('#fStreamsBox').addEventListener('change', rememberStreams);
   $('#fWeek').addEventListener('change', () => renderKind());
+  $('#fTitle').addEventListener('change', renderCatForm);
+  $('#fCatDate').addEventListener('change', renderCatForm);
+  $('#catTaken').addEventListener('click', (e) => { const b = e.target.closest('[data-session]'); if (b) openSessionById(b.dataset.session); });
   $$('input[name="fKind"]').forEach((r) => r.addEventListener('change', renderKind));
   $('#catCard').addEventListener('click', (e) => { const b = e.target.closest('[data-session]'); if (b) openSessionById(b.dataset.session); });
   $('#timetable').addEventListener('click', async (e) => {
     const open = e.target.closest('[data-open]');
     if (open) { if (state.dirty) await saveCurrent(); setCurrent(await withPartners(await db.get(open.dataset.open))); return; }
+    const day = e.target.closest('[data-ttday]');
+    if (day) {
+      const monday = $('#fWeek').value;
+      state.ttDay = { monday, date: day.dataset.ttday };
+      // A slot chosen on another day would be out of sight, so it is let go.
+      if (state.pick && state.pick.date !== day.dataset.ttday) { state.pick = null; state.autoOff = `${monday}|${$('#fClass').value}|${$('#fUnit').value}`; }
+      await renderTimetable();
+      $(`#timetable [data-ttday="${day.dataset.ttday}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const cell = e.target.closest('.tt-cell[data-slot]');
     if (cell && !cell.disabled) pickSlot(cell.dataset.date, Number(cell.dataset.slot));
   });
@@ -2947,6 +2644,7 @@ function wire() {
     renderTimetable();
   });
   $('#regSearch').addEventListener('input', () => { Tables.reset('register'); renderRegister(); });
+  $('#counts').addEventListener('click', (e) => { const b = e.target.closest('[data-regshow]'); if (b) { state.regShow = b.dataset.regshow; Tables.reset('register'); renderRegister(); } });
   $('#regSort').addEventListener('change', (e) => { saveSettings({ regSort: e.target.value }); Tables.reset('register'); renderRegister(); });
   Tables.on('register', renderRegister);
   $('#regNotes').addEventListener('input', () => { if (state.current) markDirty(); });
@@ -2958,27 +2656,10 @@ function wire() {
   $('#cancelAddStudent').addEventListener('click', () => $('#addStudentDialog').close());
   $('#saveReg').addEventListener('click', async () => { state.dirty = true; await saveCurrent(); toast('Register saved on this device', 'ok'); });
   $('#closeReg').addEventListener('click', closeRegister);
+  $('#regBack').addEventListener('click', closeRegister);
   $('#delReg').addEventListener('click', deleteOpenRegister);
   $('#delRegsBtn').addEventListener('click', openDeleteList);
-  $('#delRegsDialog').addEventListener('change', (e) => {
-    const t = e.target;
-    const boxes = $$('#delRegsBody [data-delpick]');
-    if (t.matches('[data-delpick]')) { if (t.checked) delPicked.add(t.dataset.delpick); else delPicked.delete(t.dataset.delpick); }
-    if (t.matches('[data-delall]')) { delPicked.clear(); boxes.forEach((i) => { i.checked = t.checked; if (t.checked) delPicked.add(i.dataset.delpick); }); }
-    // The ticks stay as they are (no redraw); only the button and "Select all" follow them.
-    const n = delPicked.size, go = $('#delRegsBody [data-delgo]'), all = $('#delRegsBody [data-delall]');
-    if (go) { go.disabled = !n; go.textContent = n ? `Delete selected (${n})` : 'Delete selected'; }
-    if (all) all.checked = boxes.length > 0 && n === boxes.length;
-  });
-  $('#delRegsDialog').addEventListener('click', async (e) => {
-    if (e.target.closest('[data-delclose]')) { $('#delRegsDialog').close(); return; }
-    const go = e.target.closest('[data-delgo]'); if (!go) return;
-    const n = delPicked.size;
-    if (!n || !confirm(`Delete ${n} register${n === 1 ? '' : 's'}?\n\n${n === 1 ? DEL_WARN : DEL_WARN_MANY}`)) return;
-    go.disabled = true;
-    try { const r = await deleteRegisters([...delPicked]); deletedToast(r); delPicked.clear(); } catch (err) { toast(err.message, 'err'); }
-    await drawDeleteList();
-  });
+  $('#delRegsDialog').addEventListener('click', (e) => { if (e.target.closest('[data-delclose]')) $('#delRegsDialog').close(); });
   $('#scanBtn').addEventListener('click', startScan);
   $('#lessonQrBtn').addEventListener('click', openLessonQR);
   $('#closeLessonQr').addEventListener('click', closeLessonQR);
@@ -2994,8 +2675,8 @@ function wire() {
   $('#rUnit').addEventListener('change', () => { Tables.reset('report'); renderStreamSelect(); renderReport(); });
   $('#rStream').addEventListener('change', () => { $('#rStream').dataset.picked = '1'; Tables.reset('report'); renderReport(); });
   $('#rThreshold').addEventListener('change', async () => { await saveSettings({ threshold: Number($('#rThreshold').value) || 75 }); renderReport(); });
-  $('#rSort').addEventListener('change', (e) => { const col = { list: 'adm', name: 'name', pct: 'pct' }[e.target.value]; if (col) Tables.setSort('report', col, 1); drawReportBody(); });
-  $$('.chipbtn').forEach((b) => b.addEventListener('click', () => { Tables.reset('report'); state.reportFilter = b.dataset.filter; $$('.chipbtn').forEach((x) => x.classList.toggle('on', x === b)); drawReportBody(); }));
+  $('#repStatus').addEventListener('change', (e) => { Tables.reset('report'); state.reportFilter = e.target.value; drawReportBody(); });
+  $('#repSearch').addEventListener('input', () => { Tables.reset('report'); drawReportBody(); });
   $('#viewToggle').addEventListener('click', async () => { await saveSettings({ reportView: reportView() === 'sheet' ? 'list' : 'sheet' }); drawReportBody(); });
   $('#signoffCard').addEventListener('click', (e) => {
     if (e.target.closest('#soSubmit')) submitSignoff();
@@ -3037,6 +2718,7 @@ function wire() {
   $('#syncBtn')?.addEventListener('click', () => syncSheets());
   window.addEventListener('online', () => { updateNet(); syncSheets({ silent: true }); maybeRefreshRoster(); });
   window.addEventListener('offline', updateNet);
+  $('#viewSwitch').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
   // Automatic checks run only during a live lesson (students scanning). Otherwise a single check on open,
   // on return to the screen, on coming online, and when the device is picked up after a rest — nothing in between.
   liveTimer = setTimeout(liveTick, 1500);
@@ -3100,7 +2782,7 @@ async function init() {
   updateNet();
   wire();
   await loadRoster();
-  await initTools();
+  Tools.wire();
   applyRoles();
   await resolveConflicts();
   refreshPending();

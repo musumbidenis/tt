@@ -54,8 +54,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 
 ### 1.2 Sign in (staff)
 
-1. Open The ARK. The sign-in screen asks for your **staff code** (for example `ICT020`) and **PIN**.
-2. Use the PIN the MIS Officer gave you, or the department's **first-time PIN** if you have not chosen your own yet.
+1. Open The ARK. Tap your name if you have used this device before. If not, type at least 3 letters of it in **Search your name** and tap your profile.
+2. Enter your PIN on the number pad and tap **✓**. Use the PIN the MIS Officer gave you, or the department's **first-time PIN** if you have not chosen your own yet.
 3. The first time, the app asks you to **choose your own PIN**: 4 to 8 digits. Easy PINs such as `1234`, `0000` or `9876` are refused.
 4. Your classes and class lists download straight away. After that, marking works with or without network.
 
@@ -63,6 +63,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 |---|---|
 | Wrong PINs | Five wrong PINs in a row lock that staff code for 15 minutes. |
 | Signed out everywhere | If the MIS Officer resets your PIN or switches your account off, you are signed out on every device. Nothing saved on the device is lost: sign in again and it carries on. |
+| Your name does not show | Tap **Use staff code** and type your code, for example `ICT020`. |
+| Shared device | Your name stays on the sign-in screen after you sign out. To take it off, tap it, then **Remove from this device**. |
 | Changing your PIN | **Profile → Change PIN** at any time. |
 | Forgot your PIN | Only the **MIS Officer** can reset a PIN. |
 
@@ -76,8 +78,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 | Role | What they can do |
 |---|---|
 | **Trainer** | Mark registers for the classes and units in their loading (also offline). Add a student who is not on the list. Show a lesson QR code and scan students' QR IDs. Enter marks. See, export and submit their units' term registers. Review the POE evidence students send for their units. |
-| **HOD** | Everything a trainer can do for their own units, plus: approve or return term registers, see every class's register, the department overview and the Absences list, move a student a trainer found in the wrong stream, and unlock a register or marks from a term that has ended. |
-| **MIS Officer** | Set up the term, upload the trainer loading and class lists, approve students added by trainers, manage staff, PINs and roles, draft verification panels and give out class-units to verify, see the Absences list, unlock ended terms, connect Google Drive, and archive or delete classes. |
+| **HOD** | Everything a trainer can do for their own units, plus: approve or return term registers, see every class's register, the department overview and the Absences list, move a student a trainer found in the wrong stream, unlock a register or marks from a term that has ended, and add classes with their units, trainers and students. |
+| **MIS Officer** | Set up the term, upload the trainer loading and class lists, add classes with their units, trainers and students, approve students added by trainers, manage staff, PINs and roles, draft verification panels and give out class-units to verify, see the Absences list, unlock ended terms, connect Google Drive, and archive or delete classes. |
 | **Internal Assessment Officer** | See every class's POE evidence, term registers, CAT registers and marks (read only: approving and returning evidence stays with the trainer and the HOD). Draft verification panels, give out class-units to verify, follow every verification, and add students to a sample. |
 | **External Assessment Officer** | A visitor account with an end date, made by the MIS Officer. Sees only the class-units given to them for external verification, and only the students in their sample, once the panel has finished. Records their own checks and result, and can ask for more students. The account stops working after its end date. |
 
@@ -99,23 +101,43 @@ There is a separate **demo copy** of both apps for training sessions. It works e
 
 | Tab | Who sees it | What it is for |
 |---|---|---|
-| **ATT** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
-| **Report(s)** | Everyone | Term registers (Attendance) and marksheets (Marks). |
+| **Attendance** | Trainers and HODs | Choose a lesson on the weekly timetable and mark the register. |
+| **Reports** | Everyone | Term registers (Attendance) and marksheets (Marks). |
 | **POE** | Everyone | Students' evidence: review, approve or return (By unit, By student), and the panels' **Verification**. |
-| **Tools** | Trainers and HODs | Professional tools: learning plans, session plans and assessment tools. **Coming soon.** |
+| **Tools** | Trainers, HODs, the MIS Officer and the Internal Assessment Officer | Learning plans, session plans, CATs and practical assessments: upload, check and approve. |
 | **Absences** | HOD and MIS Officer | Students who have missed more lessons than the limit you set. |
-| **Manage** | HOD and MIS Officer | Approvals, the department overview, term, loading, class lists, staff and Google Drive. |
+| **Manage** | HOD and MIS Officer | What is waiting, approvals, class units, students, staff, class lists, and the set-up of the system. |
 | **Profile** | Everyone | Your PIN, how attendance is counted, class lists, backups. |
 
-The **Tools** tab shows what is coming: learning plans, session plans and assessment tools, made from your loading and timetable and kept in your Drive folder. They cannot be used yet.
+**If you teach and also hold another role** (HOD, MIS Officer or Internal Assessment Officer), a **Trainer / Admin** switch is at the top, beside Online. It shows only when you have units in this term's loading.
 
-<p align="center">
-<img src="images/tools.png" width="280" alt="The Tools tab: three professional tools, coming soon">
-</p>
+- **Trainer**: only your own units, students, evidence, marks and Tools, as any trainer sees them. Take attendance here.
+- **Admin**: the whole department, with Manage and approvals.
+
+The app remembers your choice on each device. Switching works without internet, and nothing you saved is lost.
+
+The **Tools** tab keeps a trainer's plans and papers. It opens on **To do**: papers returned to you, papers ready to send, and what is still missing. **Waiting** shows what is with the Assessment Officer, and **All units** shows each unit with its **Plans**, **CATs** and **Practical Assessments**. If you also hold another role, your own work is in the **Trainer** view (the switch at the top).
+
+To add something, tap a line in To do, or **Add a document**:
+
+- **Learning plan**: choose the file. It is saved straight away.
+- **Session plans**: tap a week and choose its file. Weeks with a tick are in. Plans need no approval.
+- **CATs**: CAT 1, CAT 2, CAT 3 and, only if needed, the Supplementary CAT, each made of a **Candidate Tool** (the questions) and an **Assessor Guide** (the answers and marks).
+- **Practical Assessments**: Practical Assessment 1, 2 and 3, each made of a **Practical Assessment Tool** (the tasks) and an **observation checklist**.
+
+For a paper, the app asks one question at a time: the classes that sit it, the file, the time allowed, the resources (practical assessments) and any extra instructions. Upload **only the questions** (PDF, Word or photos, up to 20 MB): the app makes the cover page, and each class gets its own finished file. Look through the finished paper, then **Save**. The arrow at the top **downloads** it to print.
+
+The first time, tap **Connect Google** and choose your college account. Files are kept in your own Drive, in **The Ark / Teaching Tools / the term / the unit**.
+
+When both parts are in, tap **Send to the Assessment Officer**. The paper then shows each step, up to the approval. **Take it back** works until the officer decides. If you change a paper after it is sent or approved, you send it again.
+
+The Internal Assessment Officer finds the papers under **To check**. **Start checking** opens the first: read both parts, then **Approve**, or **Return** it with a note. The next paper follows.
+
+Only you, the HOD, the Internal Assessment Officer and the MIS Officer can open your papers, and an external assessor only while they have been given access. Students never can. The files also appear by themselves in your Trainer POE.
 
 A **red dot** on a tab shows how many things are waiting for you (evidence to review, students over the absence limit, requests in Manage).
 
-On a **phone** the tabs run along the bottom of the screen. On a **computer or a tablet held sideways** they become a side bar on the left.
+On a **phone** the tabs run along the bottom of the screen. If you have more than five tabs, the last button is **More**: tap it for the rest, including **Profile**. The phone's **Back** button returns to the tab you were on before. On a **computer or a tablet held sideways** they become a side bar on the left.
 <p align="center">
 <img src="images/desktop-register.png" width="760" alt="The staff app on a computer, with the side bar and the term register">
 </p>
@@ -124,15 +146,46 @@ On a **phone** the tabs run along the bottom of the screen. On a **computer or a
 
 
 
-The header shows **The ARK**, your name and your roles (for example *ICT MUSUMBI .D - HOD, MIS Officer, Trainer*), and whether the device is **Online** or **Offline**.
+The header shows **The ARK**, your name, and whether the device is **Online** or **Offline**.
 
-### 2.2 Tables
+### 2.2 The tabs, the line and the "?"
+
+Every screen is laid out the same way:
+
+- **Tabs at the top.** Where a screen has more than one view, they are in a row at the top, for example **Attendance**, **Marks**, **Analysis** and **Absences** in Reports. A green line marks the one you are on. On a phone some names are shorter: **Term** (Term and classes), **Trainers** (Trainer POE), **Stats** (POE stats) and **Verify** (Verification).
+- **One line says what you are looking at**, for example *L6CS-25S - FOP - All streams*. Tap it to change the class, unit, week, sorting and any other choices, then tap **Done**. A choice that is not the usual one, such as *Below 75%*, is added to the line.
+- **?** explains the screen. It shows only where there is something to explain.
+- **The round arrow** loads the screen again.
+
+The app opens on the class and unit you chose last on that device. In this guide, "choose the class and unit" means tapping the line.
+
+### 2.3 Finding things in a list
+
+Every list, in both apps, works the same way:
+
+- **The box** searches as you type. Tap it to see what you can filter by, such as class, unit or trainer, and tap one to use it. What you chose stays in the box: tap its **×** to take it out. One with an arrow is always chosen (the class and unit of a register, for example): tap it to choose another.
+- **The coloured line** shows how the list is divided, for example *Below 75%*, *To review* or *Absent*, with how many are in each. Tap a label to see only those; tap it again to see all.
+- **Above the list** are how many are shown, **Clear** when something is filtered, and the order, for example *Newest first*. Tap the order to change it.
+
+### 2.3a Doing things to several at once
+
+Lists with a tick box on each row let you choose several and act on them together: registers and marksheets to approve, POE evidence, new students, the students of a class, staff, student phones, units and saved registers.
+
+- **Tick the rows.** The box beside the count ticks everything shown on the page.
+- **A bar opens at the bottom** with how many are selected and what you can do. **Select all 34** adds the ones on the other pages. **×** clears the selection.
+- **Searching or filtering keeps your selection.** The bar then says, for example, *6 not in view*: tap it to see exactly what is selected, and **Back to the list** to return.
+- **Deleting and rejecting** are behind the three dots, in red. Where deleting or resetting is the only action, it is the red button on the bar.
+- **You are asked once**, with the names, what will happen, and your PIN or a note where one is needed.
+- If some could not be done, they are listed with the reason and stay selected, so you can try again.
+- **Undo** shows for a few seconds after withdrawing or restoring students, switching staff off or on, and setting unit types. Approvals, resets and deletions cannot be undone.
+- One list at a time: ticking a row in another list starts a new selection.
+
+### 2.3b Tables
 
 All long tables behave the same way:
 
 - **30 rows to a page.** Use **‹ Previous** and **Next ›**, or choose 10, 25, 30, 50 or 100 rows under the table.
-- **Sort** by tapping a column heading; tap it again to reverse. Lists that are not tables have a **Sort** choice instead.
-- **Search** boxes filter as you type.
+- **Sort** by tapping a column heading; tap it again to reverse. Or tap the order above the list.
 - **Exports** (Excel and PDF) always contain every row that matches your filters, not just the page on screen.
 
 ---
@@ -141,14 +194,14 @@ All long tables behave the same way:
 
 ### 3.1 Choose the lesson
 
-Open **ATT**.
+Open **Attendance**. To delete a register made by mistake, tap **More options** under the button that opens the register.
+
+Tap the line at the top to choose these:
 
 1. **Class** and **Unit**: only the ones in your loading are offered.
-2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday). A CAT week says *Week 6 - CAT*.
-3. **Register for**: **Lesson**, **CAT** or **Extra CAT attendance**.
-   - **CAT** is only possible in the CAT weeks the MIS Officer set. In a CAT week, **Lesson** is switched off.
-   - **Extra CAT attendance** can be taken in any week. Give it a title, for example *CAT 1 make-up*.
-4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top.
+2. **Week**: starts on the current teaching week, written like *Week 5 - Oct 5* (the Monday).
+3. Stay on the **Lesson** tab. For a CAT or practical, see [3.1a](#31a-cat-attendances).
+4. **The timetable** shows the week: the five days run down the side and the six lessons run across the top. On a phone it shows **one day at a time**: tap a day at the top, morning lessons are on the left and afternoon ones on the right. A green dot marks a day that already has a register.
 
    | Lesson | Time |
    |---|---|
@@ -162,7 +215,6 @@ Open **ATT**.
 
 5. **Tap the slot** where the class was. It turns green.
    - For a **double**, tap the next slot as well (both in the morning, or both in the afternoon).
-   - **Lunch** can be chosen for a CAT or extra attendance, never for a lesson.
    - Slots already marked show **Marked** (or **Double**, or the CAT's name) with the number present. Tap one to open that register again.
    - A slot used by another class or unit shows its name in small letters.
    - Days that have not come yet cannot be chosen.
@@ -178,7 +230,7 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 - What you tick is remembered for those classes and that unit on this device.
 - Opening that slot again from either stream opens the combined register.
 - **Add student** asks which stream the student belongs to.
-- If one of the streams already has a register in that slot, or already has 3 lessons that week, the app tells you which stream; untick it or choose another slot.
+- If one of the streams already has a register in that slot, or already has 5 lessons that week, the app tells you which stream; untick it or choose another slot.
 
 <p align="center">
 <img src="images/mark-timetable.png" width="280" alt="Choosing a lesson on the weekly timetable">
@@ -188,22 +240,34 @@ The class you chose is always ticked. Choose the slot and tap **Open register**.
 
 **Rules the timetable follows**
 
-- A unit can have up to **3 lessons a week**; a double counts as two. This matches the register's 3 cells per week.
+- A unit can have up to **5 lessons a week**; a double counts as two.
 - Only the term's **12 teaching weeks** can be marked (break weeks are skipped).
 
 **Repeat a slot every week.** After choosing a lesson slot, tick **Repeat every Wednesday at 7:30** (for example). From then on, whenever you reach a week where that slot has no register yet, it is already chosen: just tap **Open register**. Untick it to stop. This is kept on the device you set it on.
+
+### 3.1a CAT Attendances
+
+Use the **CAT Attendances** tab for CATs and practicals, in any teaching week.
+
+1. Choose the class and unit on the line at the top.
+2. **Title**: CAT 1, 2 or 3, Supplementary CAT, or Practical 1, 2 or 3 Attendance.
+3. **Date done**: today is filled in. Choose an earlier date if the CAT is already done.
+4. Tap **Open register** and mark it like a lesson.
+
+The ones already taken are listed below; tap one to open it. If some students sit the CAT on another day, use the same title with that date.
 
 ### 3.2 Mark the register
 
 | Action | How |
 |---|---|
 | Mark one student | Tap **P** (Present), **A** (Absent), **L** (Late) or **E** (Excused). Each tap is saved at once. |
-| Mark everyone | **All present** or **All absent**. |
+| Mark everyone | **All present** or **All absent**. Tapped it by mistake? Tap **Undo** in the message at the bottom within 8 seconds. |
 | Find a student | Type in the search box (name or admission number). |
-| Change the order | The **Sort** choice: by name, by admission number, or absent first. Your choice is remembered. |
+| See only the absent | Tap **Absent** under the coloured line; the same for Present, Late and Excused. |
+| Change the order | Tap the order above the list: by name, by admission number, or absent first. Your choice is remembered. |
 | Long classes | 30 students to a page, each with a serial number (S/N). |
 | Notes | Type what was covered or any remarks. |
-| Finish | **Save register**, then **Close**. |
+| Finish | **Save register**, then **Close**. On a phone, **Back** at the top (or the phone's Back button) also returns to the timetable. |
 
 <p align="center">
 <img src="images/register.png" width="280" alt="Marking a register">
@@ -272,9 +336,11 @@ Every student's QR ID is shown in their Student-POE app (on their profile).
 
 ## 5. Reports: the term register
 
-Open **Report(s)** and choose **Attendance** at the top.
+Open **Reports**. It starts on the **Attendance** tab; tap another tab for another report.
 
 ### 5.1 Choose what to see
+
+Tap the line under the tabs:
 
 - **Term**: the current term is chosen. Earlier terms can be chosen to look back (this needs internet).
 - **Class** and **Unit**: trainers see their own units; the HOD and MIS Officer see every class.
@@ -287,13 +353,14 @@ Open **Report(s)** and choose **Attendance** at the top.
 
 ### 5.2 What it shows
 
-- **Four cards**: lessons recorded, number of trainees, average attendance, and how many are below the minimum.
-- **List view** (phones): one row per student with a strip of the 12 weeks × 3 lessons (green present, amber late, red absent, blue excused), their percentage and their Actual/Possible hours. A CAT week is one striped bar.
-- **Sheet view** (tablets and computers, or a phone turned sideways): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
-- **CAT weeks**: a CAT week has no lessons, so its three cells are joined into one column down the whole register, reading **CAT 1** (or CAT 2) upwards, as on the paper register. The CAT's date is at the top. If lessons were marked in a CAT week anyway, that week shows them instead.
-- **Filters**: **All**, **Below 75%**, **Pending**.
-- **Sort**: by admission number (the default), by name, or lowest % first.
-- **Legend**: the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
+- **Two figures**: lessons recorded and average attendance.
+- **List view** (phones): one row per student with a strip of the weeks marked, the latest first (green present, amber late, red absent, blue excused; a wide cell is a CAT or practical), their percentage and their Actual/Possible hours.
+- **Sheet view** (on by itself on a computer; on a phone, tap the small table button beside the order): the full grid, laid out like the Excel class register. Tap a heading (Admission no, Name, Possible hrs, Actual hrs, %) to sort.
+- **Weeks**: only the weeks with something marked are shown, headed with their dates (*5 - 9 Oct*), the latest week first. A week has 2 lesson columns, or up to 5 when more were taught.
+- **CATs and practicals**: each one taken in **CAT Attendances** is a column in its week, headed **CAT 1** or **PRAC 3**, with each student's mark (*Ab* for absent). They do not count in the hours or the percentage.
+- **Who to show**: tap a label under the coloured line, for example **Below 75%**. In the box you can also choose **Waiting for approval** and change the **Minimum %**.
+- **Order**: by admission number (the default), by name, lowest first or highest first.
+- **Legend** (tap **?**): the colours, and how Late and Excused are counted, for example *Late counts - 50%, Excused counts - 100%*.
 - A class with no students says **No trainees in this class yet** instead of showing an empty table.
 
 **How hours are counted.** Possible hours count only the lessons a student was on the register for, so someone who joined mid-term is not penalised. Each lesson's length is the **hours per lesson** the MIS Officer set for the term (or, if not set, the unit's hours per week ÷ lessons per week). A Late or Excused mark counts for the share shown in the legend.
@@ -305,17 +372,17 @@ Open **Report(s)** and choose **Attendance** at the top.
 
 ### 5.3 CAT registers
 
-CAT and extra CAT attendance are listed in their own card under the term register. They do not count in the register's hours or percentage. Tap one to open it.
+CAT attendance is listed in its own card, **CAT Attendances**, under the term register. It does not count in the register's hours or percentage. Tap one to open it.
 
-In the Excel register and the printed copy they get their own **CATs** sheet (a page of its own when printed): one column for each CAT and extra CAT attendance, with its date, and for each student **P**, **Ab** (absent), **L** or **E**. A student who missed a CAT and sat its make-up shows, under the CAT, as **Ab (Supplementary CAT - Sat 19 Mar)**. Totals at the foot give how many sat, how many were absent, and how many of those sat the supplementary.
+In the Excel register and the printed copy it gets its own **CATs** sheet (a page of its own when printed): one column for each CAT and practical, with its date, and for each student **P**, **Ab** (absent), **L** or **E**. Totals at the foot give how many sat, how many were absent, and how many of those sat the supplementary.
 
-An extra CAT attendance makes up the CAT its title names (for example *CAT 1 make-up*); if the title names none, it makes up the latest CAT before it. So give make-ups a title that names the CAT.
+A student who missed a CAT and sat it later shows, under the CAT, as **Ab (Supplementary CAT - Sat 19 Mar)**. That is when the same title was taken again on another date, or a **Supplementary CAT Attendance** was taken after the latest CAT they missed.
 
 ### 5.4 Export and print
 
 | Button | Result |
 |---|---|
-| **Export Excel register** | RVNP's General Class Register template, filled in: crest and title block, lecturer, class, level, duration, subject, WK1–WK12 (CAT weeks as one merged **CAT 1** column with the date in the heading), Possible and Actual hours, the % formula, and the lecturer's and HOD's comments. Pending students are tagged *(pending)*. A second sheet, **CATs**, has the CAT attendance ([5.3](#53-cat-registers)). |
+| **Export Excel register** | RVNP's General Class Register template, filled in: crest and title block, lecturer, class, level, duration, subject, the weeks marked with their CATs and practicals, Possible and Actual hours, the % formula, and the lecturer's and HOD's comments. Pending students are tagged *(pending)*. A second sheet, **CATs**, has the CAT attendance ([5.3](#53-cat-registers)). |
 | **Print or save PDF** | The same layout, to print or save as a PDF from the print dialog, with the CAT attendance on a page of its own. |
 
 ### 5.5 Submit to the HOD
@@ -330,7 +397,7 @@ Choosing an earlier term shows that term's register read-only, with a notice tha
 
 ## 6. Marks (continuous assessment)
 
-Open **Report(s) → Marks** and choose the class and unit. For a class with streams, the **Stream** choice works as in [5.1](#51-choose-what-to-see): **All streams** (or your own streams together) puts every student in one table with their stream letter, or choose one stream. Each student's marks are still kept with their own stream, and you can only change the marks of the streams you teach. **Export Excel marksheet** exports the streams on screen in one marksheet.
+Open **Reports → Marks** and choose the class and unit. For a class with streams, the **Stream** choice works as in [5.1](#51-choose-what-to-see): **All streams** (or your own streams together) puts every student in one table with their stream letter, or choose one stream. Each student's marks are still kept with their own stream, and you can only change the marks of the streams you teach. **Export Excel marksheet** exports the streams on screen in one marksheet.
 
 | Column | Meaning |
 |---|---|
@@ -339,6 +406,8 @@ Open **Report(s) → Marks** and choose the class and unit. For a class with str
 | **CAT 1–3** | Oral / theory marks, each a percentage (0–100). |
 | **PRAC 1–3** | Practical marks, each a percentage (0–100). |
 | **AVG** | The three added together and divided by 3. A CAT not done counts as 0. |
+
+Only the columns for the unit show, set by the HOD or the MIS Officer (section 9.6): a theory unit has CAT 1–3 only, and a practical and oral unit has **ORAL 1–3** in place of CAT 1–3. A unit not set yet shows all six. If a theory unit already has practical marks, they still show, with a note.
 
 - Type a mark: it is **saved on this device as you type** and sent when there is internet. **Enter** moves down the column.
 - A mark over 100 is shown in red and not saved.
@@ -368,7 +437,7 @@ Students send scanned CATs and practicals from their app. New documents are save
 
 1. Open the **POE** tab. The dot shows how many submissions are waiting for you.
 2. **By unit** is a table with one row per submission: **Student**, **Admission no.**, **Unit**, **Item** (for example *CAT1*, with its version), **Mark** (the mark for that item in the unit's marksheet, *–* if none), **Sent**, **Status**, and a **Review** (or **Preview**) button.
-   - Filter with the chips (**To review**, **Approved**, **Returned**, **All**), the **class** and **unit** lists and the **name or admission number** search.
+   - Tap the line to choose the status (**To review**, **Approved**, **Returned**, **All**), the **class** and the **unit**. Below it is the **name or admission number** search.
    - Tap a heading to sort by it (tap again to reverse). Long lists come in pages, with **‹ Previous**, **Next ›** and rows per page under the table.
    - **Export Excel** and **Save as PDF** under the table give the filtered list.
 3. Tap **Review** to open a submission. The preview shows the student's name and the item, their admission number, the unit and the version, and every page.
@@ -420,7 +489,7 @@ Students who were **returned and then approved**, files **changed after sending*
 Tap **By student** to see one class at a time as a table:
 
 - The class line reads, for example, *ICT DICT-25S-RS2 (20 students, 5 units)*.
-- Each row shows how many items the student has **sent**, **approved**, **with trainer** and **returned**. Filter with the chips (Everyone, With trainer, Returned, Has approved, Nothing sent) and the search box.
+- Each row shows how many items the student has **sent**, **approved**, **with trainer** and **returned**. Search, filter and change the order as in 2.3.
 - Tap a student to open their units and items: **✓** approved, **•** with the trainer, **↺** returned, **–** not sent, with the item's **mark** from the unit's marksheet under each. Tap a symbol to open that file.
 - **Review** (or **Preview**) on a row opens that student's first submission waiting for review, then **Next ›** goes through their other files unit by unit, to approve or return each one.
 - Tap a heading to sort by it; long classes come in pages.
@@ -456,32 +525,50 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 <img src="images/manage.png" width="280" alt="The Manage tab">
 </p>
 
-### 9.1 Registers to approve
+**Manage has five parts**: **Home**, **Approvals**, **Classes**, **People** and **Setup** (the Internal Assessment Officer has the first three).
 
-**Manage → Registers to approve** lists the term registers trainers have submitted.
+- **Home** lists only what needs you, such as registers to approve, class units behind on marking or a backup problem, and the latest changes under it. Tap a line to go there.
+- **Every list works the same way.** On a computer it is a table: tap a heading to sort by it. On a phone it is one row for each. Tap a row to open that student, class, staff member or class unit; **Back** returns to the same place in the list.
+- **Each page has a History tab**: what was changed, by whom and when.
+- **"Updated 2 min ago"** at the top says how fresh the list is; tap it to read it again. Without internet the last copy shows, marked **Saved copy**.
+- **When you change something**, the top of the page says **Saving**, then **Saved**. If it could not be saved, it says why, with **Try again**. Most changes offer **Undo** for a few seconds. Withdrawing or moving a student, class reps, and switching staff on or off can be done without internet: they wait on the device and are sent later. Approvals need internet.
 
-- **Search** by class, unit or trainer and **Sort** (newest first, oldest first, by class, by unit, by trainer). The list shows 30 at a time.
-- Tap one to open the register, read it, add the HOD's comment, then **Approve register** or **Return to trainer** (returning needs a comment).
-- Registers already decided are under **Approved or returned**.
+### 9.1 Approvals
 
-### 9.2 Department overview
+**Manage → Approvals** lists everything waiting for you: term registers, marksheets and new students.
 
-**Manage → Department overview** shows, for every class and unit in the loading: the trainer, lessons marked against lessons due so far, the last lesson marked, the attendance rate and the approval status. Rows that are behind on marking are highlighted.
+- The labels under the coloured line show how many there are of each; tap one to see only those. Tap the search box to filter by class, unit or who sent it, or to see what is **With someone else**, **Approved** or **Returned or rejected**.
+- Tap one to read it, add a comment, then **Approve** or **Return** (returning needs a comment). Approving a register or marksheet asks for your PIN.
+- **To approve several at once**, tick them and tap **Approve** at the bottom. If one cannot be approved, it says which and why, and it stays ticked.
 
-- Tap **Show the class units** to open the table (it starts folded away).
-- Tap a column heading to sort; choose a **Term** to look back.
-- Tap a row to open that register in Reports.
+### 9.2 Class units: attendance, candidates and files
+
+**Manage → Classes → Class units** is one list of class units, with those behind on marking first (HOD). The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer; tap the search box to filter by class or trainer, or to look back at an earlier term. **Save this view** keeps a search and its filters as a button above the list, on this device. The MIS Officer has the same list without the marking figures.
+
+**Tap a class unit** to see lessons marked against lessons due, the last lesson, the attendance rate, whether the term register is approved, and each student's attendance. From there:
+
+- **Open the report** goes to its register in Reports.
+- The **Who can sit** tab answers who can sit the unit's summative assessment, with the reason for each student who cannot. The rules are in one line at the top; **Change** sets the least attendance and the POE and marks needed, and they are remembered on this device. **Excel** and **PDF** download the list.
+- **Make files** makes its register and marksheet.
+
+**To make many files at once**, tick the class units (the box beside the count ticks all that are shown) and tap **Make files** at the bottom. Choose registers, marksheets, Excel, PDF, whether to save them in Google Drive too, and one folder for each class, unit or trainer. You get one zip file. Files are made for this term, so an earlier term's list has no tick boxes.
+
+The **Internal Assessment Officer** sees the class units to choose from; tapping one shows who can sit.
 
 ### 9.3 Unlocking an earlier term's registers and marks
 
 When a new term starts, every register and mark from the previous term is **locked**. To let a trainer correct one:
 
-- **Registers**: open **Report(s)**, choose the earlier **Term**, the class and unit, and tap **Unlock for 7 days**. Tap **Lock again** when the correction is done.
-- **Marks**: open **Report(s) → Marks** for the class and unit and tap **Unlock … for 7 days** in the notice above the table.
+- **Registers**: open **Reports**, choose the earlier **Term**, the class and unit, and tap **Unlock for 7 days**. Tap **Lock again** when the correction is done.
+- **Marks**: open **Reports → Marks** for the class and unit and tap **Unlock … for 7 days** in the notice above the table.
 
 The unlock lasts 7 days, then the register locks again by itself. Registers that a device had not sent before the term ended are still accepted: only changes are locked.
 
-### 9.4 Student phones (HOD and MIS Officer)
+### 9.4 Students and their phones (HOD and MIS Officer)
+
+**Manage → People → Students** lists every student, with those who have **No phone** counted under the coloured line. Tap a student to open their page: attendance, marks and POE in each unit, then their phone, POE helper, class, registration code and college email. The MIS Officer can also move them to another class, withdraw or restore them, and make them a class rep.
+
+The MIS Officer's search box finds a student, a staff member or a class from any of the lists in People: matches from the other lists show above the list.
 
 A student checks in and sends evidence only from the phone they set up, and only in the browser they set it up in. Another browser on the same phone counts as another phone. If a student:
 
@@ -491,9 +578,12 @@ A student checks in and sends evidence only from the phone they set up, and only
 
 they see *"already registered on another phone or browser"*. To free them:
 
-1. Open **Manage → Student phones** and tap **Show registered phones**.
-2. **Search** by name, admission number or class (tap a heading to sort).
-3. Tap **Reset phone** on the student's row and confirm.
+1. Open **Manage → People → Students** and find the student by name, admission number or class.
+2. Tap the student, then **Reset phone**, and confirm.
+
+To reset several at once, tap the label **Phone set up**, tick the students and use the bar at the bottom.
+
+**POE helper.** A student with no phone can have a classmate scan and send their POE: open the student and tap **Set a helper**, or use **Add** (**Add a helper** for the HOD). To see everyone who has one, tap the search box and choose **Has a helper**.
 
 The next phone or browser the student sets up becomes theirs. Their old phone stops checking in. Their check-ins, evidence and attendance stay. Each reset is recorded with who did it and when.
 
@@ -505,21 +595,23 @@ The next phone or browser the student sets up becomes theirs. Their old phone st
 
 Students keep their documents in their own Drive, and a student's college account is removed when they leave. So approved documents are copied into the **backup account's** Drive (for example ictpoe@rvnp.ac.ke), in a folder called **The ARK - Archive**, sorted by class and student. Only the approved version is copied.
 
-**Manage → Backup** shows:
+**Manage → Setup** has one line for each part of the system, with a coloured dot and what needs a look: **Backup**, **Unit types**, **Saved registers** and **History**, and for the MIS Officer also **Google Drive**, **Errors**, **Server figures**, **Term** and **Trainer loading**. Tap a line to open its page.
 
-- **How full the backup account's Drive is**, as a bar (for example *41 GB of 50 GB used*): the account's own use against the space typed in Manage → Google Drive.
+**Manage → Setup → Backup** shows:
+
+- **How full the backup account's Drive is**, as a bar (for example *41 GB of 50 GB used*): the account's own use against the space typed in Manage → Setup → Google Drive.
 - **The last backup**: how many documents were copied, how many had been changed by the student after sending, and how many could not be copied. **Try these again** retries the ones that failed (usually because the student deleted the file or stopped sharing it).
-- How many approved documents are **waiting** for the next backup.
+- How many approved documents are **waiting** for the next backup, and when the **trainers' files** were last copied.
 
 To back up:
 
-- Tap **Back up now**. It starts within a few minutes; a large backup carries on over several runs.
+- Tap **Back up now** (or **Back up trainers' files**). It starts within a few minutes; a large backup carries on over several runs.
 - Or choose **Repeat** (every day, week or month) and the hour, and tap **Save**.
 
 **When the Drive fills up.** From **80% full**, a warning appears here and a dot on the Manage tab, for the HOD and the MIS Officer. At **95%** backups stop, so the Drive never fills up halfway through. Then either:
 
 - ask IT to give the backup account **more Google Drive space**, or
-- **switch to another college account**: set up the Drive bridge under that account (Technical Documentation, 4.3) and change the **Backup account** in Manage → Google Drive. Copies already made stay in the old account.
+- **switch to another college account**: set up the Drive bridge under that account (Technical Documentation, 4.3) and change the **Backup account** in Manage → Setup → Google Drive. Copies already made stay in the old account.
 
 <p align="center">
 <img src="images/manage-backup.png" width="280" alt="Backup: storage gauge, last backup and schedule">
@@ -527,20 +619,34 @@ To back up:
 
 ---
 
+### 9.6 Unit types: how each is assessed (HOD and MIS Officer)
+
+**Manage → Setup → Unit types** lists every unit in the trainer loading. **Not set** shows those still to do.
+
+- **Several at once**: tick the units, tap **Set type** and choose one type for all of them, or **What is suggested for each**. What is suggested comes from the marks so far and the CDACC nominal roll. Read it first: **Theory only** is suggested when there are no practical marks yet.
+- **One unit**: tap it. Choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, choose it beside that course. The **CDACC code** goes here too; common units are not on the nominal roll, so type theirs.
+
+The type decides the columns in Marks and on the marksheet, the CAT Attendances titles, the POE items, the papers in Tools, and what counts as missing. Marks are never deleted, and uploading the loading again keeps what you set.
+
+### 9.7 History (HOD and MIS Officer)
+
+**Manage → Setup → History** lists every change with who made it and when. Search by name, class or change, or tap the search box to see only approvals, students, staff, classes and term, or backup and settings. It cannot be edited.
+
+---
+
 ## 10. MIS Officer tasks
 
-Sign in with your staff code and PIN. Everything below is under **Manage**. The first time on a new system, sign in with staff code `MIS` and the set-up PIN, then choose your own PIN (see the Technical Documentation).
+Sign in with your name and PIN. Everything below is under **Manage**. The first time on a new system, tap **Use staff code** and sign in with `MIS` and the set-up PIN, then choose your own PIN (see the Technical Documentation).
 
 ### 10.1 Start of each term
 
-**Term**
+**Term** (Manage → Setup → Term)
 1. Enter the **name** (for example *Term 3 2026*), the **code** (*2026-T3*), the **duration** as printed on registers (*SEP-DEC 2026*) and the **first teaching day**.
 2. Add any **break weeks** (any day in each break week).
-3. Tick the **CAT weeks** (for example weeks 6 and 11). Trainers can take CAT registers only in these weeks.
-4. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
-5. Tap **Save term**.
+3. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
+4. Tap **Save term**.
 
-The app makes the **12 teaching weeks** and skips the breaks. The card then reads, for example, *Current term: SEP-DEC 2026*, with the weeks listed and CAT weeks marked *- CAT(s)*.
+The app makes the **12 teaching weeks** and skips the breaks. The card then reads, for example, *Current term: SEP-DEC 2026*, with the weeks listed.
 
 <p align="center">
 <img src="images/manage-term.png" width="280" alt="The current term in Manage">
@@ -548,29 +654,47 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 
 > **Saving a new code starts a new term and closes the old one.** All registers and marks of the old term are locked from that moment (see [9.3](#93-unlocking-an-earlier-terms-registers-and-marks)).
 
-**Trainer loading**
+**Trainer loading** (Manage → Setup → Trainer loading)
 1. Choose the department loading workbook (`.xlsm` or `.xlsx`). The app reads the **Subject Loading**, **List of Trainers** and **List of Subject** tabs.
 2. If the workbook also has classes from other departments (for example *BCE* or *HT* classes where an ICT trainer teaches a shared unit), the preview lists each department with a tick box. They are **left out** unless you tick them; the totals and the table change as you tick. Your own department's classes always load.
-3. Check the preview, then tap **Upload loading**. Every trainer gets an account; anyone listed as HOD gets the HOD role.
+3. Check **What will change**. It lists the class units with a different trainer, the new ones, those with other lessons or names, and those not in the file. What is ticked is saved. **Nothing is removed unless you tick it**, and a unit added or given to a trainer in the app keeps what was set in the app unless you tick the file's. Then tap **Save**. If somebody changes the loading meanwhile, the list is read again before anything is saved. Every trainer gets an account; anyone listed as HOD gets the HOD role.
 
 **Two ways of joining classes in the loading** (the preview says how many of each it found):
 - **A slash** (*ICT L5LIS-26S/L6LIM-26S*): the two classes learn **every unit together**. The app treats it as **one class**: one register, one report and one marksheet per unit. Upload **both** MIS class lists (here *LISL5-…* and *LISL6-…*) into it; the app suggests it for either list, and the second list does not mark the first list's students as missing.
 - **A comma** (*ICT L6ICT-26J, ICT L6ICT-26M-CT*): the classes learn **that unit together**, and other units apart. Each class gets the unit, with its own register, report and marksheet; the trainer marks them together as one lesson (see [3.1](#31-choose-the-lesson)). No class called "A, B" is made, and ones left by earlier loadings are removed when nothing uses them.
 
-**Class lists**
-1. Tap **Choose class register files** and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
+**Class lists** (Manage → Classes)
+1. Tap **Add**, then **Class lists**, and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
 2. For each file the app reads the class code (for example *CSCL6-25-S-RS*) and every student, and ticks the streams in the loading the class belongs to (*ICT L6CS-25SA / SB / SC*).
-3. Tap **Check changes** to see who is new, who is already on the list, names spelt differently, and anyone missing from the file.
+3. Tap **Check changes** to see who is new, who is already on the list, who is moving, names spelt differently, and anyone missing from the file. Tap a line to read the names. Nothing is saved yet.
 4. For a class with streams, every student is listed with the stream they will go to. The first time, the list is divided into equal parts in list order (for example 82 students in 3 streams: 28, 27, 27). Tap **A / B / C** next to a student to move them, or **Split the list evenly again**.
 5. Tap **Save class list**.
 
-Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. Tap **Show the classes** to see every class with its streams and number of students, and tap a class to move a student between streams, or withdraw or restore them.
+Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. The list shows every class with its streams and number of students; tap a class to see its students, units and history, to upload its list again, and to move, withdraw or restore several students at once.
 
-**CDACC registration codes**: tap **Upload registration codes** and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works).
+**CDACC registration codes**: tap **Add**, then **Registration codes**, and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works). You see which codes are new, different or not on any class list, then tap **Save the codes**.
+
+### 10.1a A new class, its units and trainers (HOD and MIS Officer)
+
+**Manage → Classes** lists every class, those that need a trainer first.
+
+**To add a class**, tap **Add**, then **Class**:
+1. Type the class code, for example *ICT L6CS-27J*.
+2. If another class takes the same course, **Copy units** brings its units, with the trainers too if you tick it. Or tap **Add units** and tick them; **New unit** adds one that is not in the list.
+3. Tap **Choose a trainer** beside each unit. Those who teach the unit are first, then those with the fewest lessons; each shows their lessons a week out of the usual most, 24. You can go over it after a warning. A unit can be left without a trainer.
+4. Add students one at a time, by pasting a list, or from a file. A student already in another class is marked: **Move here** or leave them there.
+5. Tap **Save class**. Everything is saved together, or nothing is. A class you have not finished stays on your device; **Carry on** opens it again.
+
+**To change a class**, tap it. **Add units** and **Add students** are on its page. Tap a unit to change its trainer or lessons a week, to have it taught together with another class, to see who has taught it, or to remove it from the class.
+
+- **When the trainer changes**, the registers and marks already saved stay under the earlier trainer's name. They can still open the register in Reports, but not mark it.
+- **When two people change the same unit**, the second sees *… changed this first* with both choices, and picks **Keep theirs** or **Use mine**.
+- **Someone not listed** adds a trainer who has no account yet. They sign in with the first-time PIN.
+- A removed unit's registers and marks are kept, and can still be opened in Reports.
 
 ### 10.2 Students added by trainers
 
-These appear at the top of Manage. For each one:
+These are in **Manage → Approvals**, under the label **New students**. Tap one:
 - **Approve** adds them to the class (**Move here** if they are on another class's list, for example a student a trainer found in the wrong stream; the HOD can also move or reject those);
 - **Same as…** is for a typo or duplicate: their marks count for the student you pick;
 - **Reject** leaves them out of that class's registers and reports.
@@ -579,15 +703,15 @@ A newer class list that includes a pending student confirms them automatically.
 
 ### 10.3 Staff and roles
 
-Tap **Show the staff** to open the list. Each row shows the staff code and name, the role chips and the account buttons. Use **Search** and **Sort** (by name, staff code, role, or no PIN yet first).
+**Manage → People → Staff** lists everyone with their staff code and roles, and says who has no PIN yet, has ended or is switched off. Tap a person to change their roles, end date, PIN or account, or to see what was changed on it.
 
 | Task | How |
 |---|---|
-| **First-time PIN** | In the box at the top, enter 4 to 8 digits and tap **Set** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
-| **Reset a PIN** | Tap **Reset PIN** on the person's row. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
-| **Roles** | Tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. An External Assessment Officer's row has **Account ends**: after that date the account stops working (it shows *Ended*). |
-| **Switch an account off** | **Switch off** signs them out on every device. **Switch on** restores the account. |
-| **Add a staff member** | **Add a staff member**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
+| **First-time PIN** | Tap **Add**, then **First-time PIN**, enter 4 to 8 digits and tap **Set the PIN** (or **Change**). Anyone without a PIN of their own signs in with it and must then choose their own. Give it to staff privately; **Remove** stops it working. |
+| **Reset a PIN** | Tap the person, then **Reset PIN**. With a first-time PIN set, you can send them back to it (they choose a new PIN at their next sign-in), or issue a one-off PIN instead. A one-off PIN is shown **once**: give it to them privately. Only the MIS Officer can reset PINs. |
+| **Roles** | Tap the person, then tick **Trainer**, **HOD**, **MIS Officer**, **Internal Assessment Officer** or **External Assessment Officer**. You cannot remove your own MIS role. External officers, guests and trainers have **Account ends**: after that date the account stops working (it shows *Ended*). A guest must have one. |
+| **Switch an account off** | Tap the person. **Switch off** signs them out on every device. **Switch on** restores the account. |
+| **Add a staff member** | **Add**, then **Staff member**: staff code, name and role (Trainer, Internal Assessment Officer, or External Assessment Officer with the date the account ends), then **Add and issue PIN**. |
 
 
 <p align="center">
@@ -598,7 +722,7 @@ Tap **Show the staff** to open the list. Each row shows the staff code and name,
 
 When a class has finished:
 
-1. Tap the class under **Class lists**, then **Archive**. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
+1. Tap the class under **Classes**, then **Archive this class** at the bottom of its page. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
 2. Archived classes are listed under **Archived classes**, where **Bring back** undoes the archive.
 3. **Delete…** removes an archived class from the database for good: its students, loading in every term, registers, check-ins, marks, sign-offs and evidence records. You type the class name to confirm, and a file with everything being deleted is saved to your device first.
 
@@ -606,7 +730,7 @@ When a class has finished:
 
 ### 10.5 Google Drive
 
-**Manage → Google Drive** shows whether the Drive link is **Connected** and when it last updated.
+**Manage → Setup → Google Drive** shows whether the Drive link is **Connected** and when it last updated.
 
 Each trainer's Drive folder gets **Attendance register - <term>** and **Marksheets - <term>**, rewritten from the database within a few minutes of a change (edits made in the sheets are replaced). Evidence is stored as **POE / Class / Adm No - Name / Unit - CAT1 - v1.pdf**, listed in the sheet **POE - Evidence index**.
 
@@ -646,7 +770,7 @@ Your device is now **registered to you**: it checks in only you, and you check i
 
 The header shows **Student-POE**, your name and class (for example *Adaki Bwire Ryan - ICT L6CS-24M*), whether you are online, and **Send** with the number of check-ins waiting.
 
-Your **profile** shows your name, admission number, the college crest, and your **Student QR ID**: your trainer can scan it to mark your attendance.
+The four screens are along the bottom of the phone (at the top on a computer): **Check-in**, **Evidence**, **Submissions** and **Messages**. Tap **?** on a screen for help with it. **Check-in** has the **Scan lesson QR** button, and under it your name, admission number, the college crest and your **Student QR ID**: your trainer can scan it to mark your attendance.
 
 <p align="center">
 <img src="images/student-setup.png" width="280" alt="Setting up a student device">
@@ -666,12 +790,12 @@ If a check-in is refused, the app says why:
 | Not your class | The code is for another class. |
 | Code not valid | The code was expired or not from your trainer. |
 | This device is registered to another student | Only the registered student can check in on this device. |
-| You are registered on another phone or browser | Ask the HOD or MIS Officer to reset your phone (Manage → Student phones). |
+| You are registered on another phone or browser | Ask the HOD or MIS Officer to reset your phone (Manage → People → Students). |
 | You are not on the class list any more | See your trainer. |
 
 ### 12.3 Send POE evidence
 
-On the **Evidence (POE)** tab:
+On the **Evidence** tab:
 
 **Connect Google Drive (once).** Your documents are saved in your own college Google Drive, in a folder called **The ARK - POE**, and shared (view only) with your trainer. Tap **Connect Google Drive** and sign in with your **college Google account** (@rvnp.ac.ke), then allow what Google asks. The app can only see the files it saves there. A personal Gmail account is not accepted.
 
@@ -704,12 +828,12 @@ Files can be up to 20 MB. If the camera inside the app cannot start on a device,
 
 ### 12.4 Submissions
 
-The **Submissions** tab has three blocks. Tap a heading to open or close it. **My POE submissions** and **My attendance** are tables: type in **Search**, narrow them down with the choices beside it (status; unit and mark), and tap a column heading to sort (tap again to reverse). Long tables show 30 rows at a time. **My scanned check-in(s)** has its own **Sort**.
+The **Submissions** tab has three lists. Tap a tab to change from one to another; a list shows there once it has something in it. **My evidence** and **My attendance** are tables: search and filter in the box, tap a label under the coloured line (such as **Returned** or **Absent**) to see only those, and tap the order above the list to change it. Long tables show 30 rows at a time. In **My check-ins** you can change the order.
 
-| Block | What it shows |
+| List | What it shows |
 |---|---|
-| **My POE submissions** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment(s):** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
-| **My scanned check-in(s)** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
+| **My evidence** | Each piece of evidence with its unit, item, version and status: *Saved on device — sends when online*, *With your trainer*, *Approved* or *Returned*. A returned item shows **Comment:** with your trainer's note, and **Scan again** to send a new version (v2, v3…). **Save a copy** saves the PDF to your device. |
+| **My check-ins** | Your QR check-ins and whether each is *Confirmed*, *Sent — waiting for trainer to sync*, *Saved on device* or not accepted. |
 | **My attendance** | Every lesson your trainers marked, with your mark, and a summary of lessons present, late, absent and excused with your percentage. It is updated whenever you are online, and kept on your device as your own copy. |
 
 <p align="center">
@@ -743,10 +867,10 @@ The **Submissions** tab has three blocks. Tap a heading to open or close it. **M
 | **Locked out after wrong PINs** | Wait 15 minutes, or ask the MIS Officer to reset your PIN. |
 | **A register will not change** | It is locked: give a reason when asked, or, for an earlier term, ask the HOD or MIS Officer to unlock it. |
 | **"That day has not come yet"** | Future days cannot be marked. |
-| **A slot cannot be chosen** | It is a future day, lunch for a lesson, or outside the teaching weeks; or the unit already has 3 lessons that week. |
+| **A slot cannot be chosen** | It is a future day, lunch for a lesson, or outside the teaching weeks; or the unit already has 5 lessons that week. |
 | **The app looks old after an update** | Close the app completely and open it again while online. It updates itself. |
 | **A student's check-in says "waiting for trainer to sync"** | It is confirmed once the trainer's device has sent the lesson. |
-| **A student changed phones, or wants another browser** | The HOD or MIS Officer taps **Reset phone** for them in **Manage → Student phones** ([9.4](#94-student-phones-hod-and-mis-officer)). |
+| **A student changed phones, or wants another browser** | The HOD or MIS Officer taps **Reset phone** for them in **Manage → People → Students** ([9.4](#94-students-and-their-phones-hod-and-mis-officer)). |
 | **"Unable to complete previous operation due to low memory"** | Chrome closed while the phone's camera app was open. Update the app (it now uses its own camera, which avoids this) and take the pages with **Take photo of a page**. |
 | **POE says it needs internet** | Evidence lives in Google Drive; connect and try again. |
 

@@ -112,7 +112,7 @@ const Xlsx = (() => {
   const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   /**
-   * d = { lecturer, duration, classLabel, level, subject, filter, weekLabels[10], sheetName,
+   * d = { lecturer, duration, classLabel, level, subject, filter, groups: [{ label: '5 - 9 Oct', cols: [{ label, cat }] }], sheetName,
    *       students: [{ admNo, name, cells: [36 × 'P'|'A'|'L'|'E'|''], possible, actual }],
    *       lecturerComment, hodComment,
    *       cats: [{ w (0-11), label: 'CAT 1', date }], catSheet: TermReport.catTable() result or null }
@@ -127,19 +127,48 @@ const Xlsx = (() => {
     const proto = { mid: byNum['9'], last: byNum['10'], lect: byNum['11'], hod: byNum['12'] };
     for (const k of ['9', '10', '11', '12']) sheetData.removeChild(byNum[k]);
 
-    setCell(doc, byNum['2'], 'D2', d.lecturer || '');
-    setCell(doc, byNum['2'], 'AB2', d.duration || '');
-    setCell(doc, byNum['3'], 'D3', d.classLabel || '');
-    setCell(doc, byNum['3'], 'AB3', d.level || '');
-    setCell(doc, byNum['4'], 'D4', d.subject || '');
-    setCell(doc, byNum['6'], 'A6', d.filter || '');
-    const cats = new Map((d.cats || []).map((c) => [c.w, c]));
-    for (let w = 0; w < 12; w++) {
-      const label = (d.weekLabels || [])[w] || `WK${w + 1}`;
-      setCell(doc, byNum['7'], colName(4 + w * 3) + '7', cats.get(w)?.date ? `${label}\n${cats.get(w).date}` : label);
+    // The template has 36 lesson columns (D to AM); this register has its own number, so every row is laid out again. The heading's
+    // fields share the width: about half for the lecturer and class, then DURATION / LEVEL and its value.
+    const cols = d.groups.flatMap((g) => g.cols), N = cols.length, last = 3 + N + 3, end = colName(last);
+    const [PO, AC, PC] = [4 + N, 5 + N, 6 + N].map(colName), a = Math.max(1, Math.round(N * 0.5)), b = Math.max(1, Math.round(N * 0.17));
+    const lab = colName(4 + a), val = colName(4 + a + b);
+    const from = (r, p) => {
+      if (p <= 3) return colName(p);
+      if (r === '2' || r === '3') return p < 4 + a ? (p === 4 ? 'D' : 'E') : p < 4 + a + b ? (p === 4 + a ? 'V' : 'W') : p === 4 + a + b ? 'AB' : 'AC';
+      return p <= 3 + N ? (p === 4 && r === '4' ? 'D' : 'E') : colName(40 + p - 4 - N);
+    };
+    for (const r of [...kids(sheetData, 'row'), ...Object.values(proto)]) {
+      const n = r.getAttribute('r'), old = new Map(kids(r, 'c').map((c) => [c.getAttribute('r').replace(/\d+/g, ''), c]));
+      for (const c of old.values()) r.removeChild(c);
+      r.removeAttribute('spans');
+      for (let p = 1; p <= last; p++) { const c = old.get(from(n, p)).cloneNode(true); c.setAttribute('r', colName(p) + n); r.appendChild(c); }
+    }
+    byNum['7'].setAttribute('ht', '42');
+    // The lesson columns fill the width the template's 36 took, and are never too narrow for the dates above them.
+    const share = cols.reduce((n, c) => n + (c.cat ? 2 : 1), 0), unit = Math.max(3.7, 92 / share);
+    const colsEl = doc.getElementsByTagName('cols')[0], widths = kids(colsEl, 'col');
+    const colAt = (el, p, w) => { el.setAttribute('min', p); el.setAttribute('max', p); if (w) el.setAttribute('width', w.toFixed(2)); return el; };
+    cols.forEach((c, k) => colsEl.insertBefore(colAt(widths[3].cloneNode(true), 4 + k, unit * (c.cat ? 2 : 1)), widths[3]));
+    colsEl.removeChild(widths[3]);
+    colsEl.insertBefore(colAt(widths[4].cloneNode(true), 4 + N), widths[4]);
+    colAt(widths[4], 5 + N); colAt(widths[5], 6 + N);
+    const mergeRefs = [`C1:${end}1`, `D4:${end}4`, `A5:${end}5`, `A6:${end}6`, `${PO}7:${PO}8`, `${AC}7:${AC}8`, `${PC}7:${PC}8`];
+    for (const r of [2, 3]) mergeRefs.push(...[['D', colName(3 + a)], [lab, colName(3 + a + b)], [val, end]].filter(([x, y]) => x !== y).map(([x, y]) => `${x}${r}:${y}${r}`));
+    let at = 4;
+    for (const g of d.groups) {
+      setCell(doc, byNum['7'], colName(at) + '7', g.label);
+      if (g.cols.length > 1) mergeRefs.push(`${colName(at)}7:${colName(at + g.cols.length - 1)}7`);
+      g.cols.forEach((c, k) => setCell(doc, byNum['8'], colName(at + k) + '8', c.cat ? c.label.replace(' ', '\n') : Number(c.label)));
+      at += g.cols.length;
     }
 
-    const list = d.students.length ? d.students : [{ admNo: '', name: '', cells: [], possible: '', actual: '' }];
+    setCell(doc, byNum['2'], 'D2', d.lecturer || '');
+    setCell(doc, byNum['2'], val + '2', d.duration || '');
+    setCell(doc, byNum['3'], 'D3', d.classLabel || '');
+    setCell(doc, byNum['3'], val + '3', d.level || '');
+    setCell(doc, byNum['4'], 'D4', d.subject || '');
+    setCell(doc, byNum['6'], 'A6', d.filter || '');
+    const list = d.students.length ? d.students : [{ admNo: '', name: '', vals: [], possible: '', actual: '' }];
     list.forEach((s, i) => {
       const r = 9 + i;
       const row = renumber((i === list.length - 1 ? proto.last : proto.mid).cloneNode(true), r);
@@ -147,12 +176,12 @@ const Xlsx = (() => {
         setCell(doc, row, 'A' + r, i + 1);
         setCell(doc, row, 'B' + r, s.admNo);
         setCell(doc, row, 'C' + r, s.name + (s.pending ? ' (pending)' : ''));
-        for (let k = 0; k < 36; k++) setCell(doc, row, colName(4 + k) + r, s.cells[k] || '');
-        setCell(doc, row, 'AN' + r, s.possible);
-        setCell(doc, row, 'AO' + r, s.actual);
+        s.vals.forEach((v, k) => setCell(doc, row, colName(4 + k) + r, v));
+        setCell(doc, row, PO + r, s.possible);
+        setCell(doc, row, AC + r, s.actual);
       }
       const ratio = Number(s.possible) ? Number(s.actual) / Number(s.possible) : '-';
-      setCell(doc, row, 'AP' + r, { f: `IF(N(AN${r})=0,"-",AO${r}/AN${r})`, v: ratio });
+      setCell(doc, row, PC + r, { f: `IF(N(${PO}${r})=0,"-",${AC}${r}/${PO}${r})`, v: ratio });
       sheetData.appendChild(row);
     });
     const lr = 9 + list.length, hr = lr + 1;
@@ -164,29 +193,18 @@ const Xlsx = (() => {
     sheetData.appendChild(hod);
 
     const merges = doc.getElementsByTagName('mergeCells')[0];
-    for (const m of kids(merges, 'mergeCell')) {
-      if (Number((m.getAttribute('ref').match(/\d+/) || ['0'])[0]) >= 9) merges.removeChild(m);
-    }
+    for (const m of kids(merges, 'mergeCell')) merges.removeChild(m);
     const addMerge = (ref) => { const m = doc.createElementNS(NS, 'mergeCell'); m.setAttribute('ref', ref); merges.appendChild(m); };
-    for (const ref of [`A${lr}:C${lr}`, `D${lr}:AP${lr}`, `A${hr}:C${hr}`, `D${hr}:AP${hr}`]) addMerge(ref);
-    // A CAT week: its three columns, all the student rows, as one cell reading "CAT 1" upwards.
-    if (d.students.length && cats.size) {
-      const xf = await addStyle(zip, '<xf numFmtId="0" fontId="3" fillId="0" borderId="4" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" textRotation="90"/></xf>');
-      const first = kids(sheetData, 'row').find((r) => r.getAttribute('r') === '9');
-      for (const c of cats.values()) {
-        const a = colName(4 + c.w * 3), b = colName(6 + c.w * 3);
-        setCell(doc, first, a + '9', c.label).setAttribute('s', String(xf));
-        addMerge(`${a}9:${b}${8 + d.students.length}`);
-      }
-    }
+    for (const ref of [...mergeRefs, `A${lr}:C${lr}`, `D${lr}:${end}${lr}`, `A${hr}:C${hr}`, `D${hr}:${end}${hr}`]) addMerge(ref);
     merges.setAttribute('count', String(kids(merges, 'mergeCell').length));
-    doc.getElementsByTagName('dimension')[0]?.setAttribute('ref', `A1:AP${hr}`);
+    doc.getElementsByTagName('dimension')[0]?.setAttribute('ref', `A1:${end}${hr}`);
+    doc.getElementsByTagName('selection')[0]?.setAttribute('sqref', 'C1');
     zip.file(path, serialize(doc));
 
     const name = safeSheetName(d.sheetName);
     const quoted = `'${name.replace(/'/g, "''")}'`;
     let wb = await zip.file('xl/workbook.xml').async('string');
-    wb = wb.replace('name="Register"', `name="${xmlEsc(name)}"`).replace(/'Register'/g, xmlEsc(quoted)).replace('$A$1:$AP$12', `$A$1:$AP$${hr}`);
+    wb = wb.replace('name="Register"', `name="${xmlEsc(name)}"`).replace(/'Register'/g, xmlEsc(quoted)).replace('$A$1:$AP$12', `$A$1:$${end}$${hr}`);
     zip.file('xl/workbook.xml', wb);
     const app = zip.file('docProps/app.xml');
     if (app) zip.file('docProps/app.xml', (await app.async('string')).replace('<vt:lpstr>Register</vt:lpstr>', `<vt:lpstr>${xmlEsc(name)}</vt:lpstr>`));
@@ -280,9 +298,27 @@ const Xlsx = (() => {
     for (const r of kids(sheetData, 'row')) if (Number(r.getAttribute('r')) >= 16) sheetData.removeChild(r);
     setCell(doc, byNum['10'], 'C10', d.courseCode || '');
     setCell(doc, byNum['10'], 'G10', d.courseName || '');
-    setCell(doc, byNum['11'], 'C11', d.unitCode || '');
+    setCell(doc, byNum['11'], 'C11', d.cdacc ? `${d.cdacc} (${d.unitCode})` : d.unitCode || '');
     setCell(doc, byNum['11'], 'G11', d.unitTitle || '');
     setCell(doc, byNum['12'], 'C12', d.series || '');
+    const merges = doc.getElementsByTagName('mergeCells')[0];
+    const addMerge = (ref) => { const m = doc.createElementNS(NS, 'mergeCell'); m.setAttribute('ref', ref); merges.appendChild(m); };
+    // A theory unit has no practical columns: its three marks and average take the eight columns in pairs, so the form keeps its width.
+    const PAIRS = [['E', 'F'], ['G', 'H'], ['I', 'J'], ['K', 'L']], one = !!d.theoryOnly;
+    const pairUp = (r) => PAIRS.forEach(([a, b]) => addMerge(`${a}${r}:${b}${r}`));
+    const styleOf = (row, ref, like) => { const at = (x) => kids(row, 'c').find((c) => c.getAttribute('r') === x), s = at(like)?.getAttribute('s'); if (at(ref) && s) at(ref).setAttribute('s', s); };
+    const word = d.oral ? 'ORAL' : 'CAT';
+    if (one) {
+      for (const m of kids(merges, 'mergeCell')) if (['E14:H14', 'I14:L14'].includes(m.getAttribute('ref'))) merges.removeChild(m);
+      addMerge('E14:L14'); pairUp(15);
+      setCell(doc, byNum['14'], 'E14', 'Theory Marks (100%)'); setCell(doc, byNum['14'], 'I14', '');
+      ['F', 'G', 'H', 'I', 'J', 'K'].forEach((c) => styleOf(byNum['14'], c + '14', 'F14'));
+      PAIRS.forEach(([a, b], k) => { setCell(doc, byNum['15'], a + '15', ['CAT 1', 'CAT 2', 'CAT 3', 'AVG'][k]); setCell(doc, byNum['15'], b + '15', ''); });
+      ['I', 'J', 'K', 'L'].forEach((c) => styleOf(byNum['15'], c + '15', 'E15'));
+    } else if (d.oral) {
+      setCell(doc, byNum['14'], 'E14', 'Oral Marks (100%)');
+      ['E', 'F', 'G'].forEach((c, k) => setCell(doc, byNum['15'], c + '15', `${word} ${k + 1}`));
+    }
     const avg = (xs) => (xs.filter((x) => x !== '' && x != null).length === 3 ? Math.round(xs.reduce((n, x) => n + Number(x), 0) / 3) : 'C.R.N.M');
     const list = d.students.length ? d.students : [{ admNo: '', name: '', cat: [], prac: [] }];
     list.forEach((s, i) => {
@@ -292,10 +328,15 @@ const Xlsx = (() => {
         setCell(doc, row, 'B' + r, s.regCode || '');
         setCell(doc, row, 'C' + r, s.admNo);
         setCell(doc, row, 'D' + r, s.name);
-        ['E', 'F', 'G'].forEach((c, k) => setCell(doc, row, c + r, s.cat?.[k] ?? ''));
-        ['I', 'J', 'K'].forEach((c, k) => setCell(doc, row, c + r, s.prac?.[k] ?? ''));
+        (one ? ['E', 'G', 'I'] : ['E', 'F', 'G']).forEach((c, k) => setCell(doc, row, c + r, s.cat?.[k] ?? ''));
+        if (!one) ['I', 'J', 'K'].forEach((c, k) => setCell(doc, row, c + r, s.prac?.[k] ?? ''));
       }
-      if (s.admNo) {
+      if (one) {
+        styleOf(row, 'K' + r, 'L' + r); styleOf(row, 'H' + r, 'G' + r);
+        for (const c of ['H', 'L']) setCell(doc, row, c + r, '');
+        if (s.admNo) setCell(doc, row, 'K' + r, { f: `IF(COUNT(E${r}:J${r})=3,ROUND(SUM(E${r}:J${r})/3,0),"C.R.N.M")`, v: avg(s.cat || []) });
+        pairUp(r);
+      } else if (s.admNo) {
         setCell(doc, row, 'H' + r, { f: `IF(COUNT(E${r}:G${r})=3,ROUND(SUM(E${r}:G${r})/3,0),"C.R.N.M")`, v: avg(s.cat || []) });
         setCell(doc, row, 'L' + r, { f: `IF(COUNT(I${r}:K${r})=3,ROUND(SUM(I${r}:K${r})/3,0),"C.R.N.M")`, v: avg(s.prac || []) });
       }
@@ -304,8 +345,6 @@ const Xlsx = (() => {
     const last = 15 + list.length, footRow = last + 2, end = footRow + 4;
     // Prepared by / Received by / Approved by, two rows under the last student and a blank row between each.
     // Formats (template): 16 bold label, 17 value on a dotted line, 18 initials on a dotted line.
-    const merges = doc.getElementsByTagName('mergeCells')[0];
-    const addMerge = (ref) => { const m = doc.createElementNS(NS, 'mergeCell'); m.setAttribute('ref', ref); merges.appendChild(m); };
     const foot = d.footer || {};
     [['Prepared by:', foot.prepared], ['Received by:', foot.received], ['Approved by:', foot.approved]].forEach(([label, who], k) => {
       const r = footRow + k * 2, row = doc.createElementNS(NS, 'row');

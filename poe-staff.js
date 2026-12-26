@@ -7,10 +7,12 @@
 const PoeStaff = (() => {
   const ITEMS = ['CAT1', 'CAT2', 'CAT3', 'CAT4', 'PRAC1', 'PRAC2', 'PRAC3'];
   const STATUS = { submitted: ['pending', 'To review'], approved: ['synced', 'Approved'], returned: ['rejected', 'Returned'] };
-  const ps = { picked: new Set(), list: [], status: '', cls: '', unit: '', q: '', loaded: false, sheetUrl: '', indexUrl: '', driveReady: true, open: null, files: new Map(), seq: 0, mode: 'unit', classes: [], roster: [], sCls: '', sFilter: '', order: [], marks: new Map() };
+  const ps = { list: [], status: '', cls: '', unit: '', q: '', loaded: false, sheetUrl: '', indexUrl: '', driveReady: true, open: null, files: new Map(), seq: 0, mode: 'unit', classes: [], roster: [], sCls: '', sFilter: '', order: [], marks: new Map() };
   /* Marks from the unit's marksheet, beside the evidence they are for: CAT1 → cat1 … PRAC3 → prac3 (CAT4 has no mark column). */
   const markKey = (cls, unit, adm) => `${cls}|${unit}|${lower(adm)}`;
   const keepMarks = (rows) => { for (const m of rows || []) ps.marks.set(markKey(m.c, m.u, m.a), m); };
+  /** The item as its unit calls it (ORAL1 on a practical and oral unit). */
+  const nameItem = (e) => itemName(e.item, unitTypeAt(e.classCode, e.unitCode));
   const markOf = (cls, unit, adm, item) => { const v = ps.marks.get(markKey(cls, unit, adm))?.[String(item).toLowerCase()]; return v === undefined || v === null ? '' : v; };
   const fmtMark = (v) => (v === '' ? '–' : String(Math.round(v * 10) / 10));
   const COLS = ['cat1', 'cat2', 'cat3', 'prac1', 'prac2', 'prac3'];
@@ -22,12 +24,14 @@ const PoeStaff = (() => {
 
   /** Until this person has connected Google (once), a card at the top of the tab: students' documents open with it. */
   const connectCard = () => (typeof Google !== 'undefined' && Google.on() && !Google.connected('staff')
-    ? `<div class="connect-card"><div><b>Connect your college Google account</b><span class="small">Students' documents are in their own Google Drive and shared with you. Connect once and they open straight away - you will not be asked again.</span></div>
+    ? `<div class="connect-card"><div><b>Connect your college Google account</b><span class="small">You need it to open students' documents. You do this once.</span></div>
       <button type="button" class="btn primary small" data-act="gconnect">Connect Google</button></div>` : '');
   async function load() {
     const res = await api('poeList', { classCode: ps.cls || '' });
     if (!res.ok) throw new Error(res.error || 'Could not load the evidence');
-    Object.assign(ps, { list: res.evidence, sheetUrl: res.sheetUrl || '', indexUrl: res.indexUrl || '', driveReady: res.driveReady !== false, loaded: true });
+    // The server sends one class at a time: what is selected in another class stays in the list, so it can still be acted on.
+    const got = new Set(res.evidence.map((e) => e.id)), kept = ps.cls ? ps.list.filter((e) => e.classCode !== ps.cls && !got.has(e.id) && Picks.has('poe', e.id)) : [];
+    Object.assign(ps, { list: [...res.evidence, ...kept], sheetUrl: res.sheetUrl || '', indexUrl: res.indexUrl || '', driveReady: res.driveReady !== false, loaded: true });
     ps.roster = res.roster || []; ps.rosterFor = ps.cls;
     ps.units = res.units || [];
     ps.capped = !!res.capped;
@@ -65,40 +69,51 @@ const PoeStaff = (() => {
     for (const e of ps.list) { const k = lower(e.admNo) + '|' + e.unitCode + '|' + e.item; if (!(top.get(k)?.version >= e.version)) top.set(k, e); }
     return ps.list.filter((e) => top.get(lower(e.admNo) + '|' + e.unitCode + '|' + e.item) === e);
   }
+  /** One unit's students, or a row for each student and unit: when no unit is chosen, and when only what is selected is shown. */
+  const oneUnit = () => (Picks.only('poe') ? '' : ps.unit);
+  const ofRow = (e) => `${lower(e.admNo)}|${e.unitCode}`;
   const statusOf = (e) => STATUS[e.status] || ['pending', e.status];
   /** The latest submissions matching the class / unit / search filters (the status chip is applied per student, not here,
    *  so a listed student still shows all their items whatever each one's state). */
   function base() {
+    if (Picks.only('poe')) { const rows = new Set(ps.list.filter((e) => Picks.has('poe', e.id)).map(ofRow)); return latestOnly().filter((e) => rows.has(ofRow(e))); }
     const q = ps.q.trim().toLowerCase();
     return latestOnly().filter((e) => (!ps.cls || e.classCode === ps.cls) && (!ps.unit || e.unitCode === ps.unit)
-      && (!q || e.name.toLowerCase().includes(q) || e.admNo.toLowerCase().includes(q)));
+      && (!q || e.name.toLowerCase().includes(q) || e.admNo.toLowerCase().includes(q) || (!ps.unit && `${e.unitName || ''} ${e.unitCode} ${e.classCode}`.toLowerCase().includes(q))));
   }
   /** One entry per student who has submitted (for the current filters), their items unit-first then in CAT/PRAC order.
    *  Starts from the class roster so students with no evidence still appear (shown as "Not Submitted"). */
   function byStudent() {
     const map = new Map();
-    // Start with roster: every active student in the class
-    for (const s of (ps.roster || [])) {
-      if (!ps.cls || s.classCode === ps.cls) {
+    // With a unit chosen, start with the roster: every active student in the class (a search narrows them too).
+    const q = ps.q.trim().toLowerCase();
+    for (const s of (oneUnit() ? ps.roster || [] : [])) {
+      if (s.classCode === ps.cls && (!q || s.name.toLowerCase().includes(q) || s.admNo.toLowerCase().includes(q))) {
         map.set(lower(s.admNo), { name: s.name, admNo: s.admNo, classCode: s.classCode, items: [], counts: { submitted: 0, approved: 0, returned: 0 } });
       }
     }
-    // Add evidence items for the selected class+unit
+    // Then the evidence. With no unit chosen there is a row for each student and unit.
     for (const e of base()) {
-      const k = lower(e.admNo);
-      if (!map.has(k)) map.set(k, { name: e.name, admNo: e.admNo, classCode: e.classCode, items: [], counts: { submitted: 0, approved: 0, returned: 0 } });
-      const r = map.get(k); r.items.push(e); r.counts[e.status] = (r.counts[e.status] || 0) + 1;
+      const k = oneUnit() ? lower(e.admNo) : ofRow(e);
+      if (!map.has(k)) map.set(k, { name: e.name, admNo: e.admNo, classCode: e.classCode, unitName: e.unitName || e.unitCode, items: [], counts: { submitted: 0, approved: 0, returned: 0 } });
+      const r = map.get(k); r.items.push(e); if (!(r.sent > e.submittedAt)) r.sent = e.submittedAt; r.counts[e.status] = (r.counts[e.status] || 0) + 1;
     }
     for (const r of map.values()) r.items.sort((a, b) => (a.unitName || '').localeCompare(b.unitName || '') || ITEMS.indexOf(a.item) - ITEMS.indexOf(b.item));
-    // The status chip chooses which students are listed; each one still shows every item so a mixed state reads at a glance.
-    return [...map.values()].filter((r) => !ps.status || r.counts[ps.status] > 0);
+    return [...map.values()];
   }
-  const sortedStudents = () => Tables.sort('poeUnit', byStudent(), { name: (r) => r.name, adm: (r) => r.admNo,
-    items: (r) => r.items.length, pending: (r) => r.counts.submitted }, 'name');
+  const has = (r, status) => (status === 'none' ? !r.items.length : r.counts[status] > 0);
+  /** The Tables key: one unit's students, or everything sent when no unit is chosen (its own order, newest first). */
+  const listKey = () => (oneUnit() ? 'poeUnit' : 'poeAll');
+  // The status chooses which rows are listed; each one still shows every item so a mixed state reads at a glance.
+  const sortedStudents = () => Tables.sort(listKey(), byStudent().filter((r) => !ps.status || Picks.only('poe') || has(r, ps.status)), { name: (r) => r.name, adm: (r) => r.admNo,
+    cls: (r) => `${r.classCode} ${r.name}`, unit: (r) => `${r.unitName || ''} ${r.name}`, sent: (r) => r.sent, items: (r) => r.items.length, pending: (r) => -r.counts.submitted }, oneUnit() ? 'name' : '-sent');
   /** Every shown student's files in display order, so Previous / Next in the preview walk one student then roll on to the next. */
   const evidenceOrder = () => sortedStudents().flatMap((r) => r.items.map((e) => e.id));
-  /** Student-level order for navigation: each student appears once, Prev/Next move between students. */
-  const studentOrder = () => sortedStudents().map((r) => r.admNo);
+  /** The order Prev/Next walk in: a row is known by its student, or by its first item when the rows are of many units. */
+  const rowKey = (r) => (oneUnit() ? r.admNo : r.items[0]?.id);
+  const studentOrder = () => sortedStudents().map(rowKey).filter(Boolean);
+  /** The student and unit a row's key stands for. */
+  const rowOf = (key, unit) => { const e = ps.list.find((x) => x.id === key); return e ? { adm: e.admNo, unit: e.unitCode } : { adm: key, unit }; };
 
   const modeToggle = () => (visitorOnly()
     ? `<div class="view-tabs poe-mode" role="group" aria-label="View">
@@ -114,10 +129,7 @@ const PoeStaff = (() => {
     if (ps.mode === 'trainer' && trainerPoeAllowed()) return PoeTrainer.render(box(), modeToggle());
     // POE statistics is a self-contained module; host it under the mode toggle, in its own box.
     if (ps.mode === 'stats') { box().innerHTML = modeToggle() + '<div id="poestats"></div>'; PoeStats.render(); return; }
-    const all = ps.list, counts = { submitted: 0, approved: 0, returned: 0 };
-    for (const e of latestOnly()) counts[e.status] = (counts[e.status] || 0) + 1;
-    const statusOptions = [['', 'All'], ['submitted', canDecide() ? 'To review' : 'With trainers'], ['approved', 'Approved'], ['returned', 'Returned']]
-      .map(([v, l]) => `<option value="${v}"${v === ps.status ? ' selected' : ''}>${l}${v && counts[v] ? ` (${counts[v]})` : ''}</option>`).join('');
+    const all = ps.list;
     // Classes and units come from the teaching load too, so one where nobody has sent anything yet can still be opened
     // (every student then shows "Not Submitted").
     const taught = ps.units || [];
@@ -130,57 +142,43 @@ const PoeStaff = (() => {
     }
     const units = ps.cls ? [...new Map([...taught.filter((u) => u.classCode === ps.cls), ...all.filter((e) => e.classCode === ps.cls)].map((e) => [e.unitCode, e.unitName || e.unitCode])).entries()]
       .sort((a, b) => a[1].localeCompare(b[1])) : [];
-    const students = sortedStudents();
+    const students = sortedStudents(), any = byStudent(), sentFrom = new Map();
+    for (const e of latestOnly()) sentFrom.set(e.classCode, (sentFrom.get(e.classCode) || 0) + 1);
+    const statusOptions = [['submitted', canDecide() ? 'To review' : 'With trainers', 'a'], ['returned', 'Returned', 'r'], ['approved', 'Approved', 'g'], ...(ps.unit ? [['none', 'Not sent', 'n']] : [])]
+      .map(([v, l, c]) => `<option value="${v}" data-c="${c}" data-n="${any.filter((r) => has(r, v)).length}"${v === ps.status ? ' selected' : ''}>${l}</option>`).join('');
     const filtersHtml = `
-      <div class="poe-filters">
-        <select id="poeStatus" aria-label="Status">${statusOptions}</select>
-        <select id="poeClass" aria-label="Class"><option value=""${ps.cls === '' ? ' selected' : ''}>-Blank-</option>${classes.map((c) => `<option${c === ps.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
-        <select id="poeUnitF" aria-label="Unit"${!ps.cls ? ' disabled' : ''}><option value=""${ps.unit === '' ? ' selected' : ''}>-Blank-</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === ps.unit ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <div class="poe-filters ev-filters">
+        <select id="poeStatus" aria-label="Status"><option value="">All</option>${statusOptions}</select>
+        <select id="poeClass" aria-label="Class"><option value=""${ps.cls === '' ? ' selected' : ''}>All classes</option>${classes.map((c) => `<option value="${esc(c)}"${sentFrom.get(c) ? ` data-n="${sentFrom.get(c)}"` : ''}${c === ps.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select id="poeUnitF" aria-label="Unit"${!ps.cls ? ' disabled' : ''}><option value=""${ps.unit === '' ? ' selected' : ''}>All units</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === ps.unit ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <input type="search" id="poeSearch" placeholder="Name or admission no." value="${esc(ps.q)}" aria-label="Search students">
       </div>`;
-    if (!ps.cls || !ps.unit) {
-      box().innerHTML = `
-        <div class="card poe-head">
-          <div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-act="reload">Refresh</button></div>
-          ${connectCard()}
-          ${modeToggle()}
-          <p class="muted small">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
-            : 'Students send CAT and practical evidence from the student app; their trainers approve it or return it with a note.'}</p>
-          ${ps.driveReady ? '' : '<p class="warn-text small">The Google Drive bridge has not reported in yet, so students cannot upload. The MIS Officer sets it up once (see the README).</p>'}
-          ${ps.capped && !ps.cls ? '<p class="warn-text small">Only the newest 3000 submissions are counted here. Pick a class to see all of its evidence.</p>' : ''}
-          ${filtersHtml}
-        </div>
-        <div class="card notice"><h2>${!ps.cls ? 'Select a class and unit' : 'Pick a unit'}</h2><p class="muted">${!ps.cls ? 'Choose a class first, then a unit, to see all students and their evidence status.' : `Pick a unit for <b>${esc(ps.cls)}</b> to see all students and their evidence status.`}</p></div>`;
-      return;
-    }
     box().innerHTML = `
       <div class="card poe-head">
         <div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-act="reload">Refresh</button></div>
         ${connectCard()}
         ${modeToggle()}
-        <p class="muted small">${canDecide() ? 'Students send CAT and practical evidence from the student app. Pick a class and unit, open a student to review what they sent, then approve or return each item.'
+        <p class="muted small help">${canDecide() ? 'Students send CAT and practical evidence from the student app. Open a student to review what they sent, then approve or return each item.'
           : 'Students send CAT and practical evidence from the student app; their trainers approve it or return it with a note.'}</p>
         ${ps.driveReady ? '' : '<p class="warn-text small">The Google Drive bridge has not reported in yet, so students cannot upload. The MIS Officer sets it up once (see the README).</p>'}
+        ${ps.capped && !ps.cls ? '<p class="warn-text small">Only the newest 3000 submissions are counted here. Pick a class to see all of its evidence.</p>' : ''}
         ${filtersHtml}
       </div>
-      ${students.length ? studentTable(students)
-        : `<div class="card notice"><h2>${ps.status === 'submitted' ? 'Nothing to review' : 'Nothing here'}</h2><p class="muted">${all.length ? 'Try another filter.' : 'When students send evidence for your units it shows here.'}</p></div>`}`;
+      <div class="ev-out">${students.length ? studentTable(students)
+        : `<div class="card notice"><h2>${ps.status === 'submitted' ? 'Nothing to review' : 'Nothing here'}</h2><p class="muted">${all.length ? 'Try another filter.' : 'When students send evidence for your units it shows here.'}</p></div>`}</div>`;
+    Picks.sync();
   }
   /** Students this person may approve in one go: those with at least one item still waiting (the server checks each is theirs). */
   const batchable = (list) => (canDecide() ? list.filter((r) => r.counts.submitted > 0) : []);
   /** One row per student: name, the items they sent as state-coloured chips, and a Review button (marks live in the preview). */
   function studentTable(list) {
-    const page = Tables.slice('poeUnit', list), off = Tables.offset('poeUnit');
-    const th = (col, label, cls = '') => Tables.th('poeUnit', col, label, cls);
+    const page = Tables.slice(listKey(), list), off = Tables.offset(listKey());
+    const th = (col, label, cls = '') => Tables.th(listKey(), col, label, cls);
     const pick = batchable(page);
-    const pendingOf = (r) => r.items.filter((e) => e.status === 'submitted').map((e) => e.id);
-    return `<div class="card table-card">${pick.length ? `<div class="batch-bar"><label class="kchip"><input type="checkbox" data-pickall${pick.length && pick.every((r) => pendingOf(r).every((id) => ps.picked.has(id))) ? ' checked' : ''}><span>Select all ${pick.length} shown</span></label>
-      <button type="button" class="btn primary small" data-act="batch-approve"${ps.picked.size ? '' : ' disabled'}>Approve selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
-      <button type="button" class="btn small" data-act="batch-return"${ps.picked.size ? '' : ' disabled'}>Return selected${ps.picked.size ? ` (${ps.picked.size})` : ''}</button>
-      <span class="muted small">Approving without a note says: ${esc(OK_SAID.poe)}</span></div>` : ''}<div class="table-wrap"><table class="report-table poe-table poe-stu-table">
+    return `<div class="card table-card"><div class="table-wrap"><table class="report-table poe-table poe-stu-table">
       <thead><tr>${pick.length ? '<th class="pick"><span class="sr">Select</span></th>' : ''}<th class="sn">S/N</th>${th('name', 'Student')}<th>Items</th><th><span class="sr">Review</span></th></tr></thead>
       <tbody>${page.map((r, i) => studentRow(r, off + i + 1, pick.length > 0)).join('')}</tbody></table></div>
-      ${Tables.bar('poeUnit', list)}
+      ${Tables.bar(listKey(), list)}
       <div class="row-actions table-actions">
         <button type="button" class="btn" data-act="unit-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Excel</button>
         <button type="button" class="btn" data-act="unit-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Save as PDF</button>
@@ -189,14 +187,14 @@ const PoeStaff = (() => {
   function studentRow(r, sn, picking) {
     const pendingIds = r.items.filter((e) => e.status === 'submitted').map((e) => e.id);
     const reviewable = canDecide() && pendingIds.length > 0;
-    const chips = r.items.map((e) => `<span class="poe-item-chip ${e.status}${e.submittedByName ? ' proxy' : ''}" title="${esc(e.unitName)} - ${statusOf(e)[1]}${e.changedAt ? ' - changed after sending' : ''}${e.submittedByName ? ' - submitted by ' + esc(e.submittedByName) : ''}">${esc(e.item)}${e.version > 1 ? `<small>v${e.version}</small>` : ''}${e.submittedByName ? '<small class="proxy-mark" aria-hidden="true">⇄</small>' : ''}</span>`).join('');
+    const chips = r.items.map((e) => `<span class="poe-item-chip ${e.status}${e.submittedByName ? ' proxy' : ''}" title="${esc(e.unitName)} - ${statusOf(e)[1]}${e.changedAt ? ' - changed after sending' : ''}${e.submittedByName ? ' - submitted by ' + esc(e.submittedByName) : ''}">${esc(nameItem(e))}${e.version > 1 ? `<small>v${e.version}</small>` : ''}${e.submittedByName ? '<small class="proxy-mark" aria-hidden="true">⇄</small>' : ''}</span>`).join('');
     const notSubmitted = r.items.length === 0 ? `<span class="poe-item-chip not-submitted" title="No evidence submitted for this unit">Not Submitted</span>` : '';
     const first = r.items.find((e) => e.status === 'submitted') || r.items[0];
     const viewBtn = r.items.length === 0
       ? `<span class="muted small">—</span>`
       : `<button type="button" class="btn small${reviewable ? ' primary' : ''}" data-open="${esc(first.id)}">${reviewable ? 'Review' : 'View'}</button>`;
-    return `<tr>${picking ? `<td class="pick">${pendingIds.length ? `<input type="checkbox" data-pick-stu="${esc(r.admNo)}"${pendingIds.every((id) => ps.picked.has(id)) ? ' checked' : ''} aria-label="Select ${esc(r.name)}">` : ''}</td>` : ''}<td class="sn">${sn}</td>
-      <td><b>${esc(r.name)}</b><small class="tadm">${esc(r.admNo)}</small></td>
+    return `<tr>${picking ? `<td class="pick">${pendingIds.length ? Picks.box('poe', pendingIds, `${r.name}${pendingIds.length > 1 ? `, ${pendingIds.length} documents` : ''}`) : ''}</td>` : ''}<td class="sn">${sn}</td>
+      <td><b>${esc(r.name)}</b><small class="tadm">${esc(r.admNo)}</small>${oneUnit() ? '' : `<small class="ev-of">${esc(r.unitName)} - ${esc(r.classCode)}</small>`}</td>
       <td class="poe-items">${chips}${notSubmitted}</td>
       <td>${viewBtn}</td></tr>`;
   }
@@ -205,7 +203,7 @@ const PoeStaff = (() => {
     if (!e?.approvalRef) return;
     $('#printArea').innerHTML = `<div class="tbl-print slip-print"><h1>POE EVIDENCE - APPROVAL</h1><p>Rift Valley National Polytechnic - Department of Computing and Informatics</p>
       <table><tbody><tr><th>Student</th><td>${esc(e.name)}</td></tr><tr><th>Admission no.</th><td>${esc(e.admNo)}</td></tr><tr><th>Class</th><td>${esc(e.classCode)}</td></tr>
-      <tr><th>Unit</th><td>${esc(e.unitCode)} - ${esc(e.unitName)}</td></tr><tr><th>Item</th><td>${esc(e.item)} (version ${e.version})</td></tr><tr><th>File</th><td>${esc(e.fileName || '')}</td></tr>
+      <tr><th>Unit</th><td>${esc(e.unitCode)} - ${esc(e.unitName)}</td></tr><tr><th>Item</th><td>${esc(nameItem(e))} (version ${e.version})</td></tr><tr><th>File</th><td>${esc(e.fileName || '')}</td></tr>
       <tr><th>Sent</th><td>${esc(fmtTime(e.submittedAt))}</td></tr><tr><th>Mark</th><td>${fmtMark(markOf(e.classCode, e.unitCode, e.admNo, e.item))}</td></tr></tbody></table>
       ${approvalBlock({ ref: e.approvalRef, by: e.decidedName, role: 'Trainer', at: e.decidedAt })}</div>`;
     document.body.classList.add('printing', 'print-table');
@@ -218,7 +216,7 @@ const PoeStaff = (() => {
   function reportSheet() {
     const head = ['S/N', 'Student', 'Admission no.', 'Class', 'Unit', 'Item', 'Version', 'Mark', 'Sent', 'Status', 'Approval ref'];
     let n = 0;
-    const rows = sortedStudents().flatMap((r) => r.items.map((e) => [++n, e.name, e.admNo, e.classCode, e.unitName, e.item, e.version,
+    const rows = sortedStudents().flatMap((r) => r.items.map((e) => [++n, e.name, e.admNo, e.classCode, e.unitName, nameItem(e), e.version,
       markOf(e.classCode, e.unitCode, e.admNo, e.item), fmtTime(e.submittedAt), statusOf(e)[1], e.approvalRef || '']));
     return { head, rows };
   }
@@ -268,6 +266,7 @@ const PoeStaff = (() => {
     keepFile(id, file);
     return file;
   }
+  const NET_ERR = /Failed to fetch|NetworkError|Load failed|No connection|took too long|aborted/i;   // the browsers' own words for "no internet"
   const fetching = new Map();
   function fetchFile(id) {
     if (ps.files.has(id)) return Promise.resolve(ps.files.get(id));
@@ -323,9 +322,7 @@ const PoeStaff = (() => {
   /** Student-level navigation: open all evidence for a student for the selected unit, displayed as a running PDF. */
   async function openViewer(idOrAdm, order) {
     // First, resolve to a student (by admission number)
-    let admNo = idOrAdm;
-    let firstEvidence = ps.list.find((x) => x.id === idOrAdm);
-    if (firstEvidence) admNo = firstEvidence.admNo;
+    const firstEvidence = ps.list.find((x) => x.id === idOrAdm), admNo = firstEvidence ? firstEvidence.admNo : idOrAdm;
     // Get evidence for this student in the currently selected unit (ps.unit from filters)
     const unitFilter = ps.unit || (firstEvidence?.unitCode);
     // Latest version of each item only, as in the table (an approved older version stays on the server).
@@ -336,9 +333,11 @@ const PoeStaff = (() => {
     ps.open = admNo; ps.openUnit = unitFilter || '';
     // Build or use student-level order (list of admission numbers)
     if (order) ps.order = order;
-    else if (!ps.order.includes(admNo)) ps.order = studentOrder();
+    else if (!ps.order.includes(admNo) && !ps.order.includes(idOrAdm)) ps.order = studentOrder();
     order = ps.order;
-    const i = order.indexOf(admNo);
+    const here = (k) => { const r = rowOf(k, unitFilter); return lower(r.adm) === lower(admNo) && (!unitFilter || r.unit === unitFilter); };
+    const i = order.findIndex(here);
+    ps.openKey = order[i] || admNo;
     // Check if any item is still pending (submitted) for action buttons
     const hasPending = studentItems.some((x) => x.status === 'submitted');
     const canAct = canDecide() && (hasPending || hasRole('HOD') || studentItems.some((x) => x.decidedName === me().name));
@@ -347,8 +346,8 @@ const PoeStaff = (() => {
     // Build running PDF HTML: single flat list in one scroll area, no visual breaks
     const itemsHtml = allItems.map((e) => `
       <div class="poe-run-item" data-evidence-id="${esc(e.id)}">
-        <span class="poe-view2-mark">${esc(e.item)} - ${COLS.includes(e.item.toLowerCase()) && canDecide()
-          ? `<input type="number" class="mk-input-inline" inputmode="numeric" min="0" max="100" step="1" value="${markOf(e.classCode, e.unitCode, e.admNo, e.item)}" data-cls="${esc(e.classCode)}" data-unit="${esc(e.unitCode)}" data-adm="${esc(e.admNo)}" data-col="${esc(e.item)}" aria-label="${esc(e.item)} mark">`
+        <span class="poe-view2-mark">${esc(nameItem(e))} - ${COLS.includes(e.item.toLowerCase()) && canDecide()
+          ? `<input type="number" class="mk-input-inline" inputmode="numeric" min="0" max="100" step="1" value="${markOf(e.classCode, e.unitCode, e.admNo, e.item)}" data-cls="${esc(e.classCode)}" data-unit="${esc(e.unitCode)}" data-adm="${esc(e.admNo)}" data-col="${esc(e.item)}" aria-label="${esc(nameItem(e))} mark">`
           : esc(fmtMark(markOf(e.classCode, e.unitCode, e.admNo, e.item)))}</span>
         ${(e.changedAt || (e.fileId && e.changed)) ? '<span class="poe-changed small">⚠ Changed after sending</span>' : ''}
         ${e.status !== 'submitted' && e.comment ? `<p class="so-quote small" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;"><span style="text-align:left;"><b>Note:</b> ${esc(e.comment)}</span>${e.decidedName ? `<span class="poe-decided-by ${e.status === 'approved' ? 'approved' : 'returned'}">${e.status === 'approved' ? 'Approved' : 'Returned'} by ${esc(e.decidedName)}</span>` : ''}</p>` : ''}
@@ -364,30 +363,31 @@ const PoeStaff = (() => {
         <div class="poe-run-container">${itemsHtml}</div>
         ${canAct ? `<div class="poe-view2-note"><textarea id="poeComment" rows="1" maxlength="500" placeholder="Note to the student; Needed to return."></textarea></div>` : ''}
         <div class="poe-view2-actions">
-          <div class="poe-nav"><button type="button" class="btn small" data-nav="${order[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Previous">‹ Prev</button>
-            <button type="button" class="btn small" data-nav="${order[i + 1] || ''}" ${i >= 0 && i < order.length - 1 ? '' : 'disabled'} aria-label="Next">Next ›</button></div>
+          <div class="poe-nav"><button type="button" class="btn small" data-nav="${order[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="‹ Prev student">‹ Prev</button>
+            <button type="button" class="btn small" data-nav="${order[i + 1] || ''}" ${i >= 0 && i < order.length - 1 ? '' : 'disabled'} aria-label="Next › student">Next ›</button></div>
           ${canAct ? `<div class="poe-decide2"><button type="button" class="btn danger small" data-decide="returned" id="poeReturnBtn" disabled>Return</button>
-            <button type="button" class="btn primary small" data-decide="approved">${studentItems.some((x) => x.status === 'approved') ? 'Approved' : 'Approve'}</button></div>` : ''}
+            ${studentItems.every((x) => x.status === 'approved') ? '<button type="button" class="btn primary small" disabled>Approved</button>' : '<button type="button" class="btn primary small" data-decide="approved">Approve</button>'}</div>` : ''}
         </div>
       </div>`;
     if (!$('#poeDialog').open) $('#poeDialog').showModal();
     Imports.pdfLib().catch(() => {});            // the PDF reader loads while the file is on its way
     // Load all files for this student in parallel
-    const loadPromises = allItems.map(async (e, idx) => {
+    const loadItem = async (e, idx) => {
       try {
         const file = await fetchFile(e.id);
         // Prefetch adjacent students' first files (only once, for the first item)
         if (idx === 0) {
           const adjAdms = [order[i - 1], order[i + 1]].filter(Boolean);
           for (const a of adjAdms) {
-            const adjItems = latestOnly().filter((x) => lower(x.admNo) === lower(a) && (!unitFilter || x.unitCode === unitFilter));
+            const { adm, unit } = rowOf(a, unitFilter);
+            const adjItems = latestOnly().filter((x) => lower(x.admNo) === lower(adm) && (!unit || x.unitCode === unit));
             if (adjItems.length) prefetch([adjItems[0].id]);
           }
         }
         if (ps.open !== admNo) return;
         const holder = $(`#poePages-${esc(e.id)}`);
         if (!holder) return;
-        if (file.changed || e.changedAt) holder.insertAdjacentHTML('beforebegin', '<p class="poe-changed">This file was changed in the student\'s Drive after it was sent. Check it carefully before deciding.</p>');
+        if ((file.changed || e.changedAt) && !holder.previousElementSibling?.matches('p.poe-changed')) holder.insertAdjacentHTML('beforebegin', '<p class="poe-changed">This file was changed in the student\'s Drive after it was sent. Check it carefully before deciding.</p>');
         await showPdfInHolder(file, holder);
       } catch (err) {
         if (ps.open !== admNo) return;
@@ -395,10 +395,12 @@ const PoeStaff = (() => {
         if (!holder) return;
         holder.innerHTML = err.needGoogle
           ? `<p>${esc(err.message)} Students now save their documents in their own college Google Drive and share them with you.</p><button type="button" class="btn primary" data-act="gconnect">Connect Google</button>`
-          : `<p class="err-text">${esc(err.message)}</p><p class="muted small">You can still open it in Drive.</p>`;
+          : `<p class="err-text">${esc(NET_ERR.test(err.message) ? 'Could not load this document. Check your internet, then try again.' : err.message)}</p><button type="button" class="btn small" data-act="retry-file">Try again</button>`;
+        // Only this document loads again; the note and the other documents stay as they are.
+        holder.querySelector('[data-act="retry-file"]')?.addEventListener('click', () => { holder.innerHTML = '<p class="muted">Loading…</p>'; loadItem(e, -1); });
       }
-    });
-    await Promise.all(loadPromises);
+    };
+    await Promise.all(allItems.map(loadItem));
   }
   async function showPdfInHolder(file, holder) {
     if (!/pdf/.test(file.mime)) {
@@ -421,43 +423,15 @@ const PoeStaff = (() => {
     }
     doc.destroy?.();
   }
-  /** Approves the ticked rows, 50 at a time, with one PIN. */
-  async function batchApprove(btn) {
-    const ids = [...ps.picked].filter((id) => ps.list.find((x) => x.id === id)?.status === 'submitted');
-    if (!ids.length) return;
-    btn.disabled = true;
-    let done = 0, failed = 0;
-    try {
-      for (let i = 0; i < ids.length; i += 50) {
-        const r = await withPin(`Approve ${ids.length} piece${ids.length === 1 ? '' : 's'} of evidence`, (pin) => api('poeDecideMany', { ids: ids.slice(i, i + 50), pin }));
-        if (!r) break;
-        if (!r.ok) throw new Error(r.error);
-        for (const ev of r.evidence) { const k = ps.list.findIndex((x) => x.id === ev.id); if (k >= 0) ps.list[k] = ev; ps.picked.delete(ev.id); }
-        done += r.evidence.length; failed += r.failed.length;
-      }
-      if (done) toast(`Approved ${done}${failed ? ` - ${failed} could not be approved` : ''}`, failed ? 'err' : 'ok');
-    } catch (e) { toast(e.message, 'err'); }
-    badge(); draw();
-  }
-  /** Returns the ticked rows with one note (no PIN needed), one after another. */
-  async function batchReturn(btn) {
-    const ids = [...ps.picked].filter((id) => ps.list.find((x) => x.id === id)?.status === 'submitted');
-    if (!ids.length) return;
-    const comment = (prompt(`Write what needs fixing (sent to ${ids.length} student${ids.length === 1 ? '' : 's'}):`) || '').trim();
-    if (!comment) { toast('Write a note to return them', 'err'); return; }
-    btn.disabled = true;
-    let done = 0, failed = 0, firstErr = '';
-    for (const id of ids) {
-      try {
-        const r = await api('poeDecide', { id, decision: 'returned', comment });
-        if (!r.ok) throw new Error(r.error || 'Could not return it');
-        const k = ps.list.findIndex((x) => x.id === r.evidence.id); if (k >= 0) ps.list[k] = r.evidence;
-        ps.picked.delete(id); done++;
-      } catch (e) { failed++; if (!firstErr) firstErr = e.message; }
-    }
-    toast(`Returned ${done}${failed ? ` - ${failed} failed: ${firstErr}` : ''}`, failed ? 'err' : 'ok');
-    badge(); draw();
-  }
+  /* Several documents at once: a row's tick box chooses all of that student's documents still waiting. */
+  const waiting = (list) => list.filter((e) => e.status === 'submitted').map((e) => ({ id: e.id, name: e.name, sub: `${nameItem(e)} - ${e.unitName || e.unitCode}` }));
+  const keep = (ev) => { const k = ps.list.findIndex((x) => x.id === ev.id); if (k >= 0) ps.list[k] = ev; };
+  Picks.on('poe', { root: '#poe .ev-out', noun: 'document', all: () => (canDecide() ? waiting(ps.list) : []), match: () => (canDecide() ? waiting(sortedStudents().flatMap((r) => r.items)) : []), draw,
+    ready: () => ps.loaded, acts: () => [
+      { k: 'approve', label: 'Approve', ing: 'Approving', ed: 'approved', main: true, pin: true, size: 10, after: badge, say: (rows) => `${rows.length === 1 ? 'It gets' : 'Each gets'} the comment "${OK_SAID.poe}"`,
+        call: async (ids, { pin }) => { const r = Picks.need(await api('poeDecideMany', { ids, pin })); r.evidence.forEach(keep); return { done: r.evidence.map((e) => e.id), failed: r.failed }; } },
+      { k: 'return', label: 'Return', ing: 'Returning', ed: 'returned', after: badge, note: 'What needs fixing', say: () => 'The students see your note and can send the work again.',
+        call: async ([id], { note }) => { const r = Picks.need(await api('poeDecide', { id, decision: 'returned', comment: note })); keep(r.evidence); return { done: [id], failed: [] }; } }] });
   async function decide(decision, btn) {
     const comment = $('#poeComment')?.value.trim() || '';
     if (decision === 'returned' && !comment) { toast('Write what needs fixing, then return it', 'err'); $('#poeComment').focus(); return; }
@@ -487,28 +461,20 @@ const PoeStaff = (() => {
       toast(`${what}${ids.length > 1 ? ` - ${done} item${done === 1 ? '' : 's'}` : ''}${failed ? ` - ${failed} failed: ${firstErr}` : ''}`, failed ? 'err' : 'ok');
       badge();
       // Walk to the next student in the student order
-      const order = ps.order, rest = order.slice(order.indexOf(ps.open) + 1);
-      const nextAdm = ps.status === 'submitted' ? rest.find((adm) => ps.list.some((x) => lower(x.admNo) === lower(adm) && (!ps.openUnit || x.unitCode === ps.openUnit) && x.status === 'submitted')) : rest[0];
+      const order = ps.order, rest = order.slice(order.indexOf(ps.openKey) + 1);
+      const nextAdm = ps.status === 'submitted' ? rest.find((k) => { const { adm, unit } = rowOf(k, ps.openUnit); return ps.list.some((x) => lower(x.admNo) === lower(adm) && (!unit || x.unitCode === unit) && x.status === 'submitted'); }) : rest[0];
       draw();
       if (nextAdm) openViewer(nextAdm, order); else $('#poeDialog').close();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
 
   function wire() {
-    document.addEventListener('change', (e) => {
-      const t = e.target;
-      if (!t.closest?.('#poe')) return;
-      // A row's checkbox selects (or clears) all of that student's items still waiting; "Select all" does every shown student's.
-      const pend = (r) => (r?.items || []).filter((ev) => ev.status === 'submitted');
-      if (t.matches('[data-pick-stu]')) { for (const ev of pend(byStudent().find((x) => lower(x.admNo) === lower(t.dataset.pickStu)))) { if (t.checked) ps.picked.add(ev.id); else ps.picked.delete(ev.id); } draw(); }
-      if (t.matches('[data-pickall]')) { for (const r of batchable(Tables.slice('poeUnit', sortedStudents()))) for (const ev of pend(r)) { if (t.checked) ps.picked.add(ev.id); else ps.picked.delete(ev.id); } draw(); }
-    });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#poe, #poeDialog')) return;
       const t = e.target;
       if (ps.mode === 'verify' && t.closest('#poe') && !t.closest('[data-mode]')) { Verify.onClick(t); return; }
       if (ps.mode === 'trainer' && t.closest('#poe') && !t.closest('[data-mode]')) { PoeTrainer.onClick(t); return; }
-      const s = t.closest('[data-status]'); if (s && t.closest('#poe')) { ps.status = s.dataset.status; Tables.reset('poeUnit'); draw(); return; }
+      const s = t.closest('[data-status]'); if (s && t.closest('#poe')) { ps.status = s.dataset.status; Tables.reset(listKey()); draw(); return; }
       const m = t.closest('[data-mode]'); if (m && t.closest('#poe')) { ps.mode = m.dataset.mode; ps.q = ''; ps.seq++; draw(); return; }
       // The row's Review button: open that student's first file and walk every shown student's files from there.
       const o = t.closest('[data-open]'); if (o) { openViewer(o.dataset.open, studentOrder()); return; }
@@ -516,10 +482,8 @@ const PoeStaff = (() => {
       const d = t.closest('[data-decide]'); if (d) { decide(d.dataset.decide, d); return; }
       const a = t.closest('[data-act]');
       if (a?.dataset.act === 'close') $('#poeDialog').close();
-      if (a?.dataset.act === 'batch-approve') { batchApprove(a); return; }
-      if (a?.dataset.act === 'batch-return') { batchReturn(a); return; }
       if (a?.dataset.act === 'slip') { const evId = a.dataset.slip; printSlip(ps.list.find((x) => x.id === evId)); return; }
-      if (a?.dataset.act === 'gconnect') { const adm = ps.open; connectGoogle(false).then((ok) => { if (!ok) return; if (adm && $('#poeDialog').open) { const studentItems = ps.list.filter((x) => lower(x.admNo) === lower(adm)); if (studentItems.length) { ps.files.delete(studentItems[0].id); openViewer(adm); } } else draw(); }); }
+      if (a?.dataset.act === 'gconnect') { const adm = ps.open, key = ps.openKey; connectGoogle(false).then((ok) => { if (!ok) return; if (adm && $('#poeDialog').open) { const studentItems = ps.list.filter((x) => lower(x.admNo) === lower(adm)); if (studentItems.length) { ps.files.delete(studentItems[0].id); openViewer(key); } } else draw(); }); }
       if (a?.dataset.act === 'reload') { ps.files.clear(); ps.roster = []; ps.rosterFor = null; Verify.reset(); render(); }
       if (a?.dataset.act === 'unit-xlsx' || a?.dataset.act === 'unit-pdf') {
         const { head, rows } = reportSheet();
@@ -531,14 +495,14 @@ const PoeStaff = (() => {
       const t = e.target;
       if (ps.mode === 'verify' && t.closest('#poe')) { Verify.onChange(t); return; }
       if (ps.mode === 'trainer' && t.closest('#poe')) { PoeTrainer.onChange(t); return; }
-      if (t.id === 'poeClass') { ps.cls = t.value; ps.unit = ''; ps.unitDefaulted = !t.value; Tables.reset('poeUnit'); await load(); draw(); }
-      if (t.id === 'poeUnitF') { ps.unit = t.value; Tables.reset('poeUnit'); draw(); }
-      if (t.id === 'poeStatus') { ps.status = t.value; Tables.reset('poeUnit'); draw(); }
+      if (t.id === 'poeClass') { ps.cls = t.value; ps.unit = ''; ps.unitDefaulted = !t.value; Tables.reset(listKey()); await load(); draw(); }
+      if (t.id === 'poeUnitF') { ps.unit = t.value; Tables.reset(listKey()); draw(); }
+      if (t.id === 'poeStatus') { ps.status = t.value; Tables.reset(listKey()); draw(); }
     });
     document.addEventListener('input', (e) => {
       if (e.target.id !== 'poeSearch') return;
-      ps.q = e.target.value; Tables.reset('poeUnit');
-      clearTimeout(ps.qt); ps.qt = setTimeout(() => { const pos = e.target.selectionStart; draw(); const s = $('#poeSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }, 200);
+      ps.q = e.target.value; Tables.reset(listKey());
+      clearTimeout(ps.qt); ps.qt = setTimeout(draw, 150);
     });
     document.addEventListener('change', (e) => {
       const t = e.target;
@@ -565,6 +529,7 @@ const PoeStaff = (() => {
       if (e.target === $('#poeDialog')) $('#poeDialog').close();
     });
     Tables.on('poeUnit', () => draw());
+    Tables.on('poeAll', () => draw());
   }
   /** After sign-in: count what is waiting, for the tab's dot (one small request). */
   async function refreshBadge() {

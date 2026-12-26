@@ -1,6 +1,6 @@
 /* Service worker: keeps the whole app available with no network.
  * Bump CACHE when you change any file so devices pick up the new version. */
-const CACHE = 'rvnp-attendance-v4.69.0';
+const CACHE = 'rvnp-attendance-v4.90.1';
 /* What this worker needs in order to answer a notification: the server address, this phone's ID and
  * the student's admission number. The student app writes it here when notifications are switched on,
  * because a service worker woken by a notification cannot read the app's own database. */
@@ -17,12 +17,16 @@ const ASSETS = [
   './index.html',
   './styles.css',
   './app.js',
+  './signin.js',
+  './classes.js',
   './admin.js',
   './poe-staff.js',
   './poe-trainer.js',
+  './tools.js',
   './verify.js',
   './notices.js',
   './candidates.js',
+  './units.js',
   './summative-practicals.js',
   './htmlpdf.js',
   './bulk.js',
@@ -30,7 +34,7 @@ const ASSETS = [
   './student-msgs.js',
   './alerts.js',
   './analysis.js',
-  './marks.js',
+  './marks.js', './simple.js', './finder.js', './picks.js',
   './templates/marksheet.xlsx',
   './report.js',
   './xlsx.js',
@@ -75,7 +79,7 @@ self.addEventListener('activate', (event) => {
 
 // Cache first for the app's own files (fast and offline), refreshed in the background.
 // Requests to Google Apps Script are never cached — they go straight to the network.
-// The PDF reader (vendor/pdfjs, MIS Officer only) is cached the first time it is used.
+// The PDF reader and maker (vendor/pdfjs, vendor/pdf-lib) are cached the first time it is used.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -90,7 +94,7 @@ self.addEventListener('fetch', (event) => {
     if (cached) return cached;
     try {
       const res = await fetch(req);
-      // Files used only sometimes (the PDF reader for the MIS Officer) are kept after their first use.
+      // Files used only sometimes (the PDF reader and maker) are kept after their first use.
       if (res.ok && res.type === 'basic' && url.pathname.includes('/vendor/')) cache.put(req, res.clone());
       return res;
     } catch {

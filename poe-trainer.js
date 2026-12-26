@@ -1,7 +1,7 @@
 /* POE tab → Trainer POE: a trainer's own portfolio of evidence.
  *  - The attendance registers, marksheets and student evidence are gathered automatically from what the app holds.
  *  - The trainer uploads the documents the app cannot know about, one per fixed checklist item: per unit (scheme of
- *    work, lesson plans, lesson notes, CAT/exam papers with marking schemes, moderation form, record of work) and per
+ *    work, lesson plans, lesson notes, CAT/exam papers with Assessor Guides, moderation form, record of work) and per
  *    term (industrial attachment visit reports, CPD certificates). Files go to the trainer's own Drive folder.
  *  - A trainer sees and fills only their own; the HOD, MIS Officer and IAO pick any trainer and view the files.
  * (HOD sign-off and time-limited assessor access come next.) Uses app.js (api, $, esc, toast, hasRole, me, fmtTime, lower). */
@@ -35,7 +35,7 @@ const PoeTrainer = (() => {
     // The office or an assessor with no trainer chosen yet: pick one.
     if (d.trainers && !d.trainer) {
       const opts = (d.trainers || []).map((t) => `<option value="${esc(t.code)}">${esc(t.name)} (${esc(t.code)})</option>`).join('');
-      box().innerHTML = `${wrap(`<p class="muted small">${d.assessor ? 'The trainers you have been given access to. Choose one to see their evidence (read-only).' : 'Each trainer\'s portfolio of evidence: the registers, marksheets and student POE the app gathered, and the documents the trainer uploaded.'}</p>`)}
+      box().innerHTML = `${wrap(`<p class="muted small help">${d.assessor ? 'The trainers you have been given access to. Choose one to see their evidence (read-only).' : 'Each trainer\'s portfolio of evidence: the registers, marksheets and student POE the app gathered, and the documents the trainer uploaded.'}</p>`)}
         <div class="card"><label>Choose a trainer<select id="tpoePick"><option value="">— pick a trainer —</option>${opts}</select></label></div>
         ${(hasRole('HOD') || hasRole('MIS')) ? '<div class="card" id="tpoeGrantCard"><p class="muted">Loading assessor access…</p></div>' : ''}`;
       if (hasRole('HOD') || hasRole('MIS')) loadGrants();
@@ -44,7 +44,7 @@ const PoeTrainer = (() => {
     if (!d.term) { box().innerHTML = `${wrap(head())}<div class="card notice"><h2>No active term</h2><p class="muted">Trainer POE follows the active term.</p></div>`; return; }
     const units = d.units || [];
     box().innerHTML = `${wrap(head())}
-      ${d.canUpload ? '<p class="muted small">Upload one document per item. A new upload replaces the old one. PDF, Word, Excel or an image.</p>' : ''}
+      ${d.canUpload ? '<p class="muted small help">Upload one document per item. A new upload replaces the old one. PDF, Word, Excel or an image.</p>' : ''}
       ${termCard(d.termFiles || {})}
       ${units.length ? units.map(unitCard).join('') : '<div class="card notice"><h2>No units this term</h2><p class="muted">Units in the loading show here, each with its checklist.</p></div>'}`;
   }
@@ -66,14 +66,14 @@ const PoeTrainer = (() => {
         ${c.done ? `<button type="button" class="btn small" data-act="tbundle-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>POE index (PDF)</button>
         <button type="button" class="btn small" data-act="tbundle-zip"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download bundle (ZIP)</button>` : ''}</div>`;
   }
-  const slotRow = (label, file, slot, cls, unit) => `<div class="tpoe-slot">
+  const slotRow = (label, file, slot, cls, unit) => `<div class="tpoe-slot${file ? '' : ' none'}">
     <div class="tpoe-slot-name">${esc(label)}</div>
     <div class="tpoe-slot-body">${file
       ? `<span class="tpoe-file" title="${esc(file.uploadedBy)}, ${esc(fmtTime(file.uploadedAt))}">${esc(file.fileName)}${file.version > 1 ? ` <small class="muted">v${file.version}</small>` : ''}</span>
-         <button type="button" class="btn small" data-tview="${esc(file.id)}">View</button>
-         ${ts.data.canUpload ? `<button type="button" class="btn small ghost" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Replace</button>
+         ${file.tools ? `<button type="button" class="btn small" data-ttools="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">View</button><small class="muted">From Tools</small>` : `<button type="button" class="btn small" data-tview="${esc(file.id)}">View</button>`}
+         ${ts.data.canUpload && !file.tools ? `<button type="button" class="btn small ghost" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Replace</button>
          <button type="button" class="btn small ghost" data-tdel="${esc(file.id)}">Remove</button>` : ''}`
-      : `<span class="pill pending">Missing</span>${ts.data.canUpload ? ` <button type="button" class="btn small primary" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Upload</button>` : ''}`}
+      : `${ts.data.canUpload ? `<button type="button" class="btn small primary" data-tup="${esc(slot)}" data-cls="${esc(cls || '')}" data-unit="${esc(unit || '')}">Upload</button>` : '<span class="pill pending">Missing</span>'}`}
     </div></div>`;
   function termCard(files) {
     const slots = ts.data.slots?.term || [];
@@ -137,6 +137,16 @@ const PoeTrainer = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) { toast(err.message || 'Could not open it', 'err'); }
   }
+  /** What this item has in Tools: one opens straight away, more are listed to pick from. */
+  function viewTools(slot, cls, unit) {
+    const f = ts.data.units.find((u) => u.classCode === cls && u.unitCode === unit)?.files?.[slot], list = f?.tools || [];
+    if (list.length === 1) { Tools.openFor(list[0]); return; }
+    const d = document.querySelector('#toolsDialog'), body = document.querySelector('#toolsDialogBody');
+    body.innerHTML = `<div class="scan-head"><strong id="toolsTitle">${esc(labelOf(slot))}</strong><button type="button" class="btn small ghost" data-td="close">Close</button></div>
+      ${list.map((t, i) => `<div class="tl-doc"><span><b>${esc(t.label)}</b></span><button type="button" class="btn small" data-topen="${i}" aria-label="Open ${esc(t.label)}">Open</button></div>`).join('')}`;
+    body.querySelectorAll('[data-topen]').forEach((b) => b.addEventListener('click', () => Tools.openFor(list[b.dataset.topen])));
+    d.showModal();
+  }
   async function remove(id) {
     if (!confirm('Remove this document from the portfolio? The file stays in your Drive.')) return;
     try { const r = await api('tpoeDelete', { id }); if (!r.ok) throw new Error(r.error); await render(box(), ts.toggle); }
@@ -156,7 +166,7 @@ const PoeTrainer = (() => {
   /** Every item that has a file, with the Drive folder it belongs in (for the ZIP). */
   function withFiles() {
     const out = [];
-    for (const u of ts.data.units || []) for (const [slot, f] of Object.entries(u.files || {})) if (f) out.push({ f, folder: `${u.unitCode} ${u.unitName}`, where: `${u.unitName} (${u.unitCode})`, slot });
+    for (const u of ts.data.units || []) for (const [slot, f] of Object.entries(u.files || {})) for (const one of f?.tools || (f ? [f] : [])) out.push({ f: one, folder: `${u.unitCode} ${u.unitName}${f.tools ? ` - ${u.classCode}` : ''}`, where: `${u.unitName} (${u.unitCode})`, slot });
     for (const [slot, f] of Object.entries(ts.data.termFiles || {})) if (f) out.push({ f, folder: 'General', where: 'For the term', slot });
     return out;
   }
@@ -184,13 +194,13 @@ const PoeTrainer = (() => {
       if (kind === 'pdf') { download(`${base} - index.pdf`, indexPdf); return; }
       const files = withFiles();
       if (!files.length) { toast('Nothing uploaded to bundle yet', 'err'); return; }
-      toast(`Building a bundle of ${files.length} file(s)…`);
+      toast(`Building a bundle of ${plural(files.length, 'file')}…`);
       const zip = new JSZip();
       zip.file('POE index.pdf', indexPdf);
       for (let i = 0; i < files.length; i++) {
-        const { f, folder } = files[i];
-        try { const got = await fetchBytes(f.id); zip.file(`${folder}/${labelOf(f.slot)} - ${got.name}`.replace(/\/{2,}/g, '/'), got.bytes); }
-        catch (e) { zip.file(`${folder}/MISSING - ${labelOf(f.slot)}.txt`, `Could not fetch this file: ${e.message}`); }
+        const { f, folder, slot } = files[i];
+        try { const got = f.label ? await Tools.bytesOf(f.id, f.cls) : await fetchBytes(f.id); zip.file(`${folder}/${labelOf(slot)} - ${got.name}`.replace(/\/{2,}/g, '/'), got.bytes); }
+        catch (e) { zip.file(`${folder}/MISSING - ${labelOf(slot)}${f.label ? ' - ' + f.label : ''}.txt`, `Could not fetch this file: ${e.message}`); }
       }
       download(`${base}.zip`, await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }));
       toast('Bundle ready', 'ok');
@@ -216,14 +226,14 @@ const PoeTrainer = (() => {
     const grantRow = (x) => `<li><span><b>${esc(x.eaoName)}</b> <small class="muted">${x.trainers.includes('*') ? 'all trainers' : x.trainers.length + ' trainer(s)'} - until ${esc(fmtTime(x.expires))}${x.active ? '' : x.revokedAt ? ' - revoked' : ' - expired'}</small></span>
       ${x.active ? `<button type="button" class="btn small ghost danger-text" data-grevoke="${esc(x.id)}">End now</button>` : ''}</li>`;
     card.innerHTML = `<div class="msec-head"><h3>Assessor access</h3></div>
-      <p class="muted small">Give an External Assessment Officer time-limited, read-only access to trainers' POE for a visit. They see the files through the app; nothing is shared from Drive, and access ends on its own.</p>
+      <p class="muted small help">Give an External Assessment Officer time-limited, read-only access to trainers' POE for a visit. They see the files through the app; nothing is shared from Drive, and access ends on its own.</p>
       ${g.eaos.length ? `<div class="tpoe-grant-form">
         <label>Assessor<select id="tgEao">${eaoOpts}</select></label>
         <label class="check small"><input type="checkbox" id="tgAll"> All trainers</label>
         <label id="tgTrainersWrap">Trainers (pick one or more)<select id="tgTrainers" multiple size="4">${trOpts}</select></label>
         <label>Days<input type="number" id="tgDays" value="2" min="1" max="30" style="width:5rem"></label>
         <button type="button" class="btn primary small" data-act="tgrant">Grant access</button></div>`
-      : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Staff and roles.</p>'}
+      : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Manage - People - Staff.</p>'}
       ${live.length ? `<h4 class="small">In force</h4><ul class="mlist">${live.map(grantRow).join('')}</ul>` : ''}
       ${past.length ? `<details class="fold"><summary>Earlier grants (${past.length})</summary><ul class="mlist">${past.map(grantRow).join('')}</ul></details>` : ''}`;
   }
@@ -254,6 +264,7 @@ const PoeTrainer = (() => {
     if (a === 'tgrant') { grant(); return; }
     const gr = t.closest('[data-grevoke]'); if (gr) { revoke(gr.dataset.grevoke); return; }
     const up = t.closest('[data-tup]'); if (up) { askUpload(up.dataset.tup, up.dataset.cls, up.dataset.unit); return; }
+    const tv = t.closest('[data-ttools]'); if (tv) { viewTools(tv.dataset.ttools, tv.dataset.cls, tv.dataset.unit); return; }
     const vw = t.closest('[data-tview]'); if (vw) { view(vw.dataset.tview); return; }
     const dl = t.closest('[data-tdel]'); if (dl) { remove(dl.dataset.tdel); return; }
   }

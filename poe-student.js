@@ -13,6 +13,9 @@ const POE = (() => {
   const $$ = (q, el = document) => [...el.querySelectorAll(q)];
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const draftId = (unit, item, as) => (as ? `ev:draft:~${as}:${unit}:${item}` : `ev:draft:${unit}:${item}`);
+  /** How the unit is assessed (set by the office): no practicals on a theory unit, and CATs are orals on a practical and oral one. */
+  const typeOf = (code) => ps.units.find((u) => u.code === code)?.type || '';
+  const nameItem = (item, code) => (typeOf(code) === 'PO' ? String(item).replace(/^CAT/, 'ORAL') : item);
   const unitName = (code) => (ps.units.find((u) => u.code === code) || { name: code }).name;
 
   async function allDocs() { return (await sdb.allDocs({ include_docs: true, startkey: 'ev:', endkey: 'ev:￿' })).rows.map((r) => r.doc); }
@@ -54,13 +57,14 @@ const POE = (() => {
     ps.drafts = {};
     for (const d of docs) if (d.status === 'draft' && d.unitCode === ps.unit && (d.forAdm || '') === (ps.as || '')) { ps.drafts[d.item] = d; ps.picked.add(d.item); }
     const latest = (item) => ps.server.filter((e) => e.unitCode === ps.unit && e.item === item).sort((a, b) => b.version - a.version)[0];
-    $('#poeItems').innerHTML = ITEMS.map((it) => {
+    // An item the unit does not have still shows when something was sent or started for it.
+    $('#poeItems').innerHTML = ITEMS.filter((it) => typeOf(ps.unit) !== 'T' || !it.startsWith('PRAC') || latest(it) || ps.drafts[it]).map((it) => {
       const s = latest(it);
       const tag = s ? (s.status === 'approved' ? ' ✓' : s.status === 'returned' ? ' ↺' : ' •') : '';
-      return `<button type="button" class="kchip-btn${ps.picked.has(it) ? ' on' : ''}${s ? ' ' + s.status : ''}" data-item="${it}" aria-pressed="${ps.picked.has(it)}">${it}${tag}</button>`;
+      return `<button type="button" class="kchip-btn${ps.picked.has(it) ? ' on' : ''}${s ? ' ' + s.status : ''}" data-item="${it}" aria-pressed="${ps.picked.has(it)}">${nameItem(it, ps.unit)}${tag}</button>`;
     }).join('');
     $('#poeDocs').innerHTML = [...ps.picked].filter((it) => ITEMS.includes(it)).sort((a, b) => ITEMS.indexOf(a) - ITEMS.indexOf(b)).map((it) => docCard(it, ps.drafts[it])).join('')
-      || '<p class="muted small">Tap one or more items above (for example CAT1 and PRAC1), then scan the pages for each.</p>';
+      || '<p class="muted small">Tap one or more items above, then scan the pages for each.</p>';
     const started = Object.values(ps.drafts).filter((d) => pagesOf(d) > 0);
     const ready = started.filter((d) => pagesOf(d) >= MIN_PAGES).length, short = started.length - ready;
     $('#poeSave').disabled = !ready || short > 0;
@@ -139,7 +143,7 @@ const POE = (() => {
   function docCard(item, d) {
     const pages = d?.pages || [];
     return `<div class="poe-doc" data-doc="${item}">
-      <div class="poe-doc-head"><span class="item-tag">${item}</span><span class="muted small">${pagesOf(d)} page${pagesOf(d) === 1 ? '' : 's'}${d?.pdfOnly ? ' (PDF from the device)' : ''}</span></div>
+      <div class="poe-doc-head"><span class="item-tag">${nameItem(item, ps.unit)}</span><span class="muted small">${pagesOf(d)} page${pagesOf(d) === 1 ? '' : 's'}${d?.pdfOnly ? ' (PDF from the device)' : ''}</span></div>
       ${d?.pdfOnly ? `<p class="small">${esc(d.pdfName || 'document.pdf')} <button type="button" class="linkish" data-clear>Remove</button></p>` : `
       <ol class="poe-pages">${pages.map((_, i) => `<li data-page="${i}"><img alt="Page ${i + 1}" class="f-document"><span>${i + 1}</span>
         <span class="pg-tools"><button type="button" data-move="-1" aria-label="Move page ${i + 1} up" ${i ? '' : 'disabled'}>↑</button><button type="button" data-move="1" aria-label="Move page ${i + 1} down" ${i < pages.length - 1 ? '' : 'disabled'}>↓</button><button type="button" data-del aria-label="Delete page ${i + 1}">✕</button></span></li>`).join('')}</ol>`}
@@ -156,7 +160,7 @@ const POE = (() => {
     const rows = [];
     for (const d of local.filter((x) => x.status !== 'sent')) {
       const [cls, label] = d.status === 'uploading' ? ['pending', 'Sending…'] : d.status === 'error' ? ['rejected', 'Not sent yet'] : ['pending', 'Saved on device'];
-      rows.push({ local: true, id: d._id, unit: d.unitName, item: d.item, version: null, at: d.createdAt, status: 'local', cls, label, note: d.error || '', copy: d._id,
+      rows.push({ local: true, id: d._id, unit: d.unitName, item: nameItem(d.item, d.unitCode), version: null, at: d.createdAt, status: 'local', cls, label, note: d.error || '', copy: d._id,
         retry: d.status === 'error' && navigator.onLine, needGoogle: d.needGoogle });
     }
     // Only the latest version of each item (an older one sent again is replaced).
@@ -164,22 +168,23 @@ const POE = (() => {
     for (const e of ps.server) { const k = e.unitCode + '|' + e.item; if (!(top.get(k)?.version >= e.version)) top.set(k, e); }
     for (const e of top.values()) {
       const [cls, label] = STATUS[e.status] || ['pending', e.status];
-      rows.push({ id: e.id, unit: e.unitName, item: e.item, version: e.version, at: e.submittedAt, status: e.status, cls, label, note: e.comment || '',
+      rows.push({ id: e.id, unit: e.unitName, item: nameItem(e.item, e.unitCode), version: e.version, at: e.submittedAt, status: e.status, cls, label, note: e.comment || '',
         copy: local.find((d) => d.serverId === e.id)?._id || '', redo: e.status === 'returned' ? `${e.unitCode}|${e.item}` : '' });
     }
     $('#poeListCard').hidden = !rows.length;
     if ($('#poeListCount')) $('#poeListCount').textContent = rows.length || '';
-    try { if (!localStorage.getItem('tsort:poeMine')) Tables.setSort('poeMine', 'at', -1); } catch { /* private mode */ }   // newest first to start
     const q = ($('#poeSearch')?.value || '').trim().toLowerCase(), f = $('#poeFilter')?.value || '';
-    const shown = Tables.sort('poeMine', rows.filter((r) => (!f || r.status === f) && (!q || [r.unit, r.item, r.note, r.label].some((x) => String(x || '').toLowerCase().includes(q)))),
-      { unit: (r) => r.unit, item: (r) => r.item, v: (r) => r.version, at: (r) => r.at, status: (r) => r.label }, 'at');
+    const any = rows.filter((r) => !q || [r.unit, r.item, r.note, r.label].some((x) => String(x || '').toLowerCase().includes(q)));
+    for (const o of $('#poeFilter').options) if (o.value) o.dataset.n = any.filter((r) => r.status === o.value).length;
+    const shown = Tables.sort('poeMine', any.filter((r) => !f || r.status === f),
+      { unit: (r) => r.unit, item: (r) => r.item, v: (r) => r.version, at: (r) => r.at, status: (r) => r.label }, '-at');
     const page = Tables.slice('poeMine', shown), first = shown.indexOf(page[0]);
     $('#poeList').innerHTML = !shown.length ? '<p class="muted small">Nothing matches.</p>'
       : `<div class="table-wrap"><table class="report-table stu-table"><thead><tr><th class="num">S/N</th>${Tables.th('poeMine', 'unit', 'Document')}${Tables.th('poeMine', 'at', 'Sent')}${Tables.th('poeMine', 'status', 'Status')}</tr></thead>
         <tbody>${page.map((r, i) => `<tr${r.local ? ` data-local="${esc(r.id)}"` : ''}><td class="num">${first + i + 1}</td>
           <td><b>${esc(r.item)}</b>${r.version ? ` v${r.version}` : ''}<span class="sub">${esc(r.unit)}</span></td>
           <td class="small">${esc(shortDate(r.at))}</td>
-          <td><span class="pill ${r.cls}">${esc(r.label)}</span>${r.note ? `<span class="sub">${r.local ? esc(r.note) : `<b>Comment(s):</b> ${esc(r.note)}`}</span>` : ''}
+          <td><span class="pill ${r.cls}">${esc(r.label)}</span>${r.note ? `<span class="sub">${r.local ? esc(r.note) : `<b>Comment:</b> ${esc(r.note)}`}</span>` : ''}
             <span class="acts">${r.retry ? `<button type="button" class="linkish" data-retry>${r.needGoogle ? 'Connect Google and send' : 'Try again'}</button>` : ''}${r.redo ? `<button type="button" class="linkish" data-redo="${esc(r.redo)}">Scan again</button>` : ''}${r.copy ? `<button type="button" class="linkish" data-copy data-id="${esc(r.copy)}">Save a copy</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>${Tables.bar('poeMine', shown)}`;
   }
 
@@ -485,7 +490,7 @@ const POE = (() => {
       const why = onIphone() && !installed() && vapidKey()
         ? 'To be told about your evidence on an iPhone, first add this app to your Home Screen (tap Share, then “Add to Home Screen”) and open it from there.' : '';
       row.hidden = !why;
-      if (why) { box.closest('label').hidden = true; hint.textContent = why; }
+      if (why) { box.closest('label').hidden = true; hint.classList.remove('help'); hint.textContent = why; }
       return;
     }
     box.closest('label').hidden = false;
@@ -493,6 +498,7 @@ const POE = (() => {
     const sub = await subscription();
     box.checked = !!sub && Notification.permission === 'granted';
     if (box.checked) await rememberIdentity();   // keeps the server address and the device's details in step
+    hint.classList.toggle('help', Notification.permission !== 'denied');   // a reason it is off stays in view
     hint.textContent = box.checked ? 'Your device will tell you when your trainer approves your work or sends it back.'
       : Notification.permission === 'denied' ? 'Notifications are switched off for this app in your device settings. Turn them on there first.'
       : 'Your device tells you when your trainer approves your work or sends it back.';
@@ -528,10 +534,45 @@ const POE = (() => {
   }
 
   /* ---------- wiring ---------- */
+  let goingBack = false;
+  function onBack(e) {
+    const view = e.state?.view, now = document.body.dataset.view || 'checkin';
+    if (!view || $('#viewTabs').hidden) return;
+    const open = $$('dialog[open]');   // Back closes an open window first, and stays on the tab
+    if (open.length) { open.forEach((d) => d.close()); history.pushState({ view: now }, ''); return; }
+    if (view === now) return;
+    goingBack = true;
+    try { $(`#viewTabs [data-view="${view}"]`)?.click(); } finally { goingBack = false; }
+  }
+  /** Submissions shows one list at a time, chosen from its tabs (simple.js). A list with nothing in it is not offered. */
+  function showList(pick) {
+    const bs = $$('#subsMode [data-sub]'), has = (b) => !$('#' + b.dataset.sub).hidden;
+    const now = bs.find((b) => b.dataset.sub === pick && has(b)) || bs.find(has) || bs[0];
+    for (const b of bs) {
+      if (b.hidden !== !has(b)) b.hidden = !has(b);
+      b.setAttribute('aria-pressed', String(b === now));
+      $('#' + b.dataset.sub).classList.toggle('sub-off', b !== now);
+      const n = $('#' + b.dataset.sub + ' .count-pill').textContent, el = $('.mg-n', b);
+      if (el.textContent !== n) el.textContent = n;
+    }
+  }
   function wire() {
+    let picked = 'poeListCard';   // the list the student chose: kept while another one is shown because theirs is still empty
+    $('#subsMode').addEventListener('click', (e) => { const b = e.target.closest('[data-sub]'); if (b) { picked = b.dataset.sub; showList(picked); } });
+    const watch = new MutationObserver(() => showList(picked));
+    for (const b of $$('#subsMode [data-sub]')) watch.observe($('#' + b.dataset.sub), { attributes: true, attributeFilter: ['hidden'] });
+    for (const n of $$('.view-subs .count-pill')) watch.observe(n, { childList: true });
+    showList(picked);
+    window.addEventListener('popstate', onBack);
     $('#viewTabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]'); if (!b) return;
       document.body.dataset.view = b.dataset.view;
+      $('#viewTitle').textContent = b.textContent.replace(/\d+$/, '').trim();
+      // Each tab is a step in the browser's history, so the phone's Back button returns to the tab before.
+      if (!goingBack) {
+        if (!history.state?.view) history.replaceState({ view: 'checkin', first: true }, '');
+        if (history.state.view !== b.dataset.view) history.pushState({ view: b.dataset.view }, '');
+      }
       $$('#viewTabs [data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       if (b.dataset.view === 'poe') { if (viaGoogle()) Google.preload(); loadUnits().then(render); sync(); }
       if (b.dataset.view === 'subs') { render(); sync(); window.syncAttendance?.({ force: true }); }

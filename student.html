@@ -26,6 +26,9 @@
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-no" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-poe" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 6h16v11H9l-5 4z"/></symbol>
 </svg>
 <div class="chrome">
 <header class="topbar">
@@ -45,7 +48,7 @@
 
 <div id="installBanner" class="install-banner" hidden></div>
 
-<main>
+<main><h1 id="viewTitle" class="sr">Check-in</h1>
   <div id="warning" class="card warn-banner" hidden></div>
 
   <section id="googleGate" class="card" hidden aria-live="polite"></section>
@@ -73,6 +76,19 @@
     <p id="resultSub" class="muted small"></p>
   </section>
 
+  <div id="noticeBanner" class="notice-banner" hidden></div>
+
+  <div id="viewTabs" class="view-tabs" role="group" aria-label="Show" hidden>
+    <button type="button" data-view="checkin" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Check-in</button>
+    <button type="button" data-view="poe" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-poe"/></svg>Evidence</button>
+    <button type="button" data-view="subs" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Submissions</button>
+    <button type="button" data-view="msgs" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Messages<span id="msgCount" class="dot" hidden></span></button>
+  </div>
+  <div class="view-msgs"><section class="card"><h2>Messages</h2><p class="muted small help">From your trainers, the HOD and the college office.</p><div id="msgList"><p class="muted">Open this with internet to see your messages.</p></div></section></div>
+
+  <div class="view-checkin">
+  <button type="button" class="btn primary" id="scanBtn"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Scan lesson QR</button>
+  <p class="scan-hint help">Point your camera at your trainer's Lesson QR. No internet needed.</p>
   <section id="profileCard" class="card" hidden>
     <div class="profile">
       <div class="profile-who">
@@ -82,29 +98,16 @@
       </div>
       <div class="inst"><img src="icons/rvnp-logo.png" alt="RVNP crest" width="52" height="52"><span>ICT Department</span></div>
     </div>
-    <div class="my-qr"><div id="pQr" aria-label="My QR ID"></div><span class="muted small">Student QR ID: Trainer can scan it to mark attendance</span></div>
+    <div class="my-qr"><div id="pQr" role="img" aria-label="My QR ID"></div><span class="muted small">Student QR ID</span></div>
+    <p class="help">Your trainer can scan your Student QR ID to mark your attendance.</p>
   </section>
-
-  <div id="noticeBanner" class="notice-banner" hidden></div>
-
-  <div id="viewTabs" class="view-tabs" role="group" aria-label="Show" hidden>
-    <button type="button" data-view="checkin" aria-pressed="true">Check-in</button>
-    <button type="button" data-view="poe" aria-pressed="false">Evidence (POE)</button>
-    <button type="button" data-view="subs" aria-pressed="false">Submissions</button>
-    <button type="button" data-view="msgs" aria-pressed="false">Messages<span id="msgCount" class="dot" hidden></span></button>
-  </div>
-  <div class="view-msgs"><section class="card"><h2>Messages</h2><p class="muted small">From your trainers, the HOD and the college office.</p><div id="msgList"><p class="muted">Open this with internet to see your messages.</p></div></section></div>
-
-  <div class="view-checkin">
-  <button type="button" class="btn primary" id="scanBtn"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Scan lesson QR</button>
-  <p class="scan-hint">Point your camera at your trainer's Lesson QR. No internet needed.</p>
 
   </div>
 
   <div class="view-poe">
   <section id="poeCard" class="card" hidden>
-    <h2>Send POE(s)</h2>
-    <p class="muted small" id="poeIntro">Scan your marked CAT or practical like a document. It is saved on this device first and goes to your own Google Drive when you have internet. Your trainer then approves it.</p>
+    <h2>Send evidence</h2>
+    <p class="muted small help" id="poeIntro">Scan your marked CAT or practical like a document. It is saved on this device first and goes to your own Google Drive when you have internet. Your trainer then approves it.</p>
     <div id="poeGoogle" class="google-row" hidden></div>
     <div id="poeAs" class="poe-as" hidden></div>
     <label>Unit<select id="poeUnit"></select></label>
@@ -122,23 +125,28 @@
   </div>
 
   <div class="view-subs">
-  <details id="poeListCard" class="card fold-card" hidden>
+  <div id="subsMode" class="view-tabs" role="group" aria-label="Show">
+    <button type="button" data-sub="poeListCard" aria-pressed="true">My evidence <span class="mg-n"></span></button>
+    <button type="button" data-sub="historyCard" aria-pressed="false">My check-ins <span class="mg-n"></span></button>
+    <button type="button" data-sub="attendCard" aria-pressed="false">My attendance <span class="mg-n"></span></button>
+  </div>
+  <details id="poeListCard" class="card fold-card" open hidden>
     <summary><h2>My POE submissions</h2><span id="poeListCount" class="count-pill"></span></summary>
     <div class="list-tools"><input type="search" id="poeSearch" placeholder="Search unit, item or comment" aria-label="Search my submissions">
-      <select id="poeFilter" aria-label="Show"><option value="">All</option><option value="local">Not sent yet</option><option value="submitted">With your trainer</option><option value="approved">Approved</option><option value="returned">Returned</option></select></div>
+      <select id="poeFilter" aria-label="Status"><option value="">All</option><option value="local" data-c="n">Not sent yet</option><option value="submitted" data-c="a">With your trainer</option><option value="returned" data-c="r">Returned</option><option value="approved" data-c="g">Approved</option></select></div>
     <div id="poeList"></div>
   </details>
-  <details id="historyCard" class="card fold-card" hidden>
-    <summary><h2>My scanned check-in(s)</h2><span id="historyCount" class="count-pill"></span></summary>
-    <div class="list-tools"><select id="histSort" aria-label="Sort my check-ins"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="unit">By unit</option><option value="status">By status</option></select></div>
+  <details id="historyCard" class="card fold-card" open hidden>
+    <summary><h2>My scanned check-ins</h2><span id="historyCount" class="count-pill"></span></summary>
+    <div class="list-tools"><select id="histSort" aria-label="Sort my check-ins"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="unit">Unit</option><option value="status">Status</option></select></div>
     <ul id="history" class="history"></ul>
   </details>
-  <details id="attendCard" class="card fold-card" hidden>
+  <details id="attendCard" class="card fold-card" open hidden>
     <summary><h2>My attendance</h2><span id="attendCount" class="count-pill"></span></summary>
     <p id="attendSum" class="muted small"></p>
     <div class="list-tools"><input type="search" id="attSearch" placeholder="Search unit or date" aria-label="Search my attendance">
       <select id="attUnit" aria-label="Unit"><option value="">All units</option></select>
-      <select id="attStatus" aria-label="Mark"><option value="">All marks</option><option>Present</option><option>Late</option><option>Absent</option><option>Excused</option></select></div>
+      <select id="attStatus" aria-label="Mark"><option value="">All</option><option data-c="g">Present</option><option data-c="a">Late</option><option data-c="r">Absent</option><option data-c="b">Excused</option></select></div>
     <div id="attendList"></div>
   </details>
   <p class="subs-empty muted center">Nothing here yet. Your check-ins and the evidence you send show up here.</p>
@@ -179,6 +187,10 @@
   </div>
 </dialog>
 
+<!-- The panel behind a screen's title, its one line of choices and its "?" (simple.js) -->
+<dialog id="sxDialog" class="sheet-dialog sx-dialog" aria-labelledby="sxTitle"><div class="scan-head"><strong id="sxTitle"></strong><button type="button" class="btn small ghost" data-sxclose>Close</button></div>
+  <div id="sxBody"></div><button type="button" class="btn primary" id="sxDone" data-sxclose>Done</button></dialog>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
@@ -192,6 +204,8 @@
 <script src="poe-student.js"></script>
 <script src="student-msgs.js"></script>
 <script src="student.js"></script>
+<script src="simple.js"></script>
+<script src="finder.js"></script>
 <!-- Design notes: for pointing at parts of this screen and saying what should change.
      Nothing is loaded unless the address ends in ?notes=1 (see design-notes.js). -->
 <script>if (/[?&]notes=1(&|$)/.test(location.search)) { const s = document.createElement('script'); s.src = 'design-notes.js'; document.head.appendChild(s); }</script>

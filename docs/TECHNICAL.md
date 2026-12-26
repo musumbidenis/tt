@@ -67,10 +67,14 @@ The git repository is the `app` folder. Everything at its root is published to C
 |---|---|
 | `index.html` | Staff app page: tabs, dialogs, script loading order. |
 | `app.js` | Staff app core: state, PouchDB, sign-in, timetable and register, sync (push and pull), merge, QR lessons, reports, tabs, roles, polling. |
-| `admin.js` | **Manage** tab: approvals, overview, term, loading, class lists, staff and PINs, Drive card, archive and delete. |
+| `admin.js` | **Manage** tab: Home, Approvals, Classes, People and Setup; one table for every list, a page for each record with its history, and the copy kept on the device (9.5b). |
+| `classes.js` | Manage, Classes: a new class, units, trainers, students, and what a loading file would change. |
 | `poe-staff.js` | **POE** tab: evidence lists, preview (pdf.js), decisions, receiving, By student table. |
 | `alerts.js` | **Absences** tab. |
-| `marks.js` | **Report(s) → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
+| `simple.js` | The simple look of every staff and student screen: the tabs inside a screen become one row, the same everywhere, and its help text (class `help`) goes behind "?". Choice boxes that open something (the lesson to mark, a class's practicals) become one line with a panel. The real tabs and boxes stay in the page, hidden, and a choice is made on them. Loaded last. |
+| `picks.js` | Choosing several rows and acting on them, on every staff list: the tick boxes, the box beside the count, the bar at the bottom, the question, the progress, what failed and Undo. Each screen calls `Picks.on(key, {...})` with its rows and actions; the server calls stay in the screen. The top of the file says what a list gives it. |
+| `finder.js` | Search, filters and order on every list, staff and student: one box, a coloured line of the list's status with small labels, and above the list its count, **Clear** and the order. `LISTS` names each list's real controls, which stay in the page, hidden; a choice is made on them, so the screens themselves only read their own controls. `simple.js` refreshes it. |
+| `marks.js` | **Reports → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
 | `report.js` | `TermReport`: builds the term register (12 weeks × 3 cells, hours, %), the strip and sheet views, the printable register and export data. |
 | `tables.js` | `Tables`: shared paging, sorting, Excel and PDF export of any table. |
 | `xlsx.js` | Excel reading and writing on JSZip: the class register and marksheet templates, and plain one-sheet workbooks. |
@@ -80,12 +84,13 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `scanner.js` | Page detection, perspective correction, the "document" filter, PDF assembly. |
 | `sw.js` | Service worker: precaches every app file under the `CACHE` name; `push` and `notificationclick` handlers. |
 | `config.js` | Where both apps find the server, and the Google sign-in ID (see [3.1](#31-configjs)). |
+| `tools.js` | **Tools** tab: a trainer's plans, CATs and practicals, the generated cover pages, approval, the office's view (see [9.6e](#96e-tools-plans-and-papers-from-478-server-7390-bridge-1160)). |
 | `google.js` | Google sign-in and Drive for both apps: sign-in, folders, resumable upload, sharing, metadata, download. |
 | `styles.css` | All styling, light and dark. |
 | `design-notes.js` | Developer overlay loaded only with `?notes=1`. |
 | `manifest.webmanifest`, `manifest-student.webmanifest` | Install metadata for the two apps. |
 | `templates/` | `class-register.xlsx` and `marksheet.xlsx`, RVNP's official layouts. |
-| `vendor/` | PouchDB, jsQR, qrcode, JSZip, and pdf.js (`vendor/pdfjs/`, loaded only when a PDF is read or previewed, and not cached for offline use). |
+| `vendor/` | PouchDB, jsQR, qrcode, JSZip, pdf.js (`vendor/pdfjs/`, loaded only when a PDF is read or previewed, and not cached for offline use) and pdf-lib (`vendor/pdf-lib/`, loaded the first time a cover page is made). |
 | `icons/`, `fonts/` | Crest, app icons, Lexend and Source Sans 3 (OFL). |
 | `worker/worker.js` | The whole server. |
 | `worker/dev.js`, `worker/wrangler.test.toml` | Local test harness only (helper endpoints); never deployed. |
@@ -132,6 +137,7 @@ Set in Cloudflare → the Worker → **Settings → Variables and Secrets**. The
 | `VAPID_PRIVATE_KEY` | Secret | For notifications | The VAPID private key: the bare `d` value, or a whole JWK `{"kty":"EC","crv":"P-256","d":…,"x":…,"y":…}`. |
 | `VAPID_PUBLIC_KEY` | Text | With a bare private key | The VAPID public key, same as `config.js`. Not needed when `VAPID_PRIVATE_KEY` is a full JWK. |
 | `GOOGLE_DOMAIN` | Text (in `wrangler.toml`) | With Google sign-in | Only accounts at this domain may connect (staff) or own evidence files (students). |
+| `GOOGLE_CLIENT_SECRET` | Secret | With Google sign-in | The client secret of the app's OAuth web client, so staff connect Google once. Also needed for the office to open papers in Tools. |
 | `VAPID_SUBJECT` | Secret | For notifications | A contact for push services, for example `mailto:ict@rvnp.ac.ke`. |
 
 ### 3.3 `wrangler.toml`
@@ -180,7 +186,7 @@ Bump these with every release:
 | `sw.js` | `CACHE` (`rvnp-attendance-vX.Y.Z`) | **Required** for devices to fetch new files: a new cache name installs a new service worker. |
 | `worker/worker.js` | `VERSION` | Reported by `?action=ping`. |
 | `worker/worker.js` | `SCHEMA_VERSION` | Bump whenever `SCHEMA`, `MIGRATIONS` or `DATA_MIGRATIONS` change, so they run once. |
-| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → Google Drive. |
+| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → Setup → Google Drive. |
 
 ---
 
@@ -215,7 +221,7 @@ Use the school Workspace account that owns the folders (**ictpoe@rvnp.ac.ke**).
 4. Run **`setup`** once and allow access. The log shows the **SECRET**. `setup()` also installs a single hourly `sync` trigger.
 5. In Cloudflare add the Secret `BRIDGE_SECRET` with that value.
 6. **Deploy → New deployment → Web app**: Execute as **Me**, Who has access **Anyone**. If *Anyone* is missing, the Workspace administrator must allow sharing outside the domain for Drive and Apps Script; students upload without a Google sign-in, but every upload and preview still needs a ticket signed by the Worker.
-7. Within minutes **Manage → Google Drive** shows *Connected*.
+7. Within minutes **Manage → Setup → Google Drive** shows *Connected*.
 
 ### 4.4 Student notifications (optional, about 5 minutes)
 
@@ -234,7 +240,7 @@ As ictpoe@rvnp.ac.ke, at console.cloud.google.com:
 2. **OAuth consent screen**: User type **Internal**, app name **The ARK**. Internal apps are limited to the college's accounts and need no Google verification, even for `drive.readonly`.
 3. **Credentials → Create OAuth client ID → Web application**, Authorised JavaScript origins: `https://ark26.pages.dev`, `https://rvnp-attendance-demo.ictpoe.workers.dev` (and `https://musumbidenis.github.io` while the old address is in use).
 4. Put the client ID in `config.js` (`googleClientId`) and in `wrangler.demo.toml` (`GOOGLE_CLIENT_ID`); `GOOGLE_DOMAIN` is in both `wrangler.toml` files. Bump `APP_VERSION` and `CACHE`, commit and push.
-5. In the app, the MIS Officer sets the **Backup account** in Manage → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
+5. In the app, the MIS Officer sets the **Backup account** in Manage → Setup → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
 
 The client ID is not secret. With it empty, students send evidence through the Drive bridge as before.
 
@@ -310,8 +316,10 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 
 - **One Worker serves everything.** `worker/demo.js` wraps `worker/worker.js`: `/exec` is the server, `/config.js` is generated so the apps use that same address (and adds the orange DEMO tag), and every other path is the apps' files from Workers static assets (`[assets]` in `wrangler.demo.toml`, `run_worker_first`, `html_handling = "none"` so `student.html` is not redirected, which would break the service worker). `.assetsignore` keeps the server code, docs and scripts out.
 - **Separate on devices.** Being a different origin from the real apps (Cloudflare Pages), the demo apps have their own IndexedDB, `localStorage` and service worker, so a phone can hold both without mixing them.
-- **Not deployed by Workers Builds.** Run `python demo/demo.py deploy` after app changes (signed in with `npx wrangler login`).
+- **It previews the `demo` branch.** New work goes to the `demo` branch and is tried on the demo; merging `demo` into `main` puts it live. Every push to `demo` deploys itself through Workers Builds. The connection (to set it up again if it is ever lost): Cloudflare → **Workers & Pages → `rvnp-attendance-demo` → Settings → Builds → Connect** → GitHub → `tt`, production branch `demo`, builds for other branches off, build command empty, deploy command `python3 demo/demo.py deploy`, root directory `/`. To deploy by hand instead, run `python demo/demo.py deploy` from the `demo` branch (signed in with `npx wrangler login`).
+- **Do not preview on Cloudflare Pages.** A Pages preview of a branch uses `config.js`, so it would read and write the **live** database. Leave branch previews off for `ark26`, and branch builds off for the live Worker `rvnp-attendance`.
 - **Reset** (`python demo/demo.py reset --pin … --mis-pin …`) deletes every row of every table named in `worker.js` except the `schema` and `auth_secret` meta keys (a warm Worker caches both), inserts the staff with salted PIN hashes (`sha256(salt|pin)`) and a new `pin_version` so earlier sign-ins stop working, then fills term, loading, class lists, registers, marks, a sign-off and a student request through the normal API.
+- **Copy the live data** (`python demo/demo.py copy-live`): exports the live database (read only), leaves out sign-in keys, Google tokens, phones, push addresses and bridge settings, signs approvals again with the demo's own key, and writes the rest to `rvnp-demo`. The demo then holds real personal data until the next `reset`; see `demo/README.md`.
 - **No Drive bridge, no notifications** unless `BRIDGE_SECRET` (and a separate bridge) or the VAPID secrets are added to this Worker. Never point it at the real bridge.
 - **Trying it on this computer:** `npx wrangler dev --config wrangler.demo.toml` watches the whole repository and reloads on its own `.wrangler` writes; use a copy of the configuration in a temporary folder with absolute `main` and `directory` paths, then `python demo/demo.py reset --local --toml <that copy> --url http://127.0.0.1:8787 …`.
 
@@ -329,18 +337,25 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `verifications` | `id` | One class-unit given to a panel member: `verifier`, `external`, `population`, `risk`, `size`, `seed`, `sample` (JSON admission numbers, lower case), `reasons`, `round` (1, 2 doubled, 3 everyone), `status` (`open`, `submitted`, `signed`), `result`, `actions`, trainer `response`, signature, external result, `log`. |
 | `verify_checks` | `verification_id, adm_no, who` | The checks per sampled student, `who` = `internal` or `external`: valid, authentic, current, sufficient, `agree`, comment. |
 | `login_fails` | `code` | Wrong-PIN counter and lock-until time. |
-| `terms` | `id` | Name, duration, start date, breaks, `status` (one `active`), `cat_weeks`, `series`, `lesson_hours`. |
+| `terms` | `id` | Name, duration, start date, breaks, `status` (one `active`), `cat_weeks` (not used from 4.83), `series`, `lesson_hours`. |
 | `classes` | `code` | Streams, `mis_class` (the MIS class list they belong to), `status` (`archived` or empty), `archived_at`, `archived_by`. |
 | `units` | `class_code, code` | Units per class (used only when there is no loading). |
-| `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `joint` names the classes taught this unit together (from a comma code). |
+| `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `v` counts the changes to the row, `by_hand` marks one set in the app and `by_name` who set it (from schema 35); `joint` names the classes taught this unit together (from a comma code). |
+| `taught` | `id` | Who taught a unit, and from when (from schema 35). Written each time a trainer is set; never removed when the trainer changes. It gives earlier trainers their registers to read. |
+| `saves` | `id` | The number of each save that has been done, with its answer, so a repeated save gets the same answer and is not done twice (from schema 35). |
+| `roster_log` | `v` | Which classes each change touched, so a device downloads only those (from schema 35). |
+| `unit_list` | `code` | One row per loading unit code (from schema 33): name, `type` (`TP` theory and practical, `PO` practical and oral, `T` theory only, empty = not set), who set it. |
+| `unit_courses` | `code, course` | The unit in one course and level (`DICT`, `L6ICT`, read from the class code): `type` (empty = the unit's own), `cdacc_code`. |
 | `trainees` | `adm_no` | Official class lists: name, `class_code` (stream), `status`, `mis_class`, `reg_code` (CDACC). |
 | `requests` | `id` | Students added by trainers and the MIS Officer's decision (`pending`, `approved`, `rejected`, `merged` with `merged_into`). |
 | `sessions` | `id` | One row per register: date, class, unit, period, trainer, counts and %, `term_id`, `week`, `kind` (`lesson`, `cat`, `extra`), `slots` (2 = double), `synced_at`, and `data` (the whole register as JSON, including every student's mark and its time). |
 | `checkins` | `session_id, adm_no, device_id` | Student QR check-ins: window, code, `status` (`pending`, `accepted`, `rejected`), reason. |
 | `devices` | `device_id` | Which device belongs to which student. |
 | `signoffs` | `id` (`term|class|unit`) | Term registers submitted to the HOD and decisions. |
-| `audit` | autoincrement | Who changed what in Manage. |
+| `audit` | autoincrement | Who changed what in Manage; read by the `history` action. Index `audit_action (action, id)` from schema 34. |
 | `evidence` | `id` | POE submissions: student, class, unit, item, version, Drive `file_id`, size, pages, `status`, decision, comment, `received_at`, `seen_at`; `source` (`drive` = in the student's own Drive, else the bridge), `owner_email`, `md5` and `modified_at` when sent, `shared` (JSON list of addresses given view access), `changed_at` (a trainer's device found a different fingerprint). `staff.email` and `trainees.email` are the connected Google accounts. |
+| `tools` | `id` (`term|trainer|unitKey|kind|part|week`) | An uploaded plan or paper: classes, cover details and files (JSON: class, Drive file ID, md5, backup copy), `version`. |
+| `tool_checks` | `id` (`term|trainer|unitKey|kind`) | Approval of a CAT or practical: `sent`, `approved` or `returned`, note, who and when. |
 | `unit_marks` | `class_code, unit_code, adm_no` | **Lifetime** marksheet rows: `cat1–3`, `prac1–3`, and `meta` JSON recording for each cell the term, staff code and time it was entered. |
 | `marks` | `term_id, class_code, unit_code, adm_no` | Pre-6.0 per-term marks. No longer written; copied into `unit_marks` by a data migration. |
 | `unlocks` | `term_id, class_code, unit_code` | Ended-term class-units the HOD or MIS Officer reopened, with `until`. |
@@ -410,6 +425,7 @@ PouchDB database `rvnp_student`: check-ins, evidence drafts and saved PDFs (`ev:
 | `GET ?action=ping` | `{ok, version, server, time, push}` |
 | `GET ?action=classes` | Class groups for the student set-up list (cached until the roster changes). |
 | `GET ?action=classlist&class=<group>` | Names in one class group. |
+| `GET ?action=staffsearch&q=<3+ letters>` | The sign-in screen's name search: at most 8 active staff, name and code only. Public, so it never lists everyone. |
 | `GET ?action=units&class=<class>` | Every unit the class has had in any term (`current` marks this term's), evidence items, whether Drive and notifications are ready. |
 | `POST {action:"login", staff, pin}` | Returns `{token, staff, mustChange}`. |
 | `POST {action:"register", …}` | Ties a student device to a student. |
@@ -439,7 +455,7 @@ Checked against the device's registration (`deviceId` + `admNo`).
 |---|---|---|
 | `setPin` | Any | Choose a new PIN; returns a new token. |
 | `me` | Any | The signed-in staff record. |
-| `roster` | Any | Term, weeks, units (loading), classes, trainees, pending/rejected/merged students, staff percentages, all terms, unlocks, archived classes (MIS), and for a trainer `streamMates` (admission number, name and class of the active students in the other streams of the classes they teach). Pass `version` to get `{unchanged:true}` cheaply. |
+| `roster` | Any | Term, weeks, units (loading), classes, trainees, pending/rejected/merged students, staff percentages, all terms, unlocks, archived classes (MIS), and for a trainer `streamMates` (admission number, name and class of the active students in the other streams of the classes they teach). Pass `version` to get `{unchanged:true}` cheaply; with `parts:1` as well, `partial` lists the classes that changed and only their units and students are sent (from 7.46.0). `before` on a unit lists its earlier trainers; `ended` holds units taken off a class that were taught this term. |
 | `pulse` | Any | The last-change marker (live polling). |
 | `push` | Trainer, HOD | Up to 50 registers. Each result is `added`, `updated`, `merged` (with the merged register), or `locked`. |
 | `mySessions` | Trainer, HOD | The trainer's registers from the server, 120 at a time, from a `{at, id}` cursor. |
@@ -456,12 +472,18 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `absences` | HOD, MIS | Student-units with more than `limit` lessons missed; `termId` optional. |
 | `setAbsenceLimit` | HOD, MIS | The shared limit. |
 | `saveTerm` | MIS | Create or update the term (`lessonHours`, `catWeeks`, `series`, breaks). A new code closes the old term. |
-| `uploadLoading` | MIS | Replace the term's loading and create staff accounts. Creates a class for every class code it is sent, so the app leaves out other departments' rows (class code's first word differs from the workbook's main one) unless the MIS Officer ticks them. |
+| `classData` | HOD, MIS | Staff who can teach, and the unit list with the courses that take each unit. |
+| `classSave` | HOD, MIS | A new class, or more units and students for one, in one transaction. A student in another class is refused (`elsewhere`) unless sent with `from`. |
+| `allocate` | HOD, MIS | Change one class unit: trainer, lessons, taught together, or remove it. Needs its `v`; a stale one gets `conflict` and `now`. |
+| `unitPeople` | HOD, MIS | Who has taught a class unit, and how many registers each saved. |
+| `trainerAdd` | HOD, MIS | A trainer's account with no PIN. |
+| `uploadLoading` | MIS | Compare the term's loading with a file (`dryRun`), or save only the differences, and create staff accounts. Removes only what is in `remove`. Creates a class for every class code it is sent, so the app leaves out other departments' rows (class code's first word differs from the workbook's main one) unless the MIS Officer ticks them. |
 | `importClassList` | MIS | Apply (or preview with `dryRun`) one MIS class register across its streams. |
 | `students`, `updateStudent` | MIS (HOD reads) | A class group's students; move, withdraw or restore one. |
 | `phones`, `resetPhone` | HOD, MIS | Students with a registered device (archived classes left out); `resetPhone` deletes the student's `devices` row(s) and their device's `push_subs`, and is audited. |
 | `requests`, `decideRequest` | MIS (HOD reads; HOD decides moves between streams of one class, not merges) | Students added by trainers; approve, merge or reject. |
 | `staff`, `updateStaff` | MIS | Staff list (with whether a first-time PIN is set); roles, switch on/off, `resetPin` (one-off PIN or `toDefault`), Drive folder. |
+| `unitsList`, `saveUnits` | HOD, MIS | The units with their type and CDACC codes, and what is suggested; `saveUnits` takes `units: [{ code, type }]` and `courses: [{ code, course, type?, cdacc? }]`. |
 | `setDefaultPin` | MIS | Set or remove the first-time PIN. |
 | `importRegCodes` | MIS | CDACC registration codes by admission number. |
 | `archiveClasses`, `classExport`, `deleteClasses` | MIS | Archive or restore classes; everything about them as JSON; delete archived classes (needs the typed name). |
@@ -482,6 +504,12 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `poeClass` | MIS, HOD | Students, units and unit marks (`marks`, as in `poeList`) of one class for the By student view. |
 | `driveStatus` | MIS, HOD | The bridge's last report. |
 | `marksPull`, `marksPush` | Any reads; Trainer, HOD write | The lifetime marksheet; `locked` cells and `lockedTerms` per row; `held` counts edits refused by the lock. |
+| `toolsList` | Trainer, HOD, MIS, IAO | Own plans and papers; `trainer` or `all` for the office roles. |
+| `toolUnsend` | Trainer (own units) | Takes a pair back while it waits. Refused once it is approved or returned. |
+| `toolSave`, `toolRemove`, `toolSend` | Trainer, HOD (own units) | Record files saved in the trainer's Drive (each checked with Google: own file, college account, 20 MB at most); remove one; send a pair for approval. |
+| `toolsQueue`, `toolDecide` | IAO | Pairs waiting; approve or return. Refused if the pair was sent again since it was opened (`sentAt`). |
+| `toolsCount` | Any | The number on the Tools tab. |
+| `toolOpen` | The trainer, HOD, MIS, IAO; EAO with a grant | A short-lived signed address (`?action=toolfile&t=`) that streams the file from the trainer's Drive, or a bridge ticket for the backup copy. `changed` if the md5 differs. |
 
 ### 8.5 Bridge actions
 
@@ -494,6 +522,7 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 | Bridge → Worker | `bridgeReport` | Folders matched, sheets made, web app URL, version. |
 | Bridge → Worker | `backupJob` | Reports the bridge account's email and storage; if a backup is due and there is room, returns up to 60 approved Drive documents not yet copied. |
 | Bridge → Worker | `backupDone` | Results: the copy's file ID and the md5 found (a different md5 sets `changed_at`), or the error (3 tries, then given up). |
+| Bridge → Worker | `toolsBackedUp`, `backupLimit` | Backup copies made of a trainer's files (Drive ID to copy ID); how much space the backup may use. |
 | Device → bridge | `upload` | A student's PDF with its upload ticket. |
 | Device → bridge | `file` (GET or POST) | A file for preview, with a view ticket (valid 10 minutes). |
 
@@ -508,6 +537,12 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 - Five wrong PINs lock a staff code for 15 minutes.
 - **First-time PIN**: when `meta.default_pin` exists, an active account with no PIN of its own can sign in with it and is forced to choose its own (`mustChange`). A reset to the first-time PIN clears the person's hash.
 - **First MIS account**: signing in as `MIS` on a database with no active MIS account creates it from `ADMIN_PIN`.
+
+### 9.1a Trainer and Admin views (from 4.81, server 7.41.0)
+
+- **Who gets the switch.** `twoViews()` in `app.js`: the TRAINER role, one of HOD, MIS or IAO, and units in the active loading. Everyone else is unchanged. The choice is kept per person in the device's settings (`views`), and Admin is the first view.
+- **On the device** every screen asks `hasRole()`, which answers TRAINER only in the Trainer view and everything but TRAINER in the Admin view. Use `holds()` for what the person really has (background sync). `setView()` saves the open register, then reloads the page, so nothing from the other view stays in memory.
+- **On the server** the Trainer view sends `as: 'trainer'`. For the actions in `VIEW_ACTIONS` the request then runs with only the TRAINER role. It can only take roles away. Saves are not in the list, so work queued in one view is never refused in the other. `roster` is not either: the device keeps the full lists and `ownStudentsOnly()` narrows them, so switching works offline.
 
 ### 9.2 Registers: offline, sync and merge
 
@@ -537,13 +572,38 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 
 ### 9.4 Terms, weeks and hours
 
-- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. CAT weeks are numbers in `cat_weeks`; in those weeks only CAT and extra registers can be taken.
-- The term register has 3 cells per week (36 in all); a double fills two. Up to 3 lessons per unit per week.
+- Every term has **12 teaching weeks** from the first teaching day, skipping break weeks. Lessons and CAT attendance can be taken in any week. The `cat_weeks` column is no longer used (from 4.83).
+- Up to 5 lessons per unit per week (from 4.83): `MAX_LESSONS_PER_WEEK` in `app.js`, `PER` in `report.js`, `PER_WEEK` in `worker.js`. A double fills two cells.
 - Hours per lesson = the term's `lesson_hours`, or else the unit's hours per week ÷ lessons per week. Late and Excused count for the trainer's chosen shares (50% and 100% by default).
 
 ### 9.5 Marks for a unit's whole life
 
 `unit_marks` holds one row per class, unit and student. On `marksPush`, each changed cell is stamped with the active term, staff code and time in `meta`. A row's newer edit wins (two devices do not undo each other). A cell entered in an ended term is kept as it was unless that term, class and unit is unlocked; the response's `held` count tells the app.
+
+### 9.5a How a unit is assessed (from 4.84, server 7.44.0, schema 33, bridge 1.18.0)
+
+- `syncUnits()` adds the loading's units and courses to `unit_list` and `unit_courses` on migration and after each loading upload. It never changes a type or code.
+- `unitKindOf(kinds, class, unit)` gives `{ type, cdacc }`: the course's own type, else the unit's. Classes of two courses taught as one that differ get no type, so nothing is hidden. The roster sends it as `assess` and `cdacc` on each unit (`type` was already taken on the device).
+- Marks and items keep their stored names (`cat1` … `prac3`, `CAT1` … `PRAC3`); *Oral* is only how they are shown. `itemName()` and `catTitles()` in `app.js` and `shapeOf()` in `marks.js` do the naming and choose the columns. Hidden columns that hold marks are shown.
+- `unitsList` suggests a type from which columns have marks, and a code by matching unit names against `sp_units` in the same course and level. It saves nothing.
+
+### 9.5b Manage (from 4.89, server 7.45.0, schema 34)
+
+- **Reading**: `READ` in `admin.js` has one entry for each thing Manage lists. `load(key)` asks again only when the answer is over a minute old, and `redraw()` writes to the page only what changed. What was read is kept in the local PouchDB document `_local/manage` (one person, one server; removed on sign-out), so a list shows at once and offline. Drive and server figures are not kept.
+- **Pages**: `REC` has one drawer for each kind (`unit`, `stu`, `cls`, `sta`, `ap`). `open(kind, id)` adds to the browser's history, so Back works.
+- **Saving**: `change()` sends one change and shows its state. Changes marked `can` (they can be reversed and need no PIN) wait in `localStorage` as `manageWaiting:<staff code>` when offline and are sent in order when there is internet.
+- **`studentRecord`** `{ admNo }` (HOD, MIS): one student with every unit's attendance, marks and POE status. **`history`** (HOD, MIS): `{ about: 'student' | 'unit' | 'class' | 'staff', ids }` for one page, or `{ kind, q, before, limit }` for the list, 30 at a time.
+
+### 9.5c Classes, units and trainers (from 4.90, server 7.46.0, schema 35)
+
+`classes.js` makes one `ClassDesk`, used by `admin.js`, for the class list, the new-class page, the unit and trainer windows and the loading comparison.
+
+- **All or nothing**: each save is one `DB.batch()`, which D1 runs as a transaction. Its first statement checks that what the save was based on is still so (`SELECT json(CASE WHEN … THEN '1' ELSE 'stale' END)`), which fails the whole batch when it is not.
+- **Once only**: every save has an `op`. A second send of the same `op` gets the first answer from `saves`.
+- **Nobody overwritten**: `loading.v` goes up with each change, and `allocate` refuses an older one. Classes are protected by their code, and students by checking the class they are moved from.
+- **Small updates**: `bumpRoster(env, classes)` writes the touched classes to `roster_log`; `replaceRoster(res, only)` in `app.js` changes only those on the device.
+- **The unfinished class** is in `localStorage` as `classDraft:<staff code>`.
+- **Measured locally** with 5,000 students, 200 classes and 150 staff: a full list is 740 KB, a change to one class 29 KB; 50 saves sent at once were all kept, the slowest answered in about half a second.
 
 ### 9.6 POE evidence
 
@@ -575,9 +635,19 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 
 - **When**: `meta.backup_plan` holds `repeat` and `hour` (East Africa Time) and `nowAt` (Back up now, which also nudges the bridge). A backup is due when `nowAt` is newer than the last start, when one is still running, or when the repeat says so (daily: not yet today; weekly: 6.5 days since the last; monthly: not yet this month), from the chosen hour.
 - **How**: at the end of every bridge run (hourly or nudged), `backup_()` reports `DriveApp.getStorageUsed()` and `getStorageLimit()` to `backupJob`, then copies each file with the Drive REST API (`files.copy`, the script's own OAuth token), checking its size and md5 first. It reports in groups of 20 to `backupDone`, and keeps asking for batches until nothing is due or the run's time is up; an unfinished backup books another run in two minutes.
-- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
+- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → Setup → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
 - **Changing account**: copies are made by the bridge, so a new backup account means deploying the bridge as that account (4.3) and setting the Backup account to it. If the two differ, the Worker refuses to hand out work and Manage says so.
 - `meta.backup_report` keeps the last start and finish, the counts, storage and any error. Per document: `archived_at`, `archive_id`, `archive_tries`, `archive_error`.
+
+### 9.6e Tools: plans and papers (from 4.78, server 7.39.0, bridge 1.16.0)
+
+- **The device files, the Worker checks.** `tools.js` builds the finished PDF (pdf-lib) and saves it with the trainer's own Google sign-in to `The Ark / Teaching Tools / <term> / <CODE - Unit> / 1 Plans, 2 CATs or 3 Practical Assessments`. The demo uses `The Ark (demo)`. A new version replaces the same Drive file. `toolSave` then checks each file with Google and records it.
+- **The screens** (from 4.80, server 7.40.0). `todos()` works out the trainer's next jobs from the files and checks; nothing about it is stored. `docHtml()` draws one paper as steps. The window keeps the answers in `tl.wz`, one question for each of `steps`, and `stepBack()` lets the phone's Back button (`onBack` in `app.js`) go back one question.
+- **Covers** are made in `build()`. Their words come from `coverOf()`, which also draws the live cover on a computer, so change the template there. Photos become pages; Word files are converted by Google. An observation checklist gets a details page before the trainer's items and an outcome page after. The number of pages added is saved, so `ownPages()` can change a cover without a new upload.
+- **Opening for the office** needs the trainer's kept Google sign-in, so the Worker needs `GOOGLE_CLIENT_SECRET`. Without it a trainer can still save and open their own.
+- **Approval** is for a pair (Candidate Tool with Assessor Guide, Practical Assessment Tool with observation checklist). Saving or removing either part clears it.
+- **Trainer POE**: `toolSlot()` shows the learning plan as the scheme of work, session plans as lesson plans and complete pairs as papers. A file uploaded in Trainer POE itself wins.
+- **Backup**: the bridge copies each trainer's `The Ark` folder to `The ARK - Archive / Trainers / <trainer>`, keeping the folders and copying only what changed. Registers and marksheets are left out (they are backed up already). A file the trainer removes keeps its last copy.
 
 ### 9.6d Internal verification (from 4.27, server 7.0.0, schema 12)
 
@@ -586,14 +656,14 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 - **Escalation** on submit: with 2 or more disagreements, or more than 20% of the sample, round 1 doubles the sample and round 2 takes in everyone (new students drawn from the seed with `:r2` / `:r3`); round 3 accepts a result.
 - **Accounts with an end date**: `login` and every request refuse a staff row whose `ends_on` is before today (East Africa Time).
 
-### 9.6c CAT weeks in the term register (from 4.25, server 6.9.0, bridge 1.4.4)
+### 9.6c The term register's columns, and CATs (from 4.83, server 7.43.0, bridge 1.17.0)
 
-- `TermReport.build` takes the term's `catWeeks` and the CAT and extra registers, and returns `cats: [{ w, label: 'CAT n', dates, merge }]`. `merge` is false when lessons were marked in that week anyway (they are shown instead). With all streams together, a week is merged only if it is in every stream.
-- Sheet view and print draw a merged week as one cell (`colspan 3`, `rowspan` = students) with the label in `writing-mode: vertical-rl` turned 180°, centred, and the CAT date in the second heading row. The list view's strip shows one striped bar.
-- Print (from 4.26) is one grid table per A4 page, `report.js` `PRINT_ROWS` (24 rows on the first page, 31 after), each with its headings and its own CAT cells, so "CAT 1" sits in the middle of every page. When the last page has no room for the comment boxes, its last four students move to a new page with them.
-- The Excel export merges `<col>9:<col+2><last>` for each CAT week, adds a cell format with `textRotation="90"` to `styles.xml`, and puts the date under the week label. `TermReport.catTable()` adds the **CATs** sheet (`sheet2.xml`, with its workbook, relationship, content type and `app.xml` entries).
-- An extra CAT attendance makes up the CAT its title names (`CAT 1`), else the latest CAT on or before its date. A student absent (A) from a CAT and present or late at its make-up reads `Ab (Supplementary CAT - Sat 19 Mar)`.
-- The Drive copy: `bridgeFeed` sends `catCols` and `catTable` per class-unit (worker `catColumns()`, `catTable()`), and the bridge merges and rotates the CAT weeks and writes the CAT tab with totals.
+- `TermReport.build` puts lessons in `cells` (5 a week, oldest first), counts each week's in `used`, and lists each CAT, practical or old extra register as `cats: [{ w, key, label }]`, with a row's marks in `cat[key]`. `TermReport.columns(r)` is the one plan of what is shown: the weeks with something marked, latest first, headed with their dates; in each, at least 2 lesson columns, then its CATs and practicals. The screen, the list view's strip, print and Excel all draw from it. CATs do not count in the hours. With all streams together, a week is as wide as the stream with the most lessons, and the same CAT in the same week is one column.
+- Print is one grid table per A4 page, `PRINT_ROWS` (24 rows on the first page, 31 after). Over 32 columns it uses the narrower `.rp-many`; the most there can be (12 weeks of 5 lessons and 7 CATs) still fits. When the last page has no room for the comment boxes, its last four students move to a new page with them.
+- `Xlsx.registerFile` lays the template's rows out again for the number of columns: cells, column widths, merges, the % formula and the print area. `TermReport.catTable()` adds the **CATs** sheet (`sheet2.xml`, with its workbook, relationship, content type and `app.xml` entries).
+- **CAT attendance (from 4.82, server 7.42.0).** A register of kind `cat` has a title from `CAT_TITLES` (`app.js`, repeated in `staff-outbox.js`) and a date, but no lesson time: the title's code (`C1`-`C4`, `P1`-`P3`) takes the place of the lesson in its id. Registers made before 4.82 (kind `cat` with a lesson, or `extra`) still open and count.
+- `catTable()` (in `report.js` and, the same, in `worker.js`): the first register of each title is a column. The same title on a later date, a supplementary CAT (after the latest CAT the student missed) or an old `extra` makes it up, and the student reads `Ab (Supplementary CAT - Sat 19 Mar)`. One that makes up nothing gets its own column.
+- The Drive copy: `bridgeFeed` sends `weekCols` (worker `registerColumns()`, the same plan), each row's marks in that order as `vals`, and `catTable`. `cells` (3 a week) is still sent for a bridge older than 1.17.0.
 
 ### 9.7 Keeping Drive up to date
 
@@ -668,9 +738,12 @@ The Playwright suites, mocks (Drive bridge, Apps Script, push service) and fixtu
 Keep to these on every screen, export and printout:
 
 - **Plain, friendly words** in sentence case; no jargon ("VAPID", "webhook").
+- **Several rows at once go through `picks.js`.** Never add a button row above a list. Mark an action `bad` when it cannot be reversed, give `undo` only when the app can put things back exactly, and say in `say` what happens.
+- **One row of tabs, one box, one "?".** Write a screen's inner tabs, choice boxes and help as plain HTML, then list the tabs in `TITLES` in `simple.js` and each list in `LISTS` in `finder.js`, which show them the simple way. Options (or buttons) of a status control carry `data-c` (`r` red, `a` amber, `g` green, `b` blue, `n` grey) and `data-n` (how many); one without `data-c` is offered in the box only. A select whose first option is `""` can be cleared; `data-must` marks one that always has a choice. Anything the finder draws must be the same when drawn twice, as every change in the page refreshes it. Give a paragraph that only explains the class `help`. Never give it to an error, a warning, what a delete removes, or why something is switched off: those stay in view.
+- **Say it once.** Before adding text, check what the tabs, the line and the headings already say. A figure or name appears in one place on a screen; a list of five or fewer has no filter box; long tables and rare actions stay folded; the same error is one row with a count.
 - **Little at a time.** A label says only what is needed to choose: *Week 6 - 12 Oct*, *Week 6 - CAT*, not every date of the week.
 - **A hyphen with spaces ( - ) separates pieces of information**: *FOP - Fundamentals of Programming*, *Lesson 2 - 9.00–10.30*, *CAT 1 - stream A*, *12 sat - 3 absent*. Not "·" and not "—". An en dash stays only inside a range (*9.00–10.30*); a dash inside a sentence is punctuation, not a separator.
-- **Short tab names**: ATT, Report(s), POE, Tools, Absences, Manage, Profile.
+- **Short, whole-word tab names**: Attendance, Reports, POE, Board, Tools, Manage, Practicals, Profile. Never "(s)": use `plural(n, 'register')` from `tables.js`.
 - **The department** is written *Department of Computing and Informatics* on documents (the marksheet's title block, in `templates/marksheet.xlsx` and the Drive copy).
 
 Registers saved before 4.25.2 keep "·" in their stored lesson label (for example *CAT 1 · Lesson 3 · 10.30–12.00*); code that reads a label accepts either.
@@ -684,7 +757,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 | **Look at data** | Cloudflare → D1 → `rvnp-attendance` → **Explore Data**, or **Console** for SQL. |
 | **Undo a mistake** | D1 → **Time Travel** restores the whole database to any minute in the last 7 days. |
 | **MIS locked out** | D1 Console: `DELETE FROM staff WHERE code = 'MIS';`, then sign in as `MIS` with `ADMIN_PIN` (change the secret first if forgotten). |
-| **A student changed device** | The HOD or MIS Officer taps **Reset phone** in Manage → Student phones. (By hand: `DELETE FROM devices WHERE adm_no = '…';`.) They then set up the new device. |
+| **A student changed device** | The HOD or MIS Officer taps **Reset phone** in Manage → People → Students. (By hand: `DELETE FROM devices WHERE adm_no = '…';`.) They then set up the new device. |
 | **Worker logs** | Cloudflare → the Worker → **Logs** (live), and **Deployments** for build logs. |
 | **Bridge logs** | Apps Script → **Executions**; **Triggers** should show one hourly `sync` (plus at most one pending `syncOnce`). |
 | **Check versions** | `?action=ping` on the Worker; GET on the bridge's `/exec`; Profile in the app shows `app vX.Y.Z`. |
@@ -696,7 +769,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 
 - **No secrets in the repository.** `config.js` holds only public addresses and the VAPID public key. Secrets live in Cloudflare and in Apps Script Script Properties. `.clasp.json` and clasp credentials are git-ignored.
 - **Staff actions** need a signed token; roles are checked on the server for every action.
-- **Student actions** are limited to the registered device-student pair. One device belongs to one student and one student to one device. The device ID is random and kept in that browser's storage (IndexedDB and `localStorage`), so each browser on a phone is a separate device; web pages cannot read a hardware ID that all browsers share. A reset (Manage → Student phones) frees the student for a new one.
+- **Student actions** are limited to the registered device-student pair. One device belongs to one student and one student to one device. The device ID is random and kept in that browser's storage (IndexedDB and `localStorage`), so each browser on a phone is a separate device; web pages cannot read a hardware ID that all browsers share. A reset (Manage → People → Students) frees the student for a new one.
 - **QR codes** cannot be forged or reused: they are HMACs that change every 20 seconds and are checked against the trainer's record.
 - **Drive access** is only through tickets the Worker signs (upload 6 hours, view 10 minutes), so the bridge's open web address cannot read or write anything else.
 - **Google sign-in**: students grant `drive.file` (the app's own files only); staff also grant `drive.readonly`, needed to open files students shared with them. Access tokens stay in the browser tab (`sessionStorage`); the Worker receives one only to check a file or an account with Google, and never stores it. Only `GOOGLE_DOMAIN` accounts are accepted, on the device and on the server.
@@ -713,7 +786,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 | `"The database is not connected"` | The Worker has no D1 binding named `DB`. |
 | `First sign-in: add the ADMIN_PIN secret` | Set `ADMIN_PIN` and try `MIS` again. |
 | Devices keep the old version | `CACHE` in `sw.js` was not bumped, or a new file is missing from `ASSETS`. |
-| Manage → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
+| Manage → Setup → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
 | Sheets stop updating | Apps Script → Triggers: run `setup()` once if the hourly `sync` is missing; check **Executions** for errors. |
 | clasp says "The caller does not have permission" | clasp is signed in as an account without access to the project. Sign in as the owner (`clasp login`) or share the project with that account as Editor. |
 | Students cannot upload evidence | The bridge's address is the school-only form (`/a/macros/…`), or the deployment is not open to Anyone; redeploy as described in [4.3](#43-google-drive-bridge-about-10-minutes). |

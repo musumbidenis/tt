@@ -15,7 +15,7 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mark" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3h6v3H9z"/><path d="M9 13.5l2 2 4-4.5"/></symbol>
-  <symbol id="i-tools" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17a8.500 8.500 0 1 0 0-17M12 7.5V12l3.500 2"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol><symbol id="i-return" viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a6 6 0 0 1 6 6v2"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500-11 11z"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 9h14l-4-4M20 15H6l4 4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M6 20v-6M12 20V5M18 20v-9M3 20h18"/></symbol>
   <symbol id="i-manage" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.1-7.5 9.5-4.3-1.4-7.5-5-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
   <symbol id="i-poe" viewBox="0 0 24 24"><path d="M3.5 7V5.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8.5 13l2.5 2.5 4.5-5"/></symbol>
@@ -28,6 +28,7 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9 4.5v15"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/></symbol>
   <symbol id="i-rows" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
@@ -36,26 +37,26 @@
 
 <!-- Sign in (once, online) -->
 <section id="signin" class="signin" hidden>
-  <div class="signin-card">
-    <img src="icons/rvnp-logo.png" alt="RVNP crest" width="88" height="88">
-    <h1>The ARK</h1>
-    <p class="signin-tag">Academic Records Keeper</p>
-    <p class="muted">Rift Valley National Polytechnic - ICT Department</p>
-    <form id="signinForm" autocomplete="on">
-      <label>Staff code<input id="siCode" autocomplete="username" autocapitalize="characters" placeholder="ICT020" required></label>
-      <label>PIN<input id="siPin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-      <p id="siMsg" class="err-text small" role="alert"></p>
-      <button class="btn primary big" id="siBtn">Sign in</button>
-    </form>
-    <form id="pinForm" hidden>
-      <h2>Choose your own PIN</h2>
-      <p class="muted">4 to 8 digits. You'll use it to sign in on any device.</p>
-      <label>New PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" required></label>
-      <label>Type it again<input id="newPin2" type="password" inputmode="numeric" autocomplete="new-password" required></label>
-      <p id="pinMsg" class="err-text small" role="alert"></p>
-      <button class="btn primary big">Save PIN</button>
-    </form>
-    <p class="muted small">Signing in needs internet once. After that, attendance registers, marks and reports work with no network.</p>
+  <div id="siPick" class="signin-card">
+    <img src="icons/rvnp-logo.png" alt="RVNP crest" width="72" height="72">
+    <p class="si-note">The ARK</p>
+    <h1>Who is signing in?</h1>
+    <input type="search" id="siSearch" placeholder="Search your name" aria-label="Search your name" autocomplete="off" spellcheck="false">
+    <p id="siPickMsg" class="err-text small" role="alert"></p>
+    <div id="siPeople" class="si-people" aria-live="polite"></div>
+    <button type="button" id="siUseCode" class="link-btn">Use staff code</button>
+    <form id="siCodeForm" hidden><input id="siCode" aria-label="Staff code" placeholder="ICT020" autocapitalize="characters" autocomplete="username" required><button class="btn primary">Next</button></form>
+  </div>
+  <div id="siPad" class="signin-card si-pad" tabindex="-1" role="group" aria-labelledby="siName siAsk" hidden>
+    <button type="button" id="siBack" class="link-btn si-back">‹ Back</button>
+    <span id="siAv" class="si-av big" aria-hidden="true"></span>
+    <h1 id="siName"></h1>
+    <p id="siAsk"></p>
+    <div id="siDots" class="si-dots" aria-hidden="true"></div>
+    <span id="siCount" class="sr" aria-live="polite"></span>
+    <p id="siMsg" class="err-text small" role="alert"></p>
+    <div id="siKeys" class="si-keys"><button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key="del" aria-label="Delete">⌫</button><button type="button" data-key="0">0</button><button type="button" data-key="ok" class="ok" aria-label="Done">✓</button></div>
+    <button type="button" id="siForget" class="link-btn" hidden>Remove from this device</button>
   </div>
 </section>
 
@@ -69,20 +70,22 @@
     </div>
   </div>
   <div class="status">
+    <div id="viewSwitch" class="view-switch" role="group" aria-label="View The ARK as" hidden><button type="button" data-view="trainer" aria-pressed="false">Trainer</button><button type="button" data-view="admin" aria-pressed="false">Admin</button></div>
     <span id="netBadge" class="badge">Offline</span>
     <button type="button" id="bellBtn" class="bell-btn" hidden aria-label="Messages"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="bellCount" class="dot" hidden></span></button>
   </div>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button data-tab="mark" class="active" role="tab"><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg>ATT</button>
-  <button data-tab="reports" role="tab"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Report(s)</button>
-  <button data-tab="poe" role="tab"><svg class="i" aria-hidden="true"><use href="#i-poe"/></svg>POE<span id="poeCount" class="dot" hidden></span></button>
-  <button data-tab="board" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Board</button>
-  <button data-tab="tools" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-tools"/></svg>Tools</button>
-  <button data-tab="manage" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-manage"/></svg>Manage<span id="manageCount" class="dot" hidden></span></button>
-  <button data-tab="sumprac" role="tab" hidden><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Practicals</button>
-  <button data-tab="me" role="tab"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg>Profile</button>
+<nav class="tabs" aria-label="Main">
+  <button type="button" data-tab="mark" class="active"><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg>Attendance</button>
+  <button type="button" data-tab="reports"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Reports</button>
+  <button type="button" data-tab="poe"><svg class="i" aria-hidden="true"><use href="#i-poe"/></svg>POE<span id="poeCount" class="dot" hidden></span></button>
+  <button type="button" data-tab="board" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>Board</button>
+  <button type="button" data-tab="tools" hidden><svg class="i" aria-hidden="true"><use href="#i-tools"/></svg>Tools<span id="toolsCount" class="dot" hidden></span></button>
+  <button type="button" data-tab="manage" hidden><svg class="i" aria-hidden="true"><use href="#i-manage"/></svg>Manage<span id="manageCount" class="dot" hidden></span></button>
+  <button type="button" data-tab="sumprac" hidden><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Practicals</button>
+  <button type="button" data-tab="me"><svg class="i" aria-hidden="true"><use href="#i-me"/></svg>Profile</button>
+  <button type="button" id="moreBtn" aria-haspopup="dialog" hidden><svg class="i" aria-hidden="true"><use href="#i-more"/></svg>More</button>
 </nav>
 </div>
 
@@ -90,7 +93,7 @@
   <div id="boardBanner" hidden></div>
   <div id="syncWarn" class="card warn-banner" hidden></div>
   <!-- MARK -->
-  <section id="tab-mark" class="tab active">
+  <section id="tab-mark" class="tab active"><h1 class="sr">Attendance</h1>
     <div id="emptyRoster" class="card notice" hidden>
       <img class="crest-big" src="icons/rvnp-logo.png" alt="" width="72" height="72">
       <h2>No classes for you yet</h2>
@@ -106,19 +109,20 @@
       <div id="fStreamsBox" class="kind-row streams-row" role="group" aria-label="Streams in this lesson" hidden></div>
       <div class="kind-row" role="radiogroup" aria-label="Register for">
         <label class="kchip"><input type="radio" name="fKind" value="lesson" checked><span>Lesson</span></label>
-        <label class="kchip" id="kindCat"><input type="radio" name="fKind" value="cat"><span>CAT</span></label>
-        <label class="kchip"><input type="radio" name="fKind" value="extra"><span>Extra CAT attendance</span></label>
+        <label class="kchip"><input type="radio" name="fKind" value="cat"><span>CAT Attendances</span></label>
       </div>
-      <label id="fTitleBox" hidden>Title<input id="fTitle" maxlength="80" placeholder="e.g. CAT 1 make-up"></label>
+      <div id="catBox" class="cat-box" hidden><label>Title<select id="fTitle"></select></label><label>Date done<input type="date" id="fCatDate"></label></div>
       <div id="timetable" class="timetable"></div>
       <p id="weekHint" class="hint"></p>
       <label id="repeatBox" class="repeat-row" hidden><input type="checkbox" id="repeatOn"> <span id="repeatText">Repeat this slot every week</span></label>
       <input type="hidden" id="fDate"><input type="hidden" id="fPeriod"><input type="hidden" id="fSlots" value="1">
       <button type="submit" class="btn primary" id="openBtn" disabled>Choose a slot on the timetable</button>
-      <button type="button" class="btn ghost small danger del-regs" id="delRegsBtn">Delete registers</button>
+      <div id="catTaken"></div>
+      <details class="more-opts"><summary>More options</summary><button type="button" class="btn ghost small danger del-regs" id="delRegsBtn">Delete registers</button></details>
     </form>
 
     <div id="register" class="card register" hidden>
+      <button type="button" class="btn ghost small reg-back" id="regBack">&lsaquo; Back</button>
       <div class="reg-head">
         <div>
           <h2 id="regTitle"></h2>
@@ -127,11 +131,11 @@
         <span id="saveState" class="save-state">Not saved yet</span>
       </div>
 
-      <div class="counts" id="counts"></div>
+      <div id="counts" role="group" aria-label="Marks" hidden></div>
 
       <div class="reg-tools">
         <input type="search" id="regSearch" placeholder="Search name or admission no." aria-label="Search trainees">
-        <select id="regSort" aria-label="Sort the register"><option value="name">Sort by name</option><option value="adm">Sort by admission number</option><option value="absent">Absent first</option></select>
+        <select id="regSort" aria-label="Sort the register"><option value="name">Name</option><option value="adm">Admission no.</option><option value="absent">Absent first</option></select>
         <span class="quick">
           <button type="button" class="btn ghost" id="allPresent">All present</button>
           <button type="button" class="btn ghost" id="allAbsent">All absent</button>
@@ -160,7 +164,7 @@
   </section>
 
   <!-- REPORTS -->
-  <section id="tab-reports" class="tab">
+  <section id="tab-reports" class="tab"><h1 class="sr">Reports</h1>
     <div id="reportMode" class="view-tabs report-mode" role="group" aria-label="Show">
       <button type="button" data-rmode="attendance" aria-pressed="true">Attendance</button>
       <button type="button" data-rmode="marks" aria-pressed="false">Marks</button>
@@ -171,7 +175,7 @@
       <label id="rTermBox" hidden>Term<select id="rTerm" aria-label="Term"></select></label>
       <label>Class<select id="rClass"></select></label>
       <label>Unit<select id="rUnit"></select></label>
-      <label id="rStreamBox" hidden>Stream<select id="rStream"></select></label>
+      <label id="rStreamBox" hidden>Stream<select id="rStream" data-must></select></label>
       <label>Minimum %<input type="number" id="rThreshold" min="0" max="100" step="1"></label>
     </div>
     <div id="marksCard" class="card marks-card"></div>
@@ -179,18 +183,12 @@
     <div id="reportLock" class="report-lock" hidden></div>
     <div id="reportSummary" class="report-summary"></div>
     <div id="reportControls" class="report-controls" hidden>
-      <div class="chips" role="group" aria-label="Show">
-        <button type="button" class="chipbtn on" data-filter="all">All</button>
-        <button type="button" class="chipbtn" data-filter="below" id="chipBelow">Below 75%</button>
-        <button type="button" class="chipbtn" data-filter="pending" id="chipPending">Pending</button>
-      </div>
-      <div class="chips">
-        <select id="rSort" aria-label="Sort"><option value="list">Sort by admission number</option><option value="name">Sort by name</option><option value="pct">Lowest % first</option><option value="custom" hidden>Sorted by a column</option></select>
+      <input type="search" id="repSearch" placeholder="Search name or admission no." aria-label="Search students">
+      <select id="repStatus" aria-label="Attendance"></select>
         <button type="button" class="btn small" id="viewToggle"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>Sheet view</span></button>
-      </div>
     </div>
     <div id="reportBody"></div>
-    <p id="reportLegend" class="legend" hidden><span><i class="P"></i>Present</span><span><i class="L"></i>Late</span><span><i class="A"></i>Absent</span><span><i class="E"></i>Excused</span><span><i class="n"></i>Not held yet</span><span id="legendCat" hidden><i class="cat"></i>CAT week</span><span id="legendHours"></span></p>
+    <p id="reportLegend" class="legend help" hidden><span><i class="P"></i>Present</span><span><i class="L"></i>Late</span><span><i class="A"></i>Absent</span><span><i class="E"></i>Excused</span><span><i class="n"></i>Not marked</span><span id="legendCat" hidden><i class="cat"></i>CAT or practical</span><span id="legendHours"></span></p>
 
     <div id="signoffCard" class="card signoff" hidden></div>
 
@@ -202,95 +200,27 @@
       <button class="btn ghost" id="printQR" disabled title="Not available right now">Print QR ID cards</button>
     </div>
 
-    <!-- ABSENCES (HOD and MIS Officer): its own Report(s) section - students who have missed more than the limit -->
+    <!-- ABSENCES (HOD and MIS Officer): its own Reports section - students who have missed more than the limit -->
     <div id="alerts"></div>
     <!-- ANALYSIS: how many trainees reached each competency level in every CAT, per unit loaded for the term -->
     <div id="analysis"></div>
   </section>
 
   <!-- POE: students' evidence. POE stats is hosted inside this tab as a section (see poe-staff.js). -->
-  <section id="tab-poe" class="tab"><div id="poe"></div></section>
-  <section id="tab-board" class="tab"><div id="board"></div></section>
+  <section id="tab-poe" class="tab"><h1 class="sr">POE</h1><div id="poe"></div></section>
+  <section id="tab-board" class="tab"><h1 class="sr">Board</h1><div id="board"></div></section>
 
-  <!-- TOOLS (trainers and HODs): learning plans, session plans, assessment tools -->
-  <section id="tab-tools" class="tab">
-    <div class="card">
-      <div class="msec-head">
-        <div>
-          <h2>Professional tools</h2>
-          <p class="muted small">Learning plans, session plans and assessment tools — made from your loading and timetable, kept in your Drive folder.</p>
-        </div>
-        <button type="button" class="btn primary" id="toolsNewBtn">
-          <svg class="i" aria-hidden="true"><use href="#i-add"/></svg>New tool
-        </button>
-      </div>
-
-      <div class="filters tools-filters">
-        <label>Search<input type="search" id="toolsSearch" placeholder="Search title or class"></label>
-        <label>Type<select id="toolsTypeFilter"><option value="">All types</option><option value="learning-plan">Learning plan</option><option value="session-plan">Session plan</option><option value="assessment-tool">Assessment tool</option><option value="marking-scheme">Marking scheme</option></select></label>
-        <label>Status<select id="toolsStatusFilter"><option value="">All statuses</option><option value="draft">Draft</option><option value="ready">Ready</option><option value="submitted">Submitted</option><option value="approved">Approved</option></select></label>
-      </div>
-
-      <div class="table-wrap" id="toolsTableWrap">
-        <table class="report-table tools-table">
-          <thead>
-            <tr>
-              <th class="sn">#</th>
-              <th>Type</th>
-              <th>Title</th>
-              <th>Class / unit</th>
-              <th class="num">Updated</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="toolsTableBody"></tbody>
-        </table>
-      </div>
-      <div id="toolsEmpty" class="empty" hidden>
-        <p>No tools yet. Tap <b>New tool</b> to create a learning plan, session plan, assessment tool or marking scheme.</p>
-      </div>
-
-      <!-- Trainer Archive section -->
-      <div class="card" id="toolsArchiveCard" style="margin-top: 1.5rem;">
-        <div class="msec-head">
-          <h3>Trainer Archive</h3>
-          <button type="button" class="btn small ghost" id="toolsArchiveReload" title="Refresh"><svg class="i" aria-hidden="true"><use href="#i-reload"/></svg></button>
-        </div>
-        <p class="muted small">All your documents in <b>The ARK - Archive / Trainers / <your folder></b>.</p>
-        <div class="table-wrap" id="toolsArchiveWrap" hidden>
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th class="sn">#</th>
-                <th>Name</th>
-                <th>Path</th>
-                <th class="num">Size</th>
-                <th class="num">Modified</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="toolsArchiveBody"></tbody>
-          </table>
-        </div>
-        <div id="toolsArchiveEmpty" class="empty" hidden>
-          <p>No documents in your archive folder yet.</p>
-        </div>
-        <div id="toolsArchiveLoading" class="empty" hidden>
-          <p class="muted">Loading archive…</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
+  <!-- TOOLS (tools.js): learning plans, session plans, CATs and practicals -->
+  <section id="tab-tools" class="tab"><h1 class="sr">Tools</h1><div id="tools"></div></section>
 
   <!-- MANAGE (HOD and MIS Officer) -->
-  <section id="tab-manage" class="tab"><div id="manage"></div></section>
+  <section id="tab-manage" class="tab"><h1 class="sr">Manage</h1><div id="manage"></div></section>
 
   <!-- SUMMATIVE PRACTICALS (MIS, HOD, IAO, TRAINER, EAO) -->
-  <section id="tab-sumprac" class="tab"><div id="sumprac"></div></section>
+  <section id="tab-sumprac" class="tab"><h1 class="sr">Practicals</h1><div id="sumprac"></div></section>
 
   <!-- Profile -->
-  <section id="tab-me" class="tab">
+  <section id="tab-me" class="tab"><h1 class="sr">Profile</h1>
     <div class="card profile-card">
       <div>
         <h2 id="meName"></h2>
@@ -317,7 +247,7 @@
           </select>
         </label>
       </div>
-      <p class="muted small">The Late and Excused shares apply to your units' reports and Excel registers, including the copies the HOD sees.</p>
+      <p class="muted small help">The Late and Excused shares apply to your units' reports and Excel registers, including the copies the HOD sees.</p>
       <button class="btn primary">Save</button>
     </form>
 
@@ -338,7 +268,7 @@
 
     <div class="card">
       <h2>Backup and transfer</h2>
-      <p class="muted">For long periods with no network: export a backup file.</p>
+      <p class="muted help">For long periods with no network: export a backup file.</p>
       <div class="row-actions backup-actions">
         <button class="btn file-btn" id="exportBackup">Export backup</button>
         <label class="btn file-btn">Import backup<input type="file" id="importBackup" accept=".json,application/json"></label>
@@ -396,10 +326,14 @@
 </dialog>
 
 <dialog id="poeDialog" class="sheet-dialog wide poe-dialog" aria-label="Evidence"><div id="poeDialogBody"></div></dialog>
+<!-- The panel behind a screen's title, its one line of choices and its "?" (simple.js) -->
+<dialog id="sxDialog" class="sheet-dialog sx-dialog" aria-labelledby="sxTitle"><div class="scan-head"><strong id="sxTitle"></strong><button type="button" class="btn small ghost" data-sxclose>Close</button></div>
+  <div id="sxBody"></div><button type="button" class="btn primary" id="sxDone" data-sxclose>Done</button></dialog>
+<dialog id="moreDialog" class="sheet-dialog more-dialog" aria-labelledby="moreTitle"><div class="scan-head"><strong id="moreTitle">More</strong><button type="button" class="btn small ghost" data-moreclose>Close</button></div><div id="moreList" class="more-list"></div></dialog>
 <dialog id="delRegsDialog" class="sheet-dialog wide" aria-label="Delete registers"><div id="delRegsBody"></div></dialog>
 <dialog id="adminDialog" class="sheet-dialog wide" aria-label="Manage"><div id="adminDialogBody"></div></dialog>
 <dialog id="noticeDialog" class="sheet-dialog wide" aria-label="Messages"><div id="noticeBody"></div></dialog>
-<dialog id="toolsDialog" class="sheet-dialog wide" aria-label="Tool details"><div id="toolsDialogBody"></div></dialog>
+<dialog id="toolsDialog" class="sheet-dialog wide" aria-labelledby="toolsTitle"><div id="toolsDialogBody"></div></dialog>
 
 <!-- Kept for one release: lets phones still running version 3.x start up on this page and update themselves. -->
 <div id="legacyShim" hidden aria-hidden="true"><form id="sheetsForm"><input id="setName"><input id="setStaff"><input id="setSheetsUrl"><input id="setSheetsToken"><button type="button" id="testSheets"></button></form><input type="file" id="importTrainees"><input type="file" id="importUnits"><input type="date" id="rFrom"><input type="date" id="rTo"><button type="button" id="exportReport"></button><table id="reportTable"></table></div>
@@ -417,9 +351,13 @@
 <script src="report.js"></script>
 <script src="google.js"></script>
 <script src="staff-outbox.js"></script>
+<script src="picks.js"></script>
 <script src="app.js"></script>
+<script src="signin.js"></script>
+<script src="classes.js"></script>
 <script src="admin.js"></script>
 <script src="candidates.js"></script>
+<script src="units.js"></script>
 <script src="summative-practicals.js"></script>
 <script src="scanner.js"></script>
 <script src="htmlpdf.js"></script>
@@ -428,11 +366,14 @@
 <script src="poe-staff.js"></script>
 <script src="poe-stats.js"></script>
 <script src="poe-trainer.js"></script>
+<script src="tools.js"></script>
 <script src="verify.js"></script>
 <script src="notices.js"></script>
 <script src="alerts.js"></script>
 <script src="analysis.js"></script>
 <script src="marks.js"></script>
+<script src="simple.js"></script>
+<script src="finder.js"></script>
 <!-- Design notes: for pointing at parts of this screen and saying what should change.
      Nothing is loaded unless the address ends in ?notes=1 (see design-notes.js). -->
 <script>if (/[?&]notes=1(&|$)/.test(location.search)) { const s = document.createElement('script'); s.src = 'design-notes.js'; document.head.appendChild(s); }</script>
