@@ -595,7 +595,7 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
 
-## Changes in 4.90 (server 7.46.0, schema 35, bridge 1.18.0)
+## Changes in 4.90 (server 7.46.1, schema 35, bridge 1.18.0)
 
 - **Add a class in the app** (HOD and MIS Officer): Manage → Classes → **Add**. One page has the class code, its units, their trainers and its students, saved together or not at all. The units, and the trainers, can be copied from another class of the course.
 - **Give units to trainers in the app.** The list of trainers shows each one's lessons a week. The class list shows which classes need a trainer.

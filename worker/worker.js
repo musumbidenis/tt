@@ -1074,9 +1074,10 @@ async function classSave(env, b, me) {
   const studs = new Map((b.students || []).slice(0, 1000).map((s) => [lower(s.admNo), { admNo: String(s.admNo || '').trim(), name: nameCase(s.name), from: String(s.from || '') }]).filter(([k]) => k));
   if (studs.size && codes.length > 1) fail('Choose one class for the students');
   if (!fresh && !want.size && !studs.size) fail('Nothing to save');
+  const WANT = JSON.stringify([...want.values()].map((u) => String(u.code)));
   const J = JSON.stringify(codes), A = JSON.stringify([...studs.values()].map((s) => s.admNo));
   const [classRows, listRows, loadRows, stuRows, reqRows] = await many(env, [`SELECT * FROM classes WHERE lower(code) IN (SELECT lower(value) FROM json_each(?))`, J],
-    [`SELECT code, name FROM unit_list WHERE code IN ${IN}`, JSON.stringify([...want.values()].map((u) => String(u.code)))], [`SELECT * FROM loading WHERE term_id=? AND class_code IN ${IN}`, term.id, J],
+    [`SELECT unit_code AS code, MAX(unit_name) AS name FROM loading WHERE term_id=? AND unit_code IN ${IN} GROUP BY unit_code UNION ALL SELECT code, name FROM unit_list WHERE code IN ${IN}`, term.id, WANT, WANT], [`SELECT * FROM loading WHERE term_id=? AND class_code IN ${IN}`, term.id, J],
     [`SELECT * FROM trainees WHERE adm_no IN ${IN}`, A], [`SELECT id FROM requests WHERE status='pending' AND class_code IN ${IN} AND adm_no IN ${IN}`, J, A]);
   if (fresh && classRows.length) fail(classRows[0].status === 'archived' ? `${classRows[0].code} is there already, but archived. Bring it back instead.` : `${classRows[0].code} is already there`, { more: { taken: classRows[0].code } });
   if (!fresh) { const lost = codes.find((c) => !classRows.some((r) => r.code === c)); if (lost) fail(`${lost} is no longer there`); const off = classRows.find((r) => r.status === 'archived'); if (off) fail(`${off.code} is archived. Bring it back first.`); }

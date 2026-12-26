@@ -137,7 +137,7 @@ const ClassDesk = (A) => {
     A.busy(btn, true, 'Saving…');
     const ok = await change({ on: onPage(), action: 'classSave', body: { op: D.op, ...body }, said: `${c} saved`, refused: (e) => elsewhere(D, e), after: async () => { dropDraft(); await pullRoster({ silent: true }); after(); } });
     A.busy(btn, false);
-    if (!ok) drawNew(); else if (rec()?.k === 'new') { recs.pop(); A.replace('cls', c); }
+    if (!ok) { drawNew(); $('#recSave')?.scrollIntoView({ block: 'center' }); } else if (rec()?.k === 'new') { recs.pop(); A.replace('cls', c); }
   }
   const pack = (d) => ({ units: (d.units || []).map((u) => ({ code: u.c, trainerCode: u.t, lessons: u.l })), newUnits: d.newUnits || [], students: coming(d).map((s) => ({ admNo: s.a, name: s.n, from: s.from || '' })) });
   /** The server knows a student in another class whom this device did not: they are marked, to be moved or left. */

@@ -2260,8 +2260,12 @@ p.cl-note { padding-block: .75rem; }
 @media (max-width: 519px) { .cl-st .cl-one, #stBox .cl-one { grid-template-columns: 1fr; } }
 #ncMsg:empty, .cl-st p:empty, #stBox p:empty, #unNote:empty, #nuNear:empty, #clErr:empty { display: none; }
 #stBox p, .cl-st p { margin: .5rem 0; }
-.cl-s { gap: .5rem; padding-right: .25rem !important; }
-.cl-s .btn { flex: none; margin: 0; min-height: 44px; }
+.ml-row.cl-s { gap: .5rem; min-height: 56px; padding: .4rem .25rem .4rem 1rem; }
+.ml-row.cl-s > .btn, .ml-row.cl-s > .cl-x { flex: none; margin: 0; min-height: 44px; }
+.ml-row.cl-s > .btn { padding: 0 .75rem; border: 1px solid var(--line-strong); font: 600 .875rem var(--text); }
+.ml-row.cl-s > .cl-x { display: grid; padding: 0; color: var(--muted); }
+.ml-row.cl-s:hover { background: none; }
+#ncStu .m-panel, #stBox .m-panel { margin-top: .75rem; }
 .cl-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.25rem 0 0; padding: .6rem 0; background: var(--paper); border-top: 1px solid var(--line-strong); }
 .cl-foot .btn { flex: none; margin: 0; }
 .card .cl-foot { background: var(--surface); }
