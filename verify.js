@@ -12,9 +12,9 @@
 'use strict';
 
 const Verify = (() => {
-  const vs = { data: null, open: '', seq: 0 };
+  const vs = { data: null, open: '', panel: '', seq: 0 };
   const RESULT = { verified: 'Verified', actions: 'Verified with actions', not_verified: 'Not verified' };
-  const STAT = { open: ['pending', 'In progress'], submitted: ['wait', 'Submitted'], signed: ['synced', 'Signed'] };
+  const STAT = { open: ['a', 'In progress'], submitted: ['b', 'Submitted'], signed: ['g', 'Signed'] };
   // Any logged-in trainer (or office member) can do the internal verification, not only the assigned verifier; an EAO stays external-only.
   const canVerify = () => hasRole('TRAINER') || hasRole('HOD') || hasRole('MIS') || hasRole('IAO');
   const slotOf = (v) => ((isMe(v.verifier) || canVerify()) ? 'internal' : '');
@@ -27,24 +27,24 @@ const Verify = (() => {
   const checkOf = (v, adm, who) => vs.data.checks.find((c) => c.verificationId === v.id && lower(c.admNo) === lower(adm) && c.who === who);
   const evidenceOf = (v, adm) => PoeStaff.state.list.filter((e) => e.classCode === v.classCode && e.unitCode === v.unitCode && lower(e.admNo) === lower(adm) && e.status === 'approved')
     .sort((a, b) => a.item.localeCompare(b.item, undefined, { numeric: true }));
-  const pill = ([cls, label]) => `<span class="pill ${cls}">${esc(label)}</span>`;
+  const stat = (v) => Tables.dot(...(STAT[v.status] || ['n', esc(v.status)]));
+  const tick = (attr, on, name) => `<label class="pk-hit"><input type="checkbox" class="pk-box" ${attr}${on ? ' checked' : ''} aria-label="${esc(name)}"></label>`;
+  const all = (attr, on, n) => `<label class="check cl-all"><input type="checkbox" ${attr}${n && on ? ' checked' : ''}><span>Select all (${n})</span></label>`;
 
   /* ---------- every list here is a table: a filter box, headings that sort (tap again to reverse), pages ----------
-   * cols: [{ k, label, cls, sort: (row) => value, cell: (row) => html }]. Each table redraws on its own (filtering, sorting
-   * and turning pages leave the rest of the screen alone). */
+   * cols: Tables.grid's, with sort: (row) => value. opts: Tables.grid's (tick, open, more, sub), and first, filter, search,
+   * empty, tools. Each table redraws on its own (filtering, sorting and turning pages leave the rest of the screen alone). */
   const vtQ = new Map(), vtDraw = new Map(), FEW = 5;   // a list this short needs no filter box
   function vt(key, rows, cols, opts = {}) {
-    const q = (vtQ.get(key) || '').trim().toLowerCase(), search = opts.search || ((r) => cols.map((c) => (c.sort ? c.sort(r) : '')).join(' '));
-    const first = opts.first || cols.find((c) => c.sort)?.k;
-    const shown = Tables.sort(key, rows.filter((r) => !q || String(search(r)).toLowerCase().includes(q)), Object.fromEntries(cols.filter((c) => c.sort).map((c) => [c.k, c.sort])), first);
+    const q = (vtQ.get(key) || '').trim().toLowerCase(), search = opts.search || ((r) => cols.map((c) => (c.sort ? c.sort(r) : '')).join(' ')), tools = opts.tools ? opts.tools(shownOf()) : '';
+    function shownOf() { return rows.filter((r) => !q || String(search(r)).toLowerCase().includes(q)); }
+    const first = opts.first || cols.find((c) => c.sort)?.k, find = rows.length > FEW || q ? `<input type="search" class="vt-q" data-vtq="${esc(key)}" placeholder="${esc(opts.filter || 'Filter')}" value="${esc(vtQ.get(key) || '')}" aria-label="${esc(opts.filter || 'Filter')}">` : '';
+    const shown = Tables.sort(key, shownOf(), Object.fromEntries(cols.filter((c) => c.sort).map((c) => [c.k, c.sort])), first);
     const page = Tables.slice(key, shown);
     vtDraw.set(key, () => vt(key, rows, cols, opts));
     Tables.on(key, () => redrawTable(key));
-    const head = '<th class="num sn">S/N</th>' + cols.map((c) => (c.sort ? Tables.th(key, c.k, c.label, c.cls || '') : `<th class="${c.cls || ''}">${c.label}</th>`)).join('');
-    const sn = new Map(shown.map((r, i) => [r, i + 1]));
-    return `<div class="vt" data-vt="${esc(key)}"><div class="vt-tools">${rows.length > FEW || q ? `<input type="search" class="vt-q" data-vtq="${esc(key)}" placeholder="${esc(opts.filter || 'Filter')}" value="${esc(vtQ.get(key) || '')}" aria-label="Filter">` : ''}${opts.tools ? opts.tools(shown) : ''}</div>
-      ${shown.length ? `<div class="table-wrap"><table class="report-table ver-table${opts.cls ? ' ' + opts.cls : ''}"><thead><tr>${head}</tr></thead>
-        <tbody>${page.map((r) => `<tr${opts.rowCls ? ` class="${opts.rowCls(r)}"` : ''}><td class="num sn">${sn.get(r)}</td>${cols.map((c) => `<td${c.cls ? ` class="${c.cls}"` : ''}>${c.cell(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${Tables.bar(key, shown)}`
+    return `<div class="vt" data-vt="${esc(key)}">${find || tools ? `<div class="vt-tools">${find}${tools}</div>` : ''}
+      ${shown.length ? Tables.grid(page, cols.map((c) => (c.sort ? c : { ...c, k: '' })), { ...opts, key, row: opts.tick && !opts.more && !opts.open ? () => 'data-pktap' : undefined }) + Tables.bar(key, shown)
         : `<p class="muted small">${q ? 'Nothing matches that filter.' : esc(opts.empty || 'None yet.')}</p>`}</div>`;
   }
   /** The rows a table shows after its filter (for "select all"). */
@@ -77,6 +77,8 @@ const Verify = (() => {
     const head = `<div class="card poe-head"><div class="msec-head"><h2>Evidence (POE)</h2><button type="button" class="btn small ghost" data-vact="reload">Refresh</button></div>${toggle}
       <p class="muted small help">Internal verification: a panel checks a sample of the evidence each trainer approved, class by class and unit by unit.</p></div>`;
     if (v) { box.innerHTML = head + detail(v); return; }
+    const p = vs.panel && d.panels.find((x) => x.id === vs.panel);
+    if (p) { box.innerHTML = head + panelPage(p); return; }
     const mine = d.verifications.filter((x) => slotOf(x));
     const units = d.verifications.filter((x) => isMe(x.trainerCode) && x.status !== 'open');
     const parts = [];
@@ -89,10 +91,8 @@ const Verify = (() => {
     if (!parts.length) parts.push('<div class="card notice"><h2>Nothing to verify</h2><p class="muted">When a panel gives you a class and unit to verify, or verifies one of your units, it shows here.</p></div>');
     box.innerHTML = head + parts.join('');
   }
-  const closed = new Set();
-  const card = (title, sub, body, extra = '') => `<details class="card vcard" data-card="${esc(title)}"${closed.has(title) ? '' : ' open'}><summary><h2>${esc(title)}</h2>${extra}</summary>
-    <p class="muted small help">${esc(sub)}</p>${body}</details>`;
-  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('details.vcard')) { if (d.open) closed.delete(d.dataset.card); else closed.add(d.dataset.card); } }, true);
+  const card = (title, sub, body, extra = '') => `<section class="card vcard"><div class="vcard-h"><h2>${esc(title)}</h2>${extra}</div>
+    <p class="muted small help">${esc(sub)}</p>${body}</section>`;
   const count = (n) => `<span class="vcount">${n}</span>`;
 
   /** Class-units given out, as a table: class, unit, trainer, the two verifiers, sample, status, result. */
@@ -101,33 +101,31 @@ const Verify = (() => {
     const done = (v, who) => vs.data.checks.filter((c) => c.verificationId === v.id && c.who === who && c.agree !== null).length;
     const pick = drafts() && !opts.noPick;
     return vt(opts.key || 'vList', list, [
-      ...(pick ? [{ k: 'pick', label: '<span class="sr">Choose</span>', cell: (v) => `<input type="checkbox" data-vpick="${esc(v.id)}"${vPicked.has(v.id) ? ' checked' : ''} aria-label="${esc(v.classCode + ' ' + v.unitCode)}">` }] : []),
-      { k: 'cls', label: 'Class', sort: (v) => v.classCode, cell: (v) => esc(v.classCode) },
-      { k: 'unit', label: 'Unit', sort: (v) => v.unitCode + ' ' + v.unitName, cell: (v) => `<span title="${esc(v.unitName)}">${esc(v.unitCode)}</span>` },
-      { k: 'trainer', label: 'Trainer', sort: (v) => v.trainerName || v.trainerCode, cell: (v) => esc(v.trainerName || v.trainerCode) },
-      { k: 'ver', label: 'Verifier', sort: (v) => staffName(v.verifier), cell: (v) => `${esc(staffName(v.verifier))}${v.v1?.at ? ' ✓' : ''}` },
-      { k: 'size', label: 'Sample', cls: 'num', sort: (v) => v.size, cell: (v) => `<span title="${v.size} of the ${v.population} students in the class">${v.status === 'open' && v.sample.length ? `${done(v, 'internal')} / ` : ''}${v.size} of ${v.population}</span>` },
-      { k: 'status', label: 'Status', sort: (v) => (STAT[v.status] || [, v.status])[1], cell: (v) => pill(STAT[v.status] || ['pending', v.status]) },
-      { k: 'result', label: 'Result', sort: (v) => RESULT[v.result] || '', cell: (v) => `${v.result ? esc(RESULT[v.result]) : '–'}${v.extResult ? `<br><small class="muted">External: ${esc(RESULT[v.extResult])}</small>` : ''}` },
-      { k: 'open', label: '<span class="sr">Open</span>', cell: (v) => `<button type="button" class="btn small" data-vopen="${esc(v.id)}">Open</button>${drafts() ? ` <button type="button" class="btn small ghost danger-text" data-vact="del-ver" data-id="${esc(v.id)}" data-what="${esc(v.classCode + ' ' + v.unitCode)}">Delete</button>` : ''}${opts.hod && v.status === 'open' ? ` <button type="button" class="btn small ghost" data-vact="redraw" data-id="${esc(v.id)}">Draw again</button>` : ''}` },
-    ], { first: 'cls', filter: 'Filter by class, unit, trainer or verifier', empty: opts.empty || 'Nothing given out yet.',
-      tools: pick ? (shown) => shown.length < 2 ? '' : `<label class="kchip"><input type="checkbox" data-vpickall="${esc(opts.key || 'vList')}"${shown.length && shown.every((v) => vPicked.has(v.id)) ? ' checked' : ''}><span>Select all (${shown.length})</span></label>
-        <button type="button" class="btn small ghost danger-text" data-vact="del-vers"${shown.some((v) => vPicked.has(v.id)) ? '' : ' disabled'}>Delete selected</button>` : null });
+      { k: 'cls', h: 'Class', sort: (v) => v.classCode, t: (v) => v.classCode },
+      { k: 'unit', h: 'Unit', p: 0, sort: (v) => v.unitCode + ' ' + v.unitName, v: (v) => `<span title="${esc(v.unitName)}">${esc(v.unitCode)}</span>` },
+      { k: 'trainer', h: 'Trainer', p: 0, sort: (v) => v.trainerName || v.trainerCode, v: (v) => esc(v.trainerName || v.trainerCode) },
+      { k: 'ver', h: 'Verifier', p: 0, sort: (v) => staffName(v.verifier), v: (v) => esc(staffName(v.verifier)) },
+      { k: 'size', h: 'Checked', n: 1, p: 0, sort: (v) => v.size, v: (v) => `${done(v, 'internal')} of ${v.size}` },
+      { k: 'status', h: 'Status', sort: (v) => (STAT[v.status] || [, v.status])[1], v: stat, x: (v) => [v.result && esc(RESULT[v.result]), v.extResult && `External: ${esc(RESULT[v.extResult])}`].filter(Boolean).join('<br>') },
+    ], { first: 'cls', filter: 'Class, unit, trainer or verifier', empty: opts.empty || 'Nothing given out yet.', open: (v) => `data-vopen="${esc(v.id)}"`, sub: (v) => `${v.unitCode} - ${staffName(v.verifier)} - ${done(v, 'internal')} of ${v.size} checked`,
+      tick: pick ? (v) => tick(`data-vpick="${esc(v.id)}"`, vPicked.has(v.id), `${v.classCode} ${v.unitCode}`) : null,
+      tools: pick ? (shown) => (shown.length < 2 ? '' : all(`data-vpickall="${esc(opts.key || 'vList')}"`, shown.every((v) => vPicked.has(v.id)), shown.length))
+        + (shown.some((v) => vPicked.has(v.id)) ? '<button type="button" class="btn danger-text" data-vact="del-vers">Delete</button>' : '') : null });
   }
 
   /* ---------- panels ---------- */
   // The members ticked in each panel form (the table pages, so the ticks are kept here, not read from the page).
   const memberSets = new Map();
   const memberSet = (p) => { const k = p?.id || 'new'; if (!memberSets.has(k)) memberSets.set(k, new Set((p?.members || []).map(lower))); return memberSets.get(k); };
+  const staffSub = (s) => [s.code, ...teaches(s.code)].join(', ');
   const teaches = (code) => [...new Set(vs.data.loading.filter((u) => lower(u.trainerCode) === lower(code)).map((u) => u.unitCode))];
   function membersTable(p, people) {
     const set = memberSet(p), k = p?.id || 'new';
     return vt('vMem:' + k, people, [
-      { k: 'pick', label: '<span class="sr">Choose</span>', cell: (s) => `<input type="checkbox" data-mem="${esc(k)}" value="${esc(s.code)}"${set.has(lower(s.code)) ? ' checked' : ''} aria-label="${esc(s.name)}">` },
-      { k: 'name', label: 'Name', sort: (s) => s.name, cell: (s) => esc(s.name) },
-      { k: 'code', label: 'Code', sort: (s) => s.code, cell: (s) => esc(s.code) },
-      { k: 'units', label: 'Units they teach', sort: (s) => teaches(s.code).length, cell: (s) => `<small>${esc(teaches(s.code).join(', ')) || '–'}</small>` },
-    ], { first: 'name', filter: 'Filter staff', empty: 'Everyone is already on a panel.', search: (s) => `${s.name} ${s.code} ${teaches(s.code).join(' ')}` });
+      { k: 'name', h: 'Name', sort: (s) => s.name, t: (s) => s.name },
+      { k: 'code', h: 'Code', p: 0, sort: (s) => s.code, v: (s) => esc(s.code) },
+      { k: 'units', h: 'Units they teach', p: 0, sort: (s) => teaches(s.code).length, v: (s) => esc(teaches(s.code).join(', ')) || '<span class="muted">None</span>' },
+    ], { first: 'name', filter: 'Name, code or unit', sub: staffSub, tick: (s) => tick(`data-mem="${esc(k)}" value="${esc(s.code)}"`, set.has(lower(s.code)), s.name), empty: 'Everyone is already on a panel.', search: (s) => `${s.name} ${s.code} ${teaches(s.code).join(' ')}` });
   }
   const termName = () => state.meta.term?.name || 'this term';
   /** The numbers free this term (and the panel's own number when changing it). */
@@ -135,39 +133,45 @@ const Verify = (() => {
     const used = new Set(vs.data.panels.filter((x) => x.termId === vs.data.termId && x.id !== p?.id && x.number).map((x) => x.number));
     return Array.from({ length: 20 }, (_, i) => i + 1).filter((n) => !used.has(n));
   }
-  function panelsCard() {
+  function panelForm(p) {
     const d = vs.data, people = d.staff.filter((s) => !(s.roles.length && s.roles.every((r) => r === 'EAO')));
     // A member sits on one panel a term: anyone on another panel is left out of the choices.
-    const busy = (p) => new Set(d.panels.filter((x) => x.termId === d.termId && x.id !== p?.id).flatMap((x) => x.members.map(lower)));
-    const free = (p) => people.filter((s) => !busy(p).has(lower(s.code)));
-    const opts = (sel, p) => free(p).map((s) => `<option value="${esc(s.code)}"${lower(s.code) === lower(sel || '') ? ' selected' : ''}>${esc(s.name)} (${esc(s.code)})</option>`).join('');
-    const form = (p) => `<form class="panel-form" data-panel="${esc(p?.id || '')}">
-        <label>Panel number<select name="number" required>${panelNumbers(p).map((n) => `<option value="${n}"${(p?.number || panelNumbers(p)[0]) === n ? ' selected' : ''}>Panel ${n}</option>`).join('')}</select></label>
-        <label>Chair<select name="chair" required><option value="">Choose…</option>${opts(p?.chair, p)}</select></label>
-        <fieldset class="members"><legend>Members <span class="muted small">(${memberSet(p).size} chosen; staff already on another panel are not listed)</span></legend>${membersTable(p, free(p))}</fieldset>
-        <button class="btn primary">${p ? 'Save the panel' : 'Draft the panel'}</button></form>`;
-    const rows = d.panels.map((p) => {
-      const vers = d.verifications.filter((v) => v.panelId === p.id);
-      return `<details class="mdone panel"${vers.length ? ' open' : ''}><summary><b>${esc(p.name)}</b>
-          <span class="muted small">${p.members.map((m) => esc(staffName(m)) + (lower(m) === lower(p.chair) ? ' (chair)' : '')).join(', ')}</span></summary>
-        <div class="panel-who">${drafts() ? `<button type="button" class="btn small danger" data-vact="del-panel" data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-n="${vers.length}">Delete panel</button>` : ''}</div>
-        ${table(vers, { key: 'vPanel:' + p.id, hod: hasRole('HOD') }) + (drafts() ? (vers.length ? `<details class="mdone"><summary>Give this panel another class</summary>${assignForm(p, vers)}</details>` : assignForm(p, vers)) : '')}
-        ${drafts() ? `<details class="mdone"><summary>Change this panel</summary>${form(p)}</details>` : ''}</details>`;
-    }).join('');
+    const busy = new Set(d.panels.filter((x) => x.termId === d.termId && x.id !== p.id).flatMap((x) => x.members.map(lower))), free = people.filter((s) => !busy.has(lower(s.code)));
+    return `<form class="panel-form" data-panel="${esc(p.id)}">
+        <label>Panel number<select name="number" required>${panelNumbers(p).map((n) => `<option value="${n}"${(p.number || panelNumbers(p)[0]) === n ? ' selected' : ''}>Panel ${n}</option>`).join('')}</select></label>
+        <label>Chair<select name="chair" required><option value="">Choose…</option>${free.map((s) => `<option value="${esc(s.code)}"${lower(s.code) === lower(p.chair || '') ? ' selected' : ''}>${esc(s.name)} (${esc(s.code)})</option>`).join('')}</select></label>
+        <fieldset class="members"><legend>Members <span class="muted small">(${memberSet(p).size} chosen; staff already on another panel are not listed)</span></legend>${membersTable(p, free)}</fieldset>
+        <button class="btn primary">Save</button></form>`;
+  }
+  const versOf = (p) => vs.data.verifications.filter((v) => v.panelId === p.id);
+  function panelsCard() {
+    const d = vs.data, left = (p) => versOf(p).filter((v) => v.status === 'open').length;
     return card('Verification panels', drafts() ? 'Made by the system from the trainers you ticked. You can still change a panel or delete it.' : 'Panels made for this term\'s verification.',
-      rows || '<p class="muted small">No panels yet. Set up verification above.</p>');
+      d.panels.length ? Tables.grid(d.panels, [{ h: 'Panel', t: (p) => p.name }, { h: 'Chair', v: (p) => esc(staffName(p.chair)) }, { h: 'Members', n: 1, p: 0, v: (p) => p.members.length }, { h: 'To verify', n: 1, v: left }], { open: (p) => `data-vpanel="${esc(p.id)}"`, sub: (p) => plural(p.members.length, 'member') })
+        : '<p class="muted small">No panels yet. Set up verification above.</p>');
+  }
+  /** The page of one panel: who is on it, and the classes it verifies. */
+  function panelPage(p) {
+    const vers = versOf(p), rest = p.members.filter((m) => lower(m) !== lower(p.chair));
+    return `<section class="card ver-detail"><div class="msec-head"><h2>${esc(p.name)}</h2><button type="button" class="btn small ghost" data-vact="back">‹ Back</button></div>
+      <dl class="m-facts"><div><dt>Chair</dt><dd>${esc(staffName(p.chair))}</dd></div><div><dt>Members</dt><dd>${esc(rest.map(staffName).join(', ')) || 'None'}</dd></div></dl>
+      ${drafts() ? '<div class="win-acts"><button type="button" class="btn" data-vact="panel-give">Give a class</button><button type="button" class="btn" data-vact="panel-change">Change panel</button></div>' : ''}
+      <h3 class="h-sub">Classes</h3>${table(vers, { key: 'vPanel:' + p.id, hod: hasRole('HOD') })}
+      ${drafts() ? extForm(vers) + `<div class="m-far"><button type="button" class="btn danger-text" data-vact="del-panel" data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-n="${vers.length}">Delete panel</button></div>` : ''}</section>`;
   }
   function assignForm(p, vers) {
     const taken = new Set(vers.map((v) => v.classCode + '|' + v.unitCode));
     const opts = vs.data.loading.filter((u) => !taken.has(u.classCode + '|' + u.unitCode)).sort((a, b) => (a.classCode + a.unitCode).localeCompare(b.classCode + b.unitCode));
-    const eaos = vs.data.staff.filter((s) => s.roles.includes('EAO'));
     return `<form class="assign-form" data-panel="${esc(p.id)}">
         <label>Class and unit<select name="cu" required><option value="">Choose…</option>${opts.map((u) => `<option value="${esc(u.classCode + '|' + u.unitCode)}" data-trainer="${esc(u.trainerCode)}">${esc(u.classCode)} - ${esc(u.unitCode)} ${esc(u.unitName)} (${esc(u.trainerName || u.trainerCode)})</option>`).join('')}</select></label>
         <label>Verifier<select name="verifier" required><option value="">Choose…</option>${p.members.map((m) => `<option value="${esc(m)}">${esc(staffName(m))}</option>`).join('')}</select></label>
         <button class="btn primary">Give it and draw the sample</button>
-      </form>
-      ${eaos.length && vers.length ? `<div class="ext-assign"><b class="small">External Assessment Officer</b>${vers.map((v) => `<label class="small">${esc(v.classCode)} - ${esc(v.unitCode)}
-        <select data-ext="${esc(v.id)}"><option value="">None</option>${eaos.map((s) => `<option value="${esc(s.code)}"${lower(s.code) === lower(v.external) ? ' selected' : ''}>${esc(s.name)}${s.endsOn ? ` (until ${esc(s.endsOn)})` : ''}</option>`).join('')}</select></label>`).join('')}</div>` : ''}`;
+      </form>`;
+  }
+  /** The External Assessment Officer of each class unit of a panel. */
+  function extForm(vers) {
+    const eaos = vs.data.staff.filter((s) => s.roles.includes('EAO'));
+    return !eaos.length || !vers.length ? '' : `<h3 class="h-sub">External Assessment Officer</h3>${Tables.grid(vers, [{ h: 'Class', t: (v) => v.classCode, x: (v) => esc(v.unitCode) }, { h: 'Officer', v: (v) => `<select data-ext="${esc(v.id)}" aria-label="External officer for ${esc(`${v.classCode} ${v.unitCode}`)}"><option value="">None</option>${eaos.map((s) => `<option value="${esc(s.code)}"${lower(s.code) === lower(v.external) ? ' selected' : ''}>${esc(s.name)}${s.endsOn ? ` (until ${esc(s.endsOn)})` : ''}</option>`).join('')}</select>` }])}`;
   }
 
   /* ---------- the master list: what to verify this term, given out automatically ---------- */
@@ -189,32 +193,30 @@ const Verify = (() => {
     const vOf = (r) => d.verifications.find((v) => v.id === r.verificationId);
     const panelsOf = (cls) => [...new Set(d.list.filter((r) => r.classCode === cls && r.verificationId).map((r) => d.panels.find((p) => p.id === vOf(r)?.panelId)?.name).filter(Boolean))].join(', ');
     const trainers = vt('vTr', trainerRows(), [
-      { k: 'pick', label: '<span class="sr">Choose</span>', cell: (s) => `<input type="checkbox" data-trpick="${esc(s.code)}"${su.trainers.has(lower(s.code)) ? ' checked' : ''} aria-label="${esc(s.name)}">` },
-      { k: 'name', label: 'Trainer', sort: (s) => s.name, cell: (s) => esc(s.name) },
-      { k: 'code', label: 'Code', sort: (s) => s.code, cell: (s) => esc(s.code) },
-      { k: 'units', label: 'Units they teach', sort: (s) => teaches(s.code).length, cell: (s) => `<small>${esc(teaches(s.code).join(', ')) || '–'}</small>` },
-    ], { first: 'name', filter: 'Filter trainers', empty: 'No staff.', search: trSearch,
-      tools: (shown) => `<label class="kchip"><input type="checkbox" data-trall${shown.length && shown.every((s) => su.trainers.has(lower(s.code))) ? ' checked' : ''}><span>Select all (${shown.length})</span></label><span class="muted small">${su.trainers.size} ticked</span>` });
+      { k: 'name', h: 'Trainer', sort: (s) => s.name, t: (s) => s.name },
+      { k: 'code', h: 'Code', p: 0, sort: (s) => s.code, v: (s) => esc(s.code) },
+      { k: 'units', h: 'Units they teach', p: 0, sort: (s) => teaches(s.code).length, v: (s) => esc(teaches(s.code).join(', ')) || '<span class="muted">None</span>' },
+    ], { first: 'name', filter: 'Name, code or unit', empty: 'No staff.', search: trSearch, sub: staffSub, tick: (s) => tick(`data-trpick="${esc(s.code)}"`, su.trainers.has(lower(s.code)), s.name),
+      tools: (shown) => `${all('data-trall', shown.every((s) => su.trainers.has(lower(s.code))), shown.length)}<span class="muted small">${su.trainers.size} ticked</span>` });
     const pick = vt('vPick', rows, [
-      { k: 'pick', label: '<span class="sr">Choose</span>', cell: (c) => `<input type="checkbox" data-lspick="${esc(c.code)}"${ls.picked.has(c.code) ? ' checked' : ''} aria-label="${esc(c.code)}">` },
-      { k: 'cls', label: 'Class', sort: (c) => c.code, cell: (c) => esc(c.code) },
-      { k: 'students', label: 'Students', cls: 'num', sort: (c) => c.students, cell: (c) => String(c.students) },
-      { k: 'units', label: 'Units', cls: 'num', sort: (c) => c.units, cell: (c) => String(c.units) },
-    ], { first: 'cls', filter: 'Filter classes', empty: 'No classes in this term\'s loading.', search: classSearch,
-      tools: (shown) => `<label class="kchip"><input type="checkbox" data-lsall${shown.length && shown.every((c) => ls.picked.has(c.code)) ? ' checked' : ''}><span>Select all (${shown.length})</span></label><span class="muted small">${ls.picked.size} ticked</span>` });
+      { k: 'cls', h: 'Class', sort: (c) => c.code, t: (c) => c.code },
+      { k: 'students', h: 'Students', n: 1, sort: (c) => c.students, v: (c) => c.students },
+      { k: 'units', h: 'Units', n: 1, sort: (c) => c.units, v: (c) => c.units },
+    ], { first: 'cls', filter: 'Class', empty: 'No classes in this term\'s loading.', search: classSearch, tick: (c) => tick(`data-lspick="${esc(c.code)}"`, ls.picked.has(c.code), c.code),
+      tools: (shown) => `${all('data-lsall', shown.every((c) => ls.picked.has(c.code)), shown.length)}<span class="muted small">${ls.picked.size} ticked</span>` });
     const on = vt('vOn', listed, [
-      { k: 'cls', label: 'Class', sort: (c) => c.code, cell: (c) => esc(c.code) },
-      { k: 'students', label: 'Students', cls: 'num', sort: (c) => c.students, cell: (c) => String(c.students) },
-      { k: 'units', label: 'Units given out', cls: 'num', sort: (c) => c.given, cell: (c) => `${c.given} of ${c.listed}` },
-      { k: 'panel', label: 'Panel', sort: (c) => panelsOf(c.code), cell: (c) => esc(panelsOf(c.code)) || '<span class="muted small">none could take it</span>' },
-    ], { first: 'cls', filter: 'Filter classes', empty: 'Nothing set up yet.', search: (c) => `${c.code} ${panelsOf(c.code)}` });
+      { k: 'cls', h: 'Class', sort: (c) => c.code, t: (c) => c.code },
+      { k: 'students', h: 'Students', n: 1, p: 0, sort: (c) => c.students, v: (c) => c.students },
+      { k: 'units', h: 'Units', n: 1, sort: (c) => c.given, v: (c) => `${c.given} of ${c.listed}` },
+      { k: 'panel', h: 'Panel', sort: (c) => panelsOf(c.code), v: (c) => esc(panelsOf(c.code)) || '<span class="muted">None could take it</span>' },
+    ], { first: 'cls', filter: 'Class or panel', empty: 'Nothing set up yet.', search: (c) => `${c.code} ${panelsOf(c.code)}`, sub: (c) => plural(c.students, 'student') });
     return card('Set up verification', 'Tick the trainers who verify and the classes to verify. The system makes the panels (about the size you choose, each named after the term and its number), gives every class to a panel by its number of students and every unit to one member who does not teach it, and draws the samples.',
-      `<h3 class="ver-ph">1. Trainers who verify</h3>${trainers}
-      <h3 class="ver-ph">2. Classes to verify</h3>${pick}
+      `<h3 class="h-sub">1. Trainers who verify</h3>${trainers}
+      <h3 class="h-sub">2. Classes to verify</h3>${pick}
       <div class="row-actions su-go"><label class="small">Members per panel <input type="number" id="suSize" min="2" max="8" value="${su.size}"></label>
         <button type="button" class="btn primary" data-vact="setup"${su.trainers.size && ls.picked.size ? '' : ' disabled'}>${d.panels.length ? 'Start again: make the panels and allocate' : 'Make the panels and allocate'}</button></div>
       ${started ? '<p class="warn-text small">Checking has started, so starting again is not allowed. Delete this term\'s verification first if you really need to.</p>' : ''}
-      ${listed.length ? `<h3 class="ver-ph">What was given out</h3>${on}` : ''}
+      ${listed.length ? `<h3 class="h-sub">What was given out</h3>${on}` : ''}
       <div class="row-actions"><button type="button" class="btn small danger" data-vact="clear-all">Delete this term's verification</button></div>`);
   }
   const listFree = () => vtShown('vPick', classRows(), classSearch);
@@ -238,16 +240,16 @@ const Verify = (() => {
   function extBox(v) {
     if (!external()) return '';
     if (ext.for !== v.id) { ext.for = v.id; ext.pool = null; ext.picked = new Set(v.extSample.map(lower)); api('verifyPool', { id: v.id }).then((r) => { if (r.ok && ext.for === v.id) { ext.pool = r.students; redraw(); } }); }
-    return `<details class="mdone ext-own" open><summary>Your own sample</summary>
+    return `<div class="ext-own"><h3 class="h-sub">Your own sample</h3>
       <p class="muted small">Pick the students of this class you want to verify yourself. ${ext.picked.size} picked.</p>
       ${!ext.pool ? '<p class="muted small">Loading the students…</p>' : vt('vPool', ext.pool, [
-        { k: 'pick', label: '<span class="sr">Choose</span>', cell: (s) => `<input type="checkbox" data-extpick="${esc(s.admNo)}"${ext.picked.has(lower(s.admNo)) ? ' checked' : ''} aria-label="${esc(s.name)}">` },
-        { k: 'name', label: 'Student', sort: (s) => s.name, cell: (s) => `<b>${esc(s.name)}</b>` },
-        { k: 'adm', label: 'Admission no.', sort: (s) => s.admNo, cell: (s) => `<span class="tadm">${esc(s.admNo)}</span>` },
-        { k: 'ev', label: 'Approved evidence', sort: (s) => (s.evidence ? 'Yes' : 'No'), cell: (s) => (s.evidence ? 'Yes' : '<span class="muted">No</span>') },
-        { k: 'ins', label: "Panel's sample", sort: (s) => (s.inSample ? 'Yes' : ''), cell: (s) => (s.inSample ? 'Yes' : '') },
-      ], { first: 'adm', filter: 'Filter by name or admission no.', empty: 'This class has no students on its list.', search: (s) => `${s.name} ${s.admNo}`,
-        tools: () => '<button type="button" class="btn small primary" data-vact="ext-pick">Save my sample</button>' })}</details>`;
+        { k: 'name', h: 'Student', sort: (s) => s.name, t: (s) => s.name },
+        { k: 'adm', h: 'Admission no.', p: 0, sort: (s) => s.admNo, v: (s) => esc(s.admNo) },
+        { k: 'ev', h: 'Approved evidence', sort: (s) => (s.evidence ? 'Yes' : 'No'), v: (s) => (s.evidence ? 'Yes' : '<span class="muted">No</span>') },
+        { k: 'ins', h: "Panel's sample", p: 0, sort: (s) => (s.inSample ? 'Yes' : ''), v: (s) => (s.inSample ? 'Yes' : '') },
+      ], { first: 'adm', filter: 'Name or admission no.', empty: 'This class has no students on its list.', search: (s) => `${s.name} ${s.admNo}`, sub: (s) => `${s.admNo}${s.inSample ? " - in the panel's sample" : ''}`,
+        tick: (s) => tick(`data-extpick="${esc(s.admNo)}"`, ext.picked.has(lower(s.admNo)), s.name),
+        tools: () => '<button type="button" class="btn primary" data-vact="ext-pick">Save my sample</button>' })}</div>`;
   }
 
   const sPicked = new Set();
@@ -267,21 +269,25 @@ const Verify = (() => {
     const why = (adm) => v.reasons[adm] || (extList.includes(adm) ? "the external officer's choice" : '');
     const status = (adm, who) => { const c = checkOf(v, adm, who); return !c || c.agree == null ? 'Not checked' : c.agree ? 'Agrees' : 'Does not agree'; };
     const canPick = mineInt;
+    const said = (adm, who) => { const x = status(adm, who); return Tables.dot(x === 'Agrees' ? 'g' : x === 'Not checked' ? 'n' : 'a', x); };
+    const files = (adm) => evidenceOf(v, adm).map((e) => `<button type="button" class="btn${e.submittedByName ? ' proxy' : ''}" data-vview="${esc(e.id)}" data-order="${esc(order.join(','))}"${e.submittedByName ? ` title="Submitted by ${esc(e.submittedByName)} on this student's behalf"` : ''}>${esc(itemName(e.item, unitTypeAt(e.classCode, e.unitCode)))}${e.submittedByName ? ' <small aria-hidden="true">⇄</small>' : ''}</button>`).join('');
+    // A student's row opens in place: their files, and the check.
     const sampleTable = vt('vSample:' + v.id, sample, [
-      ...(canPick ? [{ k: 'pick', label: '<span class="sr">Choose</span>', cell: (adm) => (extList.includes(adm) ? '' : `<input type="checkbox" data-spick="${esc(adm)}"${sPicked.has(adm) ? ' checked' : ''} aria-label="${esc(nameOf(adm))}">`) }] : []),
-      { k: 'name', label: 'Student', sort: (adm) => nameOf(adm), cell: (adm) => `<b>${esc(nameOf(adm))}</b><br><span class="tadm">${esc(adm.toUpperCase())}</span>` },
-      { k: 'why', label: 'Why in the sample', cls: 'small', sort: why, cell: (adm) => esc(why(adm)) },
-      { k: 'ev', label: 'Approved evidence', sort: (adm) => evidenceOf(v, adm).length, cell: (adm) => { const ev = evidenceOf(v, adm); return ev.length ? ev.map((e) => `<button type="button" class="btn small${e.submittedByName ? ' proxy' : ''}" data-vview="${esc(e.id)}" data-order="${esc(order.join(','))}"${e.submittedByName ? ` title="Submitted by ${esc(e.submittedByName)} on this student's behalf"` : ''}>${esc(itemName(e.item, unitTypeAt(e.classCode, e.unitCode)))}${e.submittedByName ? ' <small aria-hidden="true">⇄</small>' : ''}</button>`).join(' ') : '<span class="muted small">no approved file</span>'; } },
-      { k: 'v1', label: esc(staffName(v.verifier)), sort: (adm) => status(adm, 'internal'), cell: (adm) => (extList.includes(adm) ? '' : checkCell(v, adm, 'internal', mineInt && slot === 'internal')) },
-      ...(showExt ? [{ k: 'ext', label: 'External check', sort: (adm) => status(adm, 'external'), cell: (adm) => checkCell(v, adm, 'external', extEdit(adm)) }] : []),
-    ], { first: 'name', cls: 'ver-sample', filter: 'Filter by name or admission no.', empty: 'No sample.', search: (adm) => `${nameOf(adm)} ${adm}`,
-      tools: canPick ? (shown) => `<label class="kchip"><input type="checkbox" data-spickall${shown.length && shown.filter((a) => !extList.includes(a)).every((a) => sPicked.has(a)) ? ' checked' : ''}><span>Select all (${shown.length})</span></label>
-        <button type="button" class="btn small primary" data-vact="mark-ok"${sPicked.size ? '' : ' disabled'}>Agree - all four met${sPicked.size ? ` (${sPicked.size})` : ''}</button>
-        <button type="button" class="btn small" data-vact="mark-no"${sPicked.size ? '' : ' disabled'}>Do not agree</button>` : null });
+      { k: 'name', h: 'Student', sort: (adm) => nameOf(adm), t: nameOf },
+      { k: 'adm', h: 'Admission no.', p: 0, sort: (adm) => adm, v: (adm) => esc(adm.toUpperCase()) },
+      { k: 'why', h: 'Why in the sample', p: 0, sort: why, v: (adm) => esc(why(adm)) },
+      { k: 'ev', h: 'Files', n: 1, sort: (adm) => evidenceOf(v, adm).length, v: (adm) => evidenceOf(v, adm).length },
+      { k: 'v1', h: 'Verifier', sort: (adm) => status(adm, 'internal'), v: (adm) => (extList.includes(adm) ? '' : said(adm, 'internal')) },
+      ...(showExt ? [{ k: 'ext', h: 'External', p: slot && !mineExt ? 0 : 1, sort: (adm) => status(adm, 'external'), v: (adm) => said(adm, 'external') }] : []),
+    ], { first: 'name', filter: 'Name or admission no.', empty: 'No sample.', search: (adm) => `${nameOf(adm)} ${adm}`, sub: (adm) => `${adm.toUpperCase()}${why(adm) ? ` - ${why(adm)}` : ''}`,
+      tick: canPick ? (adm) => (extList.includes(adm) ? '' : tick(`data-spick="${esc(adm)}"`, sPicked.has(adm), nameOf(adm))) : null,
+      more: (adm) => `<div class="win-acts">${files(adm) || '<span class="muted">No approved file</span>'}</div>${extList.includes(adm) ? '' : checkCell(v, adm, 'internal', mineInt && slot === 'internal')}${showExt ? `<h4 class="h-sub">External check</h4>${checkCell(v, adm, 'external', extEdit(adm))}` : ''}`,
+      tools: canPick ? (shown) => { const own = shown.filter((a) => !extList.includes(a)); return all('data-spickall', own.every((a) => sPicked.has(a)), own.length)
+        + (sPicked.size ? `<button type="button" class="btn primary" data-vact="mark-ok">Agree - all four met (${sPicked.size})</button><button type="button" class="btn" data-vact="mark-no">Do not agree</button>` : ''); } : null });
     const firstLog = v.log[0]?.what || '';
     return `<section class="card ver-detail">
       <div class="msec-head"><h2>${esc(v.classCode)} - ${esc(v.unitCode)} ${esc(v.unitName)}</h2><button type="button" class="btn small ghost" data-vact="back">‹ Back</button></div>
-      <p class="small">Trainer <b>${esc(v.trainerName || v.trainerCode)}</b> - verifier <b>${esc(staffName(v.verifier))}</b>${v.external ? ` - external <b>${esc(staffName(v.external))}</b>` : ''} - ${pill(STAT[v.status] || ['pending', v.status])}</p>
+      <p class="small">Trainer <b>${esc(v.trainerName || v.trainerCode)}</b> - verifier <b>${esc(staffName(v.verifier))}</b>${v.external ? ` - external <b>${esc(staffName(v.external))}</b>` : ''} - ${stat(v)}</p>
       ${!v.sample.length ? `<p class="warn-text small">No sample: the class list was empty when this was given out.${office() ? ' <button type="button" class="btn small" data-vact="draw" data-id="' + esc(v.id) + '">Draw the sample now</button>' : ''}</p>` : ''}
       <p class="small">Sample: <b>${v.size}</b> of the ${v.population} students in the class${v.risk > 1 ? ` (higher risk × ${v.risk})` : ''}. ${esc(firstLog)}${v.round > 1 ? ` <b class="warn-text">${v.round === 2 ? 'The sample was doubled after disagreements.' : 'Every student is now in the sample.'}</b>` : ''}</p>
       ${v.status === 'open' && slot ? `<p class="small">You have checked ${checked} of ${v.sample.length}${against ? ` - <b class="warn-text">${against} disagreement${against === 1 ? '' : 's'}</b>` : ''}</p>` : ''}
@@ -304,7 +310,8 @@ const Verify = (() => {
       ${hasRole('IAO') && !mineExt && v.status === 'open' ? '<button type="button" class="btn small ghost" data-vact="more">Add 5 more students</button>' : ''}
       <div class="row-actions table-actions"><button type="button" class="btn" data-vact="xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Excel</button>
         <button type="button" class="btn" data-vact="pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Print the report</button></div>
-      <details class="mdone"><summary>History</summary><ul class="small">${v.log.map((l) => `<li>${esc(fmtTime(l.at))} - ${esc(l.by)}: ${esc(l.what)}</li>`).join('')}</ul></details>
+      <h3 class="h-sub">History</h3>${v.log.length ? Tables.grid(v.log, [{ h: 'Change', c: 'mt-txt', v: (l) => esc(l.what) }, { h: 'By', p: 0, v: (l) => esc(l.by) }, { h: 'When', c: 'nw', v: (l) => esc(fmtTime(l.at)) }], { sub: (l) => l.by }) : '<p class="muted small">No changes yet.</p>'}
+      ${drafts() ? `<div class="m-far"><button type="button" class="btn danger-text" data-vact="del-ver" data-id="${esc(v.id)}" data-what="${esc(v.classCode + ' ' + v.unitCode)}">Delete this verification</button></div>` : ''}
     </section>`;
   }
   const TICKS = [['valid', 'Valid'], ['authentic', 'Authentic'], ['current', 'Current'], ['sufficient', 'Sufficient']];
@@ -316,7 +323,7 @@ const Verify = (() => {
     }
     return `<div class="vcheck" data-adm="${esc(adm)}" data-who="${who}">${TICKS.map(([k, l]) => `<label class="kchip"><input type="checkbox" name="${k}"${c?.[k] ? ' checked' : ''}><span>${l}</span></label>`).join('')}
       <select name="agree" aria-label="Agree with the trainer's decision"><option value="">Agree with the trainer?</option><option value="1"${c?.agree === true ? ' selected' : ''}>Agree</option><option value="0"${c?.agree === false ? ' selected' : ''}>Do not agree</option></select>
-      <input name="comment" maxlength="1000" placeholder="Comment" value="${esc(c?.comment || '')}"><button type="button" class="btn small" data-vact="save-check">Save</button></div>`;
+      <input name="comment" maxlength="1000" placeholder="Comment" aria-label="Comment" value="${esc(c?.comment || '')}"><button type="button" class="btn" data-vact="save-check">Save</button></div>`;
   }
 
   /* ---------- the report: Excel and print with signature lines ---------- */
@@ -356,11 +363,16 @@ const Verify = (() => {
   async function onClick(t) {
     const o = t.closest('[data-vopen]'); if (o) { vs.open = o.dataset.vopen; sPicked.clear(); redraw(); return true; }
     const w = t.closest('[data-vview]'); if (w) { PoeStaff.open(w.dataset.vview, w.dataset.order.split(',')); return true; }
+    const pn = t.closest('[data-vpanel]'); if (pn) { vs.panel = pn.dataset.vpanel; redraw(); return true; }
     const a = t.closest('[data-vact]'); if (!a) return false;
     const act = a.dataset.vact, v = vs.data?.verifications.find((x) => x.id === vs.open);
     try {
       if (act === 'reload') { vs.data = null; redraw(); }
-      if (act === 'back') { vs.open = ''; redraw(); }
+      if (act === 'back') { if (vs.open) vs.open = ''; else vs.panel = ''; redraw(); }
+      if (act === 'panel-give' || act === 'panel-change') {
+        const p = vs.data.panels.find((x) => x.id === vs.panel), give = act === 'panel-give'; memberSets.delete(p.id);
+        Tables.win('poe', give ? `Give ${p.name} a class` : `Change ${p.name}`, give ? assignForm(p, versOf(p)) : panelForm(p));
+      }
       if (act === 'mark-ok' || act === 'mark-no') {
         const ok = act === 'mark-ok', comment = ok ? '' : prompt('Why do you not agree with the trainer? (saved for each student ticked)');
         if (!ok && !String(comment || '').trim()) return true;
@@ -376,7 +388,7 @@ const Verify = (() => {
       }
       if (act === 'del-panel') {
         if (!confirm(`Delete ${a.dataset.name}${Number(a.dataset.n) ? ` and the ${plural(a.dataset.n, 'class-unit')} given to it, with their checks` : ''}? This cannot be undone.`)) return true;
-        await call('deletePanel', { id: a.dataset.id }, 'Panel deleted'); vs.data = null; redraw();
+        await call('deletePanel', { id: a.dataset.id }, 'Panel deleted'); vs.panel = ''; vs.data = null; redraw();
       }
       if (act === 'del-ver') {
         if (!confirm(`Delete ${a.dataset.what} from verification, with its sample and checks? It goes back to the list to allocate again.`)) return true;
@@ -436,12 +448,12 @@ const Verify = (() => {
         const r = await call('savePanel', { id: form.dataset.panel || undefined, number: Number(fd.get('number')), chair: fd.get('chair'), members: [...set] });
         memberSets.delete(form.dataset.panel || 'new');
         toast(`${r.panel.name} saved and approved`, 'ok');
-        vs.data = null; redraw();
+        Tables.shut(); vs.data = null; redraw();
       } else if (form.matches('.assign-form')) {
         const fd = new FormData(form), [classCode, unitCode] = String(fd.get('cu')).split('|');
         const r = await call('assignVerification', { panelId: form.dataset.panel, classCode, unitCode, verifier: fd.get('verifier') });
         toast(`Given to ${staffName(r.verification.verifier)}: ${r.verification.size} of ${r.verification.population} students to check`, 'ok');
-        upsertVer(r.verification); redraw();
+        Tables.shut(); upsertVer(r.verification); redraw();
       } else if (form.matches('.ver-submit')) {
         const fd = new FormData(form), v = vs.data.verifications.find((x) => x.id === vs.open);
         const r = await call('submitVerification', { id: v.id, result: fd.get('result'), actions: fd.get('actions') });
@@ -489,6 +501,6 @@ const Verify = (() => {
     return false;
   }
   const goState = () => { const b = $('[data-vact=setup]'); if (b) b.disabled = !(su.trainers.size && ls.picked.size); };
-  const reset = () => { vs.data = null; vs.open = ''; };
+  const reset = () => { vs.data = null; vs.open = ''; vs.panel = ''; };
   return { render, onClick, onSubmit, onChange, reset, state: vs };
 })();

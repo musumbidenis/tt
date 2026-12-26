@@ -21,7 +21,7 @@ const ClassDesk = (A) => {
   const find = (cls, unit) => state.units.find((u) => u.classCode === cls && u.code === unit);
   const said = (n) => plural(n, 'lesson');
   const onPage = () => { const r = rec(); return r ? `${r.k}:${r.id}` : 'm-classes'; };
-  const panel = (rows, none) => (rows.length ? `<ul class="mlist m-panel">${rows.join('')}</ul>` : `<div class="m-panel cl-none">${none}</div>`);
+  const none_ = (said) => `<div class="m-panel cl-none">${said}</div>`;
   const x = (attr, what) => `<button type="button" class="cl-x" ${attr} aria-label="Remove ${esc(what)}">${X}</button>`;
 
   /* ---------- how many lessons a week each trainer has: classes taught together count once ---------- */
@@ -59,8 +59,8 @@ const ClassDesk = (A) => {
     const also = (r) => (r.codes.length > 1 ? r.codes.map((c) => c.split(' ').pop()).join(', ') : r.codes[0] === r.g ? '' : r.codes[0]);
     put($('#clsDraft'), begun() ? `<div class="cl-note"><span>${esc(D.code || 'A new class')} is not finished</span><button type="button" class="m-more" data-cl="new">Carry on</button></div>` : '');
     put($('#clsAlso'), A.also(ls.q, 'cls'));
-    put(el, list.length ? table('classes', Tables.slice('classes', list), [{ k: 'g', h: 'Class', t: (r) => r.g }, { h: 'Streams', v: (r) => esc(also(r)) }, { k: 'u', h: 'Units', n: 1, v: (r) => r.u }, { k: 'n', h: 'Students', n: 1, v: (r) => r.n }, { k: 'need', h: 'Trainers', v: (r) => stateOf(r) || '<span class="muted">All allocated</span>' }],
-      { open: (r) => A.go('cls', r.g), sub: (r) => dash(r.u && plural(r.u, 'unit'), plural(r.n, 'student')), right: stateOf }) + Tables.bar('classes', list)
+    put(el, list.length ? table('classes', Tables.slice('classes', list), [{ k: 'g', h: 'Class', t: (r) => r.g, s: stateOf }, { h: 'Streams', p: 0, v: (r) => esc(also(r)) }, { k: 'u', h: 'Units', n: 1, v: (r) => r.u }, { k: 'n', h: 'Students', n: 1, v: (r) => r.n }, { k: 'need', h: 'Trainers', p: 0, v: (r) => stateOf(r) || '<span class="muted">All allocated</span>' }],
+      { open: (r) => A.go('cls', r.g) }) + Tables.bar('classes', list)
       : state.classes.length ? '<p class="muted">No class matches.</p>' : '<div class="m-none"><p class="muted">No classes yet.</p><button type="button" class="btn" data-act="addClass">Add</button></div>');
   }
   Tables.on('classes', drawList);
@@ -101,7 +101,7 @@ const ClassDesk = (A) => {
     const who = (u, i) => `<button type="button" class="btn small cl-who${u.t ? '' : ' warn-text'}" data-cl="who" data-i="${i}" aria-label="Trainer for ${esc(u.n)}: ${u.t ? esc(staffName(u.t)) : 'none'}">${u.t ? esc(staffName(u.t)) : 'Choose a trainer'}</button>`;
     const les = (u, i) => `<select class="cl-les" data-les="${i}" aria-label="Lessons a week, ${esc(u.n)}">${lessonOpts(u.l)}</select>`;
     const list = !D.units.length ? '' : A.wide.matches ? `<div class="m-panel"><table class="mt cl-units"><thead><tr><th>Unit</th><th>Assessed by</th><th>Trainer</th><th>Lessons a week</th><td></td></tr></thead><tbody>${D.units.map((u, i) => `<tr><td><b>${esc(u.n)}</b></td><td class="muted">${KIND[kindOf(u.c)] || ''}</td><td>${who(u, i)}</td><td>${les(u, i)}</td><td class="mt-k">${x(`data-cl="drop" data-i="${i}"`, u.n)}</td></tr>`).join('')}</tbody></table></div>`
-      : `<ul class="mlist m-panel">${D.units.map((u, i) => `<li class="cl-unit"><b>${esc(u.n)}</b>${x(`data-cl="drop" data-i="${i}"`, u.n)}<div>${who(u, i)}${les(u, i)}<span class="muted small">a week</span></div></li>`).join('')}</ul>`;
+      : table('', D.units.map((u, i) => ({ u, i })), [{ h: 'Unit', v: ({ u, i }) => `${esc(u.n)}<span class="cl-unit">${who(u, i)}${les(u, i)}<span class="muted small">a week</span></span>` }, { h: '', c: 'mt-k', v: ({ u, i }) => x(`data-cl="drop" data-i="${i}"`, u.n) }]);
     return `${over.map((t) => `<p class="cl-note">${esc(staffName(t))} would have ${n(t)} lessons a week. The usual most is ${MOST}.</p>`).join('')}${list}<button type="button" class="btn" data-cl="pickUnits">${icon('plus')}${D.units.length || !like() ? 'Add units' : 'Choose the units myself'}</button>`;
   }
   const coming = (d) => d.st.filter((s) => !s.from || s.mv);
@@ -173,7 +173,8 @@ const ClassDesk = (A) => {
         : d.way === 'paste' ? '<label>One student on each line<textarea id="stText" rows="5" placeholder="Admission number, name"></textarea></label><button type="button" class="btn" data-cl="stPaste">Read the list</button>'
           : '<label>The class list from the MIS<input type="file" id="stFile" accept=".pdf,.xlsx,.xlsm,.csv"></label><p class="muted small">PDF, Excel or CSV with admission numbers and names.</p>'}
       <p class="err-text small" role="alert">${esc(d.err)}</p>${d.info ? `<p class="muted small" role="status">${esc(d.info)}</p>` : ''}
-      ${list.length ? `<ul class="mlist m-panel">${few.map((s) => `<li class="ml-row cl-s"><span class="ml-t"><b>${esc(s.n)}</b><small>${esc(s.a)}</small>${s.from ? `<small class="warn-text">${s.mv ? 'Moves from' : 'Already in'} ${esc(s.from)}</small>` : ''}</span>${s.from ? `<button type="button" class="btn small" data-cl="stMove" data-i="${esc(s.a)}">${s.mv ? 'Leave there' : 'Move here'}</button>` : ''}${x(`data-cl="stDrop" data-i="${esc(s.a)}"`, s.n)}</li>`).join('')}</ul>${list.length > few.length ? `<button type="button" class="m-more" data-cl="stAll">Show all ${list.length}</button>` : ''}` : ''}`;
+      ${list.length ? `${table('', few, [{ h: 'Student', t: (s) => s.n, x: (s) => `${esc(s.a)}${s.from ? `<br><span class="warn-text">${s.mv ? 'Moves from' : 'Already in'} ${esc(s.from)}</span>` : ''}` },
+        ...(few.some((s) => s.from) ? [{ h: 'Move', v: (s) => (s.from ? `<button type="button" class="btn small" data-cl="stMove" data-i="${esc(s.a)}">${s.mv ? 'Leave there' : 'Move here'}</button>` : '') }] : []), { h: '', c: 'mt-k', v: (s) => x(`data-cl="stDrop" data-i="${esc(s.a)}"`, s.n) }])}${list.length > few.length ? `<button type="button" class="m-more" data-cl="stAll">Show all ${list.length}</button>` : ''}` : ''}`;
   }
 
   /* ---------- the windows ---------- */
@@ -192,7 +193,7 @@ const ClassDesk = (A) => {
     win('Add', '', `<ul class="mlist m-menu">${item('data-cl="new"', 'plus', 'Class', begun() ? `${esc(D.code || 'A new class')} is not finished` : 'With its units, trainers and students')}${item('data-cl="which" data-i="units"', 'plus', 'Units to a class')}${item('data-cl="which" data-i="stud"', 'add', 'Students to a class')}${item('data-cl="newTrainer"', 'me', 'Trainer')}
       ${hasRole('MIS') ? `${file('classFiles', '.pdf,.xlsx,.xlsm,.csv', 'Class lists', 'From the MIS system: PDF, Excel or CSV')}${file('regFiles', '.xlsx,.xlsm,.csv', 'Registration codes', 'Excel or CSV')}${item('data-set="m-loading"', 'upload', 'Trainer loading', 'The department workbook')}` : ''}</ul>`);
   }
-  const whichList = () => { const hit = words(P.q), l = groups().filter((r) => hit(r.g, ...r.codes)); return panel(l.slice(0, 40).map((r) => line(`data-cl="whichGo" data-i="${esc(r.g)}"`, r.g, dash(plural(r.u, 'unit'), plural(r.n, 'student')))), 'No class matches.'); };
+  const whichList = () => { const hit = words(P.q), l = groups().filter((r) => hit(r.g, ...r.codes)); return l.length ? table('', l.slice(0, 40), [{ h: 'Class', t: (r) => r.g }, { h: 'Units', n: 1, v: (r) => r.u }, { h: 'Students', n: 1, v: (r) => r.n }], { open: (r) => `data-cl="whichGo" data-i="${esc(r.g)}"` }) : none_('No class matches.'); };
   function which(next) { P = { k: 'which', next, q: '' }; panelWin('Which class?', '', `${find_('Find a class')}<div id="clPick">${whichList()}</div>`); }
 
   /* units to add: the ones this course takes come first */
@@ -201,7 +202,7 @@ const ClassDesk = (A) => {
     const hit = words(P.q), mine = (u) => u.courses.some((c) => own.has(c));
     const l = [...P.made, ...data().units.filter((u) => !P.made.some((m) => lower(m.code) === lower(u.code)))].filter((u) => !has.has(lower(u.code)) && hit(u.name, u.code)).sort((a, b) => P.made.includes(b) - P.made.includes(a) || mine(b) - mine(a) || a.name.localeCompare(b.name));
     if (!l.length) return `<div class="m-panel cl-none">${data().units.length ? (P.q ? 'Not in the list. Add it as a new unit.' : 'Every unit in the list is there already.') : navigator.onLine ? 'Reading the unit list…' : 'The unit list needs internet.'}</div>`;
-    return `<ul class="mlist m-panel">${l.slice(0, 60).map((u) => `<li><label class="cl-tick"><input type="checkbox" data-pu="${esc(u.code)}"${P.s.has(u.code) ? ' checked' : ''}><span class="ml-t"><b>${esc(u.name)}</b><small>${esc(dash(u.code, KIND[u.type]))}</small></span>${mine(u) ? `<span class="muted small">${esc(u.courses.find((c) => own.has(c)))}</span>` : ''}</label></li>`).join('')}</ul>${l.length > 60 ? '<p class="muted small">Type to find the others.</p>' : ''}`;
+    return `${table('', l.slice(0, 60), [{ h: 'Unit', t: (u) => u.name, x: (u) => esc(dash(u.code, KIND[u.type], mine(u) && u.courses.find((c) => own.has(c)))) }], { row: () => 'data-pktap', tick: (u) => `<label class="pk-hit"><input type="checkbox" class="pk-box" data-pu="${esc(u.code)}"${P.s.has(u.code) ? ' checked' : ''} aria-label="${esc(u.name)}"></label>` })}${l.length > 60 ? '<p class="muted small">Type to find the others.</p>' : ''}`;
   }
   const usual = (code) => { const l = state.units.filter((u) => lower(u.code) === lower(code)).map((u) => u.lessonsPerWeek || 2); return l.sort((a, b) => l.filter((n) => n === b).length - l.filter((n) => n === a).length)[0] || 2; };
   function unitsWin(g = '', p = null) {
@@ -239,7 +240,7 @@ const ClassDesk = (A) => {
     const code = P.unit.code, was = new Set(state.units.filter((u) => lower(u.code) === lower(code) && u.trainerCode).map((u) => lower(u.trainerCode))), n = lessonsOf(P.row), hit = words(P.q);
     const l = data().staff.filter((s) => lower(s.code) !== lower(P.now) && hit(s.name, s.code)).map((s) => ({ ...s, w: was.has(lower(s.code)), n: n(s.code) })).sort((a, b) => b.w - a.w || a.n - b.n || a.name.localeCompare(b.name));
     if (!l.length) return `<div class="m-panel cl-none">${data().staff.length ? 'No one by that name.' : navigator.onLine ? 'Reading the staff list…' : 'The staff list needs internet.'}</div>`;
-    return `<ul class="mlist m-panel">${l.slice(0, 40).map((s) => `<li class="ml-row"><button type="button" data-cl="pickTr" data-i="${esc(s.code)}"><span class="ml-t"><b>${esc(s.name)}</b><small>${s.w ? 'Teaches this unit' : esc(s.code)}</small></span><span class="cl-load${s.n > MOST ? ' warn-text' : ''}">${s.n} of ${MOST}<i style="--p-w:${Math.min(100, (s.n / MOST) * 100)}%"></i></span></button></li>`).join('')}</ul>${l.length > 40 ? '<p class="muted small">Type to find the others.</p>' : ''}`;
+    return `${table('', l.slice(0, 40), [{ h: 'Trainer', t: (s) => s.name, x: (s) => (s.w ? 'Teaches this unit' : esc(s.code)) }, { h: 'Lessons a week', n: 1, v: (s) => `<span class="cl-load${s.n > MOST ? ' warn-text' : ''}">${s.n} of ${MOST}<i style="--p-w:${Math.min(100, (s.n / MOST) * 100)}%"></i></span>` }], { open: (s) => `data-cl="pickTr" data-i="${esc(s.code)}"` })}${l.length > 40 ? '<p class="muted small">Type to find the others.</p>' : ''}`;
   }
   /** p: { unit: { code, name }, now, row (a class unit that exists) or i (its place in the new class), set (what else was changed in its window) } */
   function trainerWin(p) {
@@ -300,7 +301,7 @@ const ClassDesk = (A) => {
     if (r.err) return `<p class="err-text small">${esc(r.err)}</p>`;
     const n = (code) => r.registers.filter((k) => lower(k.code) === lower(code)).reduce((a, k) => a + k.n, 0), list = (r.taught.length ? r.taught : [{ code: P.now, name: P.row.trainerName, from: '' }]).filter((t) => t.code);
     for (const k of r.registers) if (!list.some((t) => lower(t.code) === lower(k.code))) list.push({ code: k.code, name: k.name, from: null });
-    return list.length ? `<ul class="m-hist m-panel">${list.map((t) => `<li>${esc(t.name)}<small>${esc(dash(t.from ? `From ${fmtShort(t.from)}` : t.from === '' ? 'From the start of the term' : '', n(t.code) && plural(n(t.code), 'saved register'), t.by && t.by !== 'Loading file' && `by ${t.by}`))}</small></li>`).join('')}</ul>` : '<p class="muted small">Nobody yet.</p>';
+    return list.length ? table('', list, [{ h: 'Trainer', t: (t) => t.name, x: (t) => (t.by && t.by !== 'Loading file' ? `Set by ${esc(t.by)}` : '') }, { h: 'From', c: 'nw', v: (t) => (t.from ? esc(fmtShort(t.from)) : t.from === '' ? 'Start of term' : '') }, { h: 'Registers', n: 1, v: (t) => n(t.code) || 0 }]) : '<p class="muted small">Nobody yet.</p>';
   }
   /** What is different in the window now: { lessons, together }. */
   function unitSet() {
@@ -333,8 +334,8 @@ const ClassDesk = (A) => {
     const now = r.now; if (now) patch([now]);
     P = { k: 'first', u: { ...u, v: now?.v }, set };
     const mine = set.remove ? 'Remove it from the class' : dash(set.trainerCode !== undefined && (set.trainerCode ? staffName(set.trainerCode) : 'No trainer'), set.lessons && `${said(set.lessons)} a week`, set.together !== undefined && (set.together ? `With ${set.together}` : 'On its own'));
-    const row = (small, b) => `<li class="ml-row"><span class="ml-t"><small>${esc(small)}</small><b>${esc(b)}</b></span></li>`;
-    panelWin(`${now ? now.by || 'Someone else' : 'Someone'} changed this first`, esc(dash(u.name, u.classCode)), `<ul class="mlist m-panel">${row(now ? `Saved${now.at ? ` ${fmtTime(now.at)}` : ''}` : 'Now', now ? dash(now.trainerName || 'No trainer', `${said(now.lessonsPerWeek)} a week`) : 'Taken off the class')}${row('Your choice', mine)}</ul>
+    const row = (small, b) => `<div><dt>${esc(small)}</dt><dd>${esc(b)}</dd></div>`;
+    panelWin(`${now ? now.by || 'Someone else' : 'Someone'} changed this first`, esc(dash(u.name, u.classCode)), `<dl class="m-facts">${row(now ? `Saved${now.at ? ` ${fmtTime(now.at)}` : ''}` : 'Now', now ? dash(now.trainerName || 'No trainer', `${said(now.lessonsPerWeek)} a week`) : 'Taken off the class')}${row('Your choice', mine)}</dl>
       <div class="win-acts"><button type="button" class="btn primary" data-close>Keep ${now ? 'theirs' : 'it so'}</button>${now ? '<button type="button" class="btn" data-cl="useMine">Use mine</button>' : ''}</div>`);
     pullRoster({ silent: true });
   }
@@ -359,7 +360,8 @@ const ClassDesk = (A) => {
   /* ---------- the page of a class: its units and its students together ---------- */
   function unitsHtml(codes) {
     const list = state.units.filter((u) => codes.includes(u.classCode) || u.classCode.split(/\s*,\s*/).some((c) => codes.includes(c))).sort((a, b) => !!a.trainerCode - !!b.trainerCode || a.name.localeCompare(b.name) || a.classCode.localeCompare(b.classCode)), many = codes.length > 1;
-    return panel(list.map((u) => line(`data-cl="unit" data-i="${esc(`${u.classCode}|${u.code}`)}"`, u.name, dash(many && u.classCode.split(' ').pop(), `${said(u.lessonsPerWeek || 2)} a week`, names(u).length && `with ${names(u).join(', ')}`), u.trainerCode ? `<span>${esc(u.trainerName)}</span>` : '<span class="warn-text">No trainer</span>')), 'No units yet.');
+    return list.length ? table('', list, [{ h: 'Unit', t: (u) => u.name, x: (u) => esc(dash(many && u.classCode.split(' ').pop(), names(u).length && `with ${names(u).join(', ')}`)) }, { h: 'Lessons', n: 1, v: (u) => u.lessonsPerWeek || 2 }, { h: 'Trainer', v: (u) => (u.trainerCode ? esc(u.trainerName) : '<span class="warn-text">No trainer</span>') }],
+      { open: (u) => `data-cl="unit" data-i="${esc(`${u.classCode}|${u.code}`)}"` }) : none_('No units yet.');
   }
   const unitsHead = (g) => `<div class="cl-head"><h3 class="h-sub">Units</h3><button type="button" class="btn small" data-cl="addUnits" data-i="${esc(g)}">${icon('plus')}Add units</button></div>`;
   const studHead = (g, n) => `<div class="cl-head"><h3 class="h-sub">Students${n === undefined ? '' : ` <span class="muted">${n}</span>`}</h3><button type="button" class="btn small" data-cl="addStud" data-i="${esc(g)}">${icon('plus')}Add students</button></div>`;
@@ -376,9 +378,9 @@ const ClassDesk = (A) => {
   const changes = () => PARTS.reduce((n, [k, , , use]) => n + L.d[k].filter((r) => isOn(r, use)).length, 0);
   function compareHtml() {
     const d = L.d; if (!d) return '';
-    const row = (r, use, word) => `<li><label class="cl-tick"><input type="checkbox" data-lk="${esc(r.k)}" data-use="${use}"${isOn(r, use) ? ' checked' : ''}><span class="ml-t"><b>${esc(r.unitName)}</b><small>${esc(dash(r.classCode, r.lessons && `${r.lessons[0]} to ${r.lessons[1]} lessons a week`, r.byHand && r.to && 'set in the app'))}</small></span><span class="cl-to">${r.now && r.to && r.now !== r.to ? `<small class="muted">${esc(r.now)} to</small> ${esc(r.to)}` : esc(r.to || r.now || 'No trainer')}</span></label></li>`;
     const part = ([k, title, word, use]) => { const l = d[k]; if (!l.length) return ''; const few = L.all.has(k) ? l : l.slice(0, 8), on = l.filter((r) => isOn(r, use)).length;
-      return `<div class="cl-head"><h3 class="h-sub">${title} <span class="muted">${l.length}</span></h3><label class="check cl-all"><input type="checkbox" data-lall="${k}"${on === l.length ? ' checked' : ''} aria-label="${word}: all ${l.length}">${word}</label></div><ul class="mlist m-panel">${few.map((r) => row(r, use, word)).join('')}</ul>${l.length > few.length ? `<button type="button" class="m-more" data-cl="lShow" data-i="${k}">Show all ${l.length}</button>` : ''}`; };
+      return `<div class="cl-head"><h3 class="h-sub">${title} <span class="muted">${l.length}</span></h3><label class="check cl-all"><input type="checkbox" data-lall="${k}"${on === l.length ? ' checked' : ''} aria-label="${word}: all ${l.length}">${word}</label></div>${table('', few, [{ h: 'Unit', t: (r) => r.unitName, x: (r) => esc(dash(r.classCode, r.lessons && `${r.lessons[0]} to ${r.lessons[1]} lessons a week`, r.byHand && r.to && 'set in the app')) }, { h: 'Trainer', v: (r) => esc(r.to || r.now || 'No trainer'), x: (r) => (r.now && r.to && r.now !== r.to ? `Now ${esc(r.now)}` : '') }],
+        { row: () => 'data-pktap', tick: (r) => `<label class="pk-hit"><input type="checkbox" class="pk-box" data-lk="${esc(r.k)}" data-use="${use}"${isOn(r, use) ? ' checked' : ''} aria-label="${word}: ${esc(r.unitName)}, ${esc(r.classCode)}"></label>` })}${l.length > few.length ? `<button type="button" class="m-more" data-cl="lShow" data-i="${k}">Show all ${l.length}</button>` : ''}`; };
     const any = PARTS.some(([k]) => d[k].length), n = changes();
     return `<h3 class="h-sub">What will change</h3><p class="muted">${any ? `${d.same ? `${plural(d.same, 'unit')} ${d.same === 1 ? 'is' : 'are'} the same. ` : ''}${d.first ? '' : 'Nothing is removed unless you tick it.'}` : 'Nothing: everything in this file is there already.'}</p>${PARTS.map(part).join('')}
       ${L.drop.size ? '<p class="muted small">Registers and marks of a removed unit are kept. A class left with no units is archived.</p>' : ''}${any ? `<div class="cl-foot"><span>${n ? plural(n, 'change') : 'Nothing ticked'}</span><button type="button" class="btn primary" id="uploadLoading"${n ? '' : ' disabled'}>Save</button></div>` : ''}`;

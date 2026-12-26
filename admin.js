@@ -15,8 +15,6 @@ const Admin = (() => {
   const ROLE_LABEL = { TRAINER: 'Trainer', HOD: 'HOD', MIS: 'MIS Officer', IAO: 'Internal Assessment Officer', EAO: 'External Assessment Officer', GUEST: 'Guest (practical marks)' };
   const boss = () => hasRole('HOD') || hasRole('MIS');
   let loadingPreview = null;
-  const secOpen = new Set();   // which folded-away parts the person has opened, so a refresh keeps them as they were
-  const fold = (key, label, inner) => `<details class="fold" data-sec="${key}"${secOpen.has(key) ? ' open' : ''}><summary>${label}</summary>${inner}</details>`;
   const classImports = [];
 
   /* ---------- small pieces ---------- */
@@ -40,18 +38,8 @@ const Admin = (() => {
   const waitRows = (n = 6) => `<div class="m-wait" aria-busy="true"><span class="sr" role="status">Loading</span>${'<i></i>'.repeat(n)}</div>`;
   const failedBox = (e, what) => `<div class="m-failed"><p class="err-text">${esc(e)}</p><button type="button" class="btn small" data-act="${what}">Try again</button></div>`;
   const wide = matchMedia('(min-width: 760px)');
-  /** One list everywhere: a table with headings that sort on a computer, rows on a phone.
-   *  cols: { k (its key in the order), h, v(row) as html, n (a number: on the right) }; the first is the name, which opens the row.
-   *  o: { open(row) -> attributes, tick(row) -> a tick box or '', sub(row) and right(row) for a phone, row(row) -> extra attributes } */
-  function table(key, list, cols, o) {
-    const ticks = o.tick && list.some((r) => o.tick(r)), t = (r) => (ticks ? o.tick(r) || '<span class="pk-hit"></span>' : '');
-    if (!wide.matches) {
-      return `<ul class="mlist m-panel">${list.map((r) => { const h = o.open ? line(o.open(r), cols[0].t(r), o.sub(r), o.right?.(r) || '', t(r))
-        : `<li class="ml-row">${t(r)}<span class="ml-t"><b>${esc(cols[0].t(r))}</b><small>${esc(o.sub(r))}</small></span><span class="ml-v">${o.right?.(r) || ''}</span></li>`; return o.row ? h.replace('<li class="ml-row"', `<li ${o.row(r)}`) : h; }).join('')}</ul>`;
-    }
-    return `<div class="m-panel"><table class="mt"><thead><tr>${ticks ? '<td class="mt-k"></td>' : ''}${cols.map((c) => (key && c.k ? Tables.th(key, c.k, c.h, c.n ? 'num' : '') : `<th${c.n ? ' class="num"' : ''}>${c.h}</th>`)).join('')}</tr></thead>
-      <tbody>${list.map((r) => `<tr${o.row ? ` ${o.row(r)}` : o.open ? ' class="mt-row"' : ''}>${ticks ? `<td class="mt-k">${t(r)}</td>` : ''}${cols.map((c, i) => (i ? `<td${c.n ? ' class="num"' : ''}>${c.v(r)}</td>` : `<td>${o.open ? `<button type="button" class="mt-go" ${o.open(r)}>${esc(c.t(r))}</button>` : `<b>${esc(c.t(r))}</b>`}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
-  }
+  /** Every list here: the shared table (tables.js), sorted under `key`. */
+  const table = (key, list, cols, o = {}) => Tables.grid(list, cols, { key, ...o });
 
   /* ---------- what is read from the server, kept on this device ---------- */
   const cache = {};                                   // key -> what the server said last
@@ -151,7 +139,7 @@ const Admin = (() => {
   const head = (title, right = FRESHBTN) => `<div class="m-head"><h2>${title}</h2>${right}</div>`;
   const page = (id, title, inner, right) => `<section class="msec" id="${id}" aria-label="${title}" hidden>${head(title, right)}<div class="m-body">${inner}</div></section>`;
   const setPage = (id, inner) => `<section class="msec m-set" id="${id}" aria-label="${SET_NAME[id]}" hidden><div class="m-head"><button type="button" class="m-backto" data-act="back">${BACK}Setup</button>${SET_NEEDS[id] ? FRESHBTN : ''}</div>
-    <h2 class="m-name" tabindex="-1">${SET_NAME[id]}</h2><div class="m-body${['m-units', 'm-registers', 'm-history'].includes(id) ? '' : ' card'}">${inner}</div></section>`;
+    <h2 class="m-name" tabindex="-1">${SET_NAME[id]}</h2><div class="m-body${['m-loading', 'm-backup', 'm-drive'].includes(id) ? ' card' : ''}">${inner}</div></section>`;
   const allowed = () => boss() || hasRole('IAO');
 
   /** A tab with parts of its own: its name, Add, and the parts. */
@@ -281,7 +269,7 @@ const Admin = (() => {
     if (done) { toast(`${plural(done, 'change')} saved`, 'ok'); pullRoster({ silent: true }); load('staff', true); stale('grp'); if (saving.s === 'wait') saving.s = ''; }
     redraw();
   }
-  const waitingWin = () => win('Changes not sent yet', '', `<ul class="mlist m-plain">${waiting().map((w) => `<li class="ml-row"><span class="ml-t"><b>${esc(w.name)}</b><small>${esc(w.said)}</small>${w.error ? `<small class="err-text">${esc(w.error)}</small>` : ''}</span></li>`).join('')}</ul>
+  const waitingWin = () => win('Changes not sent yet', '', `${table('', waiting(), [{ h: 'Name', t: (w) => w.name }, { h: 'Change', v: (w) => esc(w.said), x: (w) => (w.error ? `<span class="err-text">${esc(w.error)}</span>` : '') }])}
     <div class="win-acts"><button type="button" class="btn primary" data-act="waitSend">Try again</button><button type="button" class="btn danger-text" data-act="waitDrop">Leave them out</button></div>`);
 
   /* ---------- Home: what is waiting, and the latest changes ---------- */
@@ -301,7 +289,7 @@ const Admin = (() => {
     if (b) row(b.c, 'Backup needs a look', 'data-set="m-backup"', b.small);
     if (hasRole('MIS') && !state.meta.term && state.classes.length + state.units.length === 0 && at.requests) row('a', 'Set up the term, then the trainer loading', 'data-set="m-term"');
     const miss = keys.filter((k) => errs[k] && !cache[k]);
-    const recent = boss() ? `<h3 class="h-sub">Latest changes</h3>${cache.recent ? (cache.recent.length ? `<div class="m-panel">${historyList(cache.recent)}</div><button type="button" class="m-more" data-set="m-history">See all changes</button>` : '<p class="muted">No changes yet.</p>') : errs.recent ? `<p class="muted">Could not be read.</p>` : waitRows(3)}` : '';
+    const recent = boss() ? `<h3 class="h-sub">Latest changes</h3>${cache.recent ? (cache.recent.length ? `${historyList(cache.recent)}<button type="button" class="m-more" data-set="m-history">See all changes</button>` : '<p class="muted">No changes yet.</p>') : errs.recent ? `<p class="muted">Could not be read.</p>` : waitRows(3)}` : '';
     fill('m-home', `${miss.length ? failedBox(`Not everything could be read. ${errs[miss[0]]}`, 'fresh') : ''}${rows.length ? `<ul class="mlist m-panel">${rows.join('')}</ul>` : miss.length || ready.length < keys.length ? waitRows(3) : `<div class="m-panel m-good">${svg('M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M8 12.200l2.800 2.800L16 9.500')}<b>You are up to date</b></div>`}${recent}`);
   }
 
@@ -338,7 +326,7 @@ const Admin = (() => {
     const WORD = { 'upload loading': 'Trainer loading uploaded', 'save term': 'Term saved', 'close term': 'Term closed', units: 'Unit types set', 'archive class': 'Class archived', 'restore class': 'Class brought back', 'delete class': 'Class deleted', 'class export': 'Class copied to a file', 'registration codes': 'Registration codes saved' };
     return `${WORD[a] || upper(a)}${d ? `: ${d}` : ''}`;
   }
-  const historyList = (list, own) => `<ul class="m-hist">${list.map((h) => `<li>${esc(told(h, own))}<small>${esc(dash(h.by, fmtTime(h.at)))}</small></li>`).join('')}</ul>`;
+  const historyList = (list, own) => table('', list, [{ h: 'Change', c: 'mt-txt', v: (h) => esc(told(h, own)) }, { h: 'By', p: 0, v: (h) => esc(h.by) }, { h: 'When', c: 'nw', v: (h) => esc(fmtTime(h.at)) }], { sub: (h) => h.by });
   const hs = { q: '', kind: '', list: null, more: false, next: 0, err: '', seq: 0 };
   const HS_KIND = [['approvals', 'Approvals'], ['students', 'Students'], ['staff', 'Staff'], ['classes', 'Classes and term'], ['setup', 'Backup and settings']];
   const historyHtml = () => `<div class="list-tools hs-tools"><input type="search" id="hsSearch" placeholder="Find a name, class or change" aria-label="Find a name, class or change" value="${esc(hs.q)}">
@@ -356,13 +344,13 @@ const Admin = (() => {
   function drawHistory(going = false) {
     const el = $('#hsList'); if (!el) return;
     el.innerHTML = hs.err ? failedBox(hs.err, 'histAgain') : going && !hs.list ? waitRows() : !hs.list?.length ? `<p class="muted">${hs.q || hs.kind ? 'Nothing matches.' : 'No changes yet.'}</p>`
-      : `<div class="m-panel${going ? ' m-dim' : ''}">${historyList(hs.list)}</div>${hs.more ? '<button type="button" class="btn m-later" data-act="histMore">Show earlier changes</button>' : ''}`;
+      : `<div${going ? ' class="m-dim"' : ''}>${historyList(hs.list)}</div>${hs.more ? '<button type="button" class="btn m-later" data-act="histMore">Show earlier changes</button>' : ''}`;
   }
   /** The History tab of one page. */
   function recHistory(r, about, ids) {
     const h = r.hist;
     if (!h && navigator.onLine) { r.hist = { going: true }; api('history', { about, ids }).then(need).then((x) => { r.hist = x; }, (e) => { r.hist = { err: e.message }; }).finally(() => { if (rec() === r) drawRec(); }); }
-    return !h ? (navigator.onLine ? waitRows(4) : '<p class="muted">History needs internet.</p>') : h.going ? waitRows(4) : h.err ? failedBox(h.err, 'recHist') : h.list.length ? `<div class="m-panel">${historyList(h.list, about !== 'class')}</div>${h.more ? '<p class="muted small">Earlier changes are under Setup, History.</p>' : ''}` : '<p class="muted">No changes recorded.</p>';
+    return !h ? (navigator.onLine ? waitRows(4) : '<p class="muted">History needs internet.</p>') : h.going ? waitRows(4) : h.err ? failedBox(h.err, 'recHist') : h.list.length ? `${historyList(h.list, about !== 'class')}${h.more ? '<p class="muted small">Earlier changes are under Setup, History.</p>' : ''}` : '<p class="muted">No changes recorded.</p>';
   }
 
   /* ---------- the page of one thing ---------- */
@@ -444,8 +432,8 @@ const Admin = (() => {
     const any = apFound('');
     status('apKind', kinds.map(([k, l, c]) => [k, l, c, any.filter((x) => x.k === k).length]), ap.k);
     const list = Tables.sort('approvals', apFound(Picks.only('ap') ? 'picked' : ap.k), { name: (x) => x.name, k: (x) => KIND[x.k], cls: (x) => x.cls, who: (x) => x.who, at: (x) => x.at }, '-at');
-    const cols = [{ k: 'name', h: 'Name', t: (x) => x.name }, { k: 'k', h: 'Kind', v: (x) => KIND[x.k] }, { k: 'cls', h: 'Class', v: (x) => esc(x.cls) }, { k: 'who', h: 'From', v: (x) => esc(x.who) }, { k: 'at', h: 'Sent', v: (x) => esc(fmtShort(x.at)) }, ...(ap.st ? [{ h: 'Now', v: (x) => esc(x.said) }] : [])];
-    put($('#apList'), list.length ? table('approvals', Tables.slice('approvals', list), cols, { open: (x) => go('ap', x.id), sub: (x) => dash(KIND[x.k], x.cls, x.who), right: (x) => esc(ap.st ? x.said : fmtShort(x.at)), tick: (x) => (x.st === 'wait' ? Picks.box('ap', x.id, `${x.name}, ${x.cls}`) : '') }) + Tables.bar('approvals', list)
+    const cols = [{ k: 'name', h: 'Name', t: (x) => x.name }, { k: 'k', h: 'Kind', p: 0, v: (x) => KIND[x.k] }, { k: 'cls', h: 'Class', p: 0, v: (x) => esc(x.cls) }, { k: 'who', h: 'From', p: 0, v: (x) => esc(x.who) }, { k: 'at', h: 'Sent', p: ap.st ? 0 : 1, c: 'nw', v: (x) => esc(fmtShort(x.at)) }, ...(ap.st ? [{ h: 'Now', v: (x) => esc(x.said) }] : [])];
+    put($('#apList'), list.length ? table('approvals', Tables.slice('approvals', list), cols, { open: (x) => go('ap', x.id), sub: (x) => dash(KIND[x.k], x.cls, x.who), tick: (x) => (x.st === 'wait' ? Picks.box('ap', x.id, `${x.name}, ${x.cls}`) : '') }) + Tables.bar('approvals', list)
       : `<p class="muted">${ap.q || ap.cls || ap.unit || ap.who || ap.k ? 'Nothing matches.' : ap.st ? 'Nothing here.' : 'Nothing is waiting for you.'}</p>`);
     Picks.sync();
   }
@@ -572,9 +560,9 @@ const Admin = (() => {
     const list = Tables.sort('overview', ovRows(Picks.only('cu') ? 'picked' : ov.show).sort((a, b) => a.classCode.localeCompare(b.classCode) || String(a.unitName).localeCompare(String(b.unitName))),
       { behind: (r) => (isBehind(r) ? r.due - r.lessons : 0), cls: (r) => r.classCode, unit: (r) => r.unitName, code: (r) => r.unitCode, trainer: (r) => r.trainerName, last: (r) => r.last || '0', pct: (r) => r.pct }, plain ? 'cls' : '-behind');
     const marked = (r) => `<span${isBehind(r) ? ' class="warn-text"' : ''}>${r.lessons} of ${r.due}</span>`;
-    const cols = [{ k: 'unit', h: 'Unit', t: (r) => r.unitName || r.unitCode }, { k: 'cls', h: 'Class', v: (r) => esc(r.classCode) }, { k: 'trainer', h: 'Trainer', v: (r) => esc(r.trainerName || 'No trainer') },
-      ...(plain ? [{ k: 'code', h: 'Code', v: (r) => esc(r.unitCode) }] : [{ k: 'last', h: 'Last marked', v: (r) => (r.last ? esc(fmtShort(r.last)) : 'Not yet') }, { k: 'pct', h: 'Attendance', n: 1, v: (r) => (r.pct === null ? '–' : `${r.pct}%`) }, { k: 'behind', h: 'Marked', n: 1, v: marked }])];
-    put(el, list.length ? table('overview', Tables.slice('overview', list), cols, { open: (r) => go('unit', ovKey(r)), sub: (r) => dash(r.classCode, r.trainerName || 'no trainer'), right: (r) => (plain ? '' : `<span>${marked(r)}${isBehind(r) ? `<small>${r.due - r.lessons} behind</small>` : ''}</span>`), tick: boxes ? (r) => Picks.box('cu', ovKey(r), `${r.unitName}, ${r.classCode}`) : null }) + Tables.bar('overview', list)
+    const cols = [{ k: 'unit', h: 'Unit', t: (r) => r.unitName || r.unitCode }, { k: 'cls', h: 'Class', p: plain ? 1 : 0, v: (r) => esc(r.classCode) }, { k: 'trainer', h: 'Trainer', p: 0, v: (r) => esc(r.trainerName || 'No trainer') },
+      ...(plain ? [{ k: 'code', h: 'Code', p: 0, v: (r) => esc(r.unitCode) }] : [{ k: 'last', h: 'Last marked', p: 0, v: (r) => (r.last ? esc(fmtShort(r.last)) : 'Not yet') }, { k: 'pct', h: 'Attendance', p: 0, n: 1, v: (r) => (r.pct === null ? '–' : `${r.pct}%`) }, { k: 'behind', h: 'Marked', n: 1, v: marked, s: (r) => (isBehind(r) ? `${r.due - r.lessons} behind` : '') }])];
+    put(el, list.length ? table('overview', Tables.slice('overview', list), cols, { open: (r) => go('unit', ovKey(r)), sub: (r) => dash(!plain && r.classCode, r.trainerName || 'no trainer'), tick: boxes ? (r) => Picks.box('cu', ovKey(r), `${r.unitName}, ${r.classCode}`) : null }) + Tables.bar('overview', list)
       : `<p class="muted">${ov.show === 'behind' && !ov.q && !ov.cls && !ov.who ? 'Nobody is behind.' : 'Nothing matches.'}</p>`);
     Picks.sync();
   }
@@ -602,7 +590,7 @@ const Admin = (() => {
       body = ovPlain() ? '' : facts([['Lessons marked', `<span${isBehind(row) ? ' class="warn-text"' : ''}>${row.lessons} of ${row.due}</span>`], ['Last marked', row.last ? esc(fmtShort(row.last)) : 'Not yet'], ['Attendance', row.pct === null ? 'None yet' : `${row.pct}%`], ['Term register', row.signoff ? esc(SIGNED[row.signoff] || row.signoff) : 'Not sent']]);
       if (!ovTerm && !state.reportTerm) body += recPart(recRead(r, 'rep', () => reportFor(cls, unit)), ({ r: rep }) => {
         const list = rep.list.map((x) => ({ ...x, p: pctOf(x) })).sort((a, b) => (a.p ?? 101) - (b.p ?? 101) || a.name.localeCompare(b.name));
-        return list.length ? table('', list, [{ h: 'Student', t: (x) => x.name }, { h: 'Admission no.', v: (x) => esc(x.admNo) }, { h: 'Attendance', n: 1, v: (x) => meter(x.p) }], { open: (x) => go('stu', x.admNo), sub: (x) => x.admNo, right: (x) => meter(x.p) }) : '<p class="muted">No students in this class yet.</p>';
+        return list.length ? table('', list, [{ h: 'Student', t: (x) => x.name }, { h: 'Admission no.', p: 0, v: (x) => esc(x.admNo) }, { h: 'Attendance', n: 1, v: (x) => meter(x.p) }], { open: (x) => go('stu', x.admNo), sub: (x) => x.admNo }) : '<p class="muted">No students in this class yet.</p>';
       });
     }
     return { title: row.unitName || row.unitCode, sub: esc(dash(cls, unit, row.trainerName || 'no trainer')), tabs, tab, body,
@@ -642,9 +630,9 @@ const Admin = (() => {
     status('phoneStatus', [['none', 'No phone', 'a', none], ['set', 'Phone set up', 'g', any.length - none]], people.show);
     put($('#stuAlso'), only ? '' : also(people.q, 'stu'));
     const list = Tables.sort('phones', pupilList(only ? 'picked' : people.show, every), { name: (p) => p.name, adm: (p) => p.admNo, cls: (p) => p.classCode, seen: (p) => p.phone?.lastSeen }, 'name');
-    const none_ = '<span class="warn-text">No phone</span>', cols = [{ k: 'name', h: 'Name', t: (s) => s.name }, { k: 'adm', h: 'Admission no.', v: (s) => esc(s.admNo) }, { k: 'cls', h: 'Class', v: (s) => esc(s.left ? `${s.classCode} (left)` : s.classCode) },
+    const none_ = '<span class="warn-text">No phone</span>', cols = [{ k: 'name', h: 'Name', t: (s) => s.name }, { k: 'adm', h: 'Admission no.', p: 0, v: (s) => esc(s.admNo) }, { k: 'cls', h: 'Class', p: 0, v: (s) => esc(s.left ? `${s.classCode} (left)` : s.classCode) },
       { k: 'seen', h: 'Phone', v: (s) => (s.phone ? `Used ${esc(fmtShort(s.phone.lastSeen))}` : s.help ? 'Has a helper' : none_) }];
-    put(box, list.length ? table('phones', Tables.slice('phones', list), cols, { open: (s) => go('stu', s.admNo), sub: (s) => dash(s.classCode, s.admNo, s.left && 'not on a list'), right: (s) => (s.phone ? '' : s.help ? '<span class="muted">Has a helper</span>' : none_), tick: (s) => (s.phone && (people.show === 'set' || only || Picks.size('phone')) ? Picks.box('phone', s.admNo, s.name) : '') }) + Tables.bar('phones', list)
+    put(box, list.length ? table('phones', Tables.slice('phones', list), cols, { open: (s) => go('stu', s.admNo), sub: (s) => dash(s.classCode, s.admNo, s.left && 'not on a list'), tick: (s) => (s.phone && (people.show === 'set' || only || Picks.size('phone')) ? Picks.box('phone', s.admNo, s.name) : '') }) + Tables.bar('phones', list)
       : every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-act="addMenu">Add</button>' : ''}</div>`);
     Picks.sync();
   }
@@ -656,10 +644,10 @@ const Admin = (() => {
   /** Searching one list also finds people and classes that are on another (MIS Officer). */
   function also(q, here) {
     if (!q.trim() || !hasRole('MIS')) return '';
-    const hit = words(q), out = [], some = (id, title, rows, one) => { if (rows.length) out.push(`<h3 class="h-sub">${title}</h3><ul class="mlist m-panel">${rows.slice(0, 3).map(one).join('')}</ul>${rows.length > 3 ? `<button type="button" class="m-more" data-mgo="${id}" data-q="${esc(q)}">Show all ${rows.length}</button>` : ''}`); };
-    if (here !== 'sta') some('m-staff', 'Staff', (cache.staff?.list || []).filter((s) => hit(s.name, s.code)), (s) => line(go('sta', s.code), s.name, staffSub(s)));
-    if (here !== 'cls') some('m-classes', 'Classes', Desk.groups().filter((x) => hit(x.g, ...x.codes)), (x) => line(go('cls', x.g), x.g, plural(x.n, 'student')));
-    if (here !== 'stu' && cache.phones) some('m-phones', 'Students', pupils().filter((s) => hit(s.name, s.admNo, s.classCode)), (s) => line(go('stu', s.admNo), s.name, `${s.classCode} - ${s.admNo}`));
+    const hit = words(q), out = [], some = (id, title, rows, attr, name, small) => { if (rows.length) out.push(`${table('', rows.slice(0, 3), [{ h: title, t: name, x: (r) => esc(small(r)) }], { open: attr })}${rows.length > 3 ? `<button type="button" class="m-more" data-mgo="${id}" data-q="${esc(q)}">Show all ${rows.length}</button>` : ''}`); };
+    if (here !== 'sta') some('m-staff', 'Staff', (cache.staff?.list || []).filter((s) => hit(s.name, s.code)), (s) => go('sta', s.code), (s) => s.name, staffSub);
+    if (here !== 'cls') some('m-classes', 'Classes', Desk.groups().filter((x) => hit(x.g, ...x.codes)), (x) => go('cls', x.g), (x) => x.g, (x) => plural(x.n, 'student'));
+    if (here !== 'stu' && cache.phones) some('m-phones', 'Students', pupils().filter((s) => hit(s.name, s.admNo, s.classCode)), (s) => go('stu', s.admNo), (s) => s.name, (s) => `${s.classCode} - ${s.admNo}`);
     return out.length ? `<div class="m-also" aria-label="Also found">${out.join('')}</div>` : '';
   }
 
@@ -696,7 +684,7 @@ const Admin = (() => {
     const poe = (u) => { const n = {}; for (const st of Object.values(u.poe)) n[st] = (n[st] || 0) + 1; return ['approved', 'submitted', 'returned'].filter((k) => n[k]).map((k) => `${n[k]} ${POE_SAID[k]}`).join(', ') || '–'; };
     const cols = [...new Set(units.flatMap((u) => Object.keys(u.marks)))], used = cols.filter((c) => units.some((u) => u.marks[c] !== null && u.marks[c] !== undefined));
     const said = (u) => dash(used.filter((c) => c in u.marks).map((c) => `${MARKNAME(c, u.type)} ${u.marks[c] ?? '–'}`).join(', '), poe(u) !== '–' && `POE ${poe(u)}`) || 'No marks or POE yet';
-    return `<div class="m-units">${table('', units, [{ h: 'Unit', t: (u) => u.unitName }, { h: 'Attendance', n: 1, v: (u) => meter(u.att) }, ...used.map((c) => ({ h: c.toUpperCase().replace(/(\D)(\d)$/, '$1 $2'), n: 1, v: (u) => u.marks[c] ?? '–' })), { h: 'POE', v: (u) => poe(u) }], { open: (u) => go('unit', `${u.classCode}|${u.unitCode}`), sub: said, right: (u) => meter(u.att) })}</div>`;
+    return `<div class="m-units">${table('', units, [{ h: 'Unit', t: (u) => u.unitName }, { h: 'Attendance', n: 1, v: (u) => meter(u.att) }, ...used.map((c) => ({ p: 0, h: c.toUpperCase().replace(/(\D)(\d)$/, '$1 $2'), n: 1, v: (u) => u.marks[c] ?? '–' })), { h: 'POE', p: 0, v: (u) => poe(u) }], { open: (u) => go('unit', `${u.classCode}|${u.unitCode}`), sub: said })}</div>`;
   }
   /** A change to a student: seen here at once, sent now or when there is internet. */
   function changeStudent(s, patch, back, said) {
@@ -741,8 +729,8 @@ const Admin = (() => {
     put($('#staAlso'), Picks.only('staff') ? '' : also(staffQ, 'sta'));
     const list = Tables.sort('staff', staffFound(Picks.only('staff') ? 'picked' : staffShow), { name: (s) => `${s.active ? 0 : 1}${s.name}`, code: (s) => s.code, role: (s) => `${s.active ? 0 : 1}${rank(s)}${s.name}`, pin: (s) => ({ nopin: 0, ended: 1, ok: 2, off: 3 }[staffKind(s)]) }, 'name');
     const now = (s) => { const k = staffKind(s); return `<span class="${k === 'ok' ? '' : k === 'off' ? 'muted' : k === 'nopin' && !def ? 'err-text' : 'warn-text'}">${SKIND[k]}</span>`; };
-    put($('#staffList'), list.length ? table('staff', Tables.slice('staff', list), [{ k: 'name', h: 'Name', t: (s) => s.name }, { k: 'code', h: 'Staff code', v: (s) => esc(s.code) }, { k: 'role', h: 'Role', v: (s) => esc(dash(rolesSaid(s), s.endsOn && s.endsOn >= todayISO() && `until ${fmtShort(s.endsOn)}`)) }, { k: 'pin', h: 'Sign-in', v: now }],
-      { open: (s) => go('sta', s.code), sub: staffSub, right: (s) => (staffKind(s) === 'ok' ? '' : now(s)), tick: (s) => (notMe(s) ? Picks.box('staff', s.code, s.name) : '') }) + Tables.bar('staff', list) : '<p class="muted">No staff member matches.</p>');
+    put($('#staffList'), list.length ? table('staff', Tables.slice('staff', list), [{ k: 'name', h: 'Name', t: (s) => s.name }, { k: 'code', h: 'Staff code', p: 0, v: (s) => esc(s.code) }, { k: 'role', h: 'Role', p: 0, v: (s) => esc(dash(rolesSaid(s), s.endsOn && s.endsOn >= todayISO() && `until ${fmtShort(s.endsOn)}`)) }, { k: 'pin', h: 'Sign-in', v: now }],
+      { open: (s) => go('sta', s.code), sub: staffSub, tick: (s) => (notMe(s) ? Picks.box('staff', s.code, s.name) : '') }) + Tables.bar('staff', list) : '<p class="muted">No staff member matches.</p>');
     Picks.sync();
   }
   Tables.on('staff', drawStaff);
@@ -821,10 +809,15 @@ const Admin = (() => {
     if (classImports.length && !$('#classImports').childElementCount) drawImports();
     Desk.drawList();
     const arch = hasRole('MIS') ? archivedGroups() : [];
-    put($('#clsMore'), arch.length ? fold('archived', `Archived classes (${arch.length})`, `<ul class="mlist archived-list">${arch.map((g) => `<li><span><b>${esc(g.label)}</b>
-          <small>${plural(g.students, 'student')} - archived ${esc(fmtShort(g.at))}${g.by ? ' by ' + esc(g.by) : ''}</small></span>
-          <span class="st-actions"><button type="button" class="btn small" data-restore="${esc(g.label)}">Bring back</button>
-          <button type="button" class="btn small danger" data-delete="${esc(g.label)}">Delete…</button></span></li>`).join('')}</ul>`) : '');
+    put($('#clsMore'), arch.length ? `<ul class="mlist m-panel">${line(go('arch', 'all'), 'Archived classes', '', String(arch.length))}</ul>` : '');
+  }
+  REC.arch = { keys: [], draw: () => {
+    const l = archivedGroups();
+    return { title: 'Archived classes', body: l.length ? table('', l, [{ h: 'Class', t: (g) => g.label }, { h: 'Students', n: 1, v: (g) => g.students }, { h: 'Archived', c: 'nw', v: (g) => esc(fmtShort(g.at)) }, { h: 'By', p: 0, v: (g) => esc(g.by || '') }], { open: (g) => `data-arch="${esc(g.label)}"` })
+      : '<p class="muted">No archived classes.</p>' };
+  } };
+  function archWin(g) {
+    if (g) win(g.label, '', `${facts([['Students', g.students], ['Archived', esc(fmtShort(g.at))], g.by && ['By', esc(g.by)]])}<div class="win-acts"><button type="button" class="btn primary" data-restore="${esc(g.label)}">Bring back</button><button type="button" class="btn danger-text" data-delete="${esc(g.label)}">Delete class</button></div>`);
   }
   const drawImports = () => { const el = $('#classImports'); if (el) el.innerHTML = classImports.map(importCard).join(''); };
   const grp = { q: '', conn: '' };
@@ -832,8 +825,8 @@ const Admin = (() => {
   const grpHit = (s) => { if (Picks.only('stu')) return Picks.has('stu', s.admNo); return (!grp.conn || (grp.conn === 'yes') === !!s.connected) && words(grp.q)(s.name, s.admNo); };
   function grpHtml(list) {
     const shown = list.filter(grpHit), streams = new Set(list.map((s) => s.classCode)).size > 1, mis = hasRole('MIS'), gone = (s) => (s.status !== 'active' ? goneSaid(s.status) : ''), mail = (s) => (s.connected ? 'Connected' : '<span class="warn-text">Not connected</span>');
-    return `${shown.length ? table('', shown, [{ h: 'Name', t: (s) => s.name }, { h: 'Admission no.', v: (s) => esc(dash(s.admNo, gone(s))) }, ...(streams ? [{ h: 'Stream', v: (s) => esc(s.classCode) }] : []), { h: 'College email', v: mail }],
-      { open: (s) => go('stu', s.admNo), sub: (s) => dash(streams && s.classCode, s.admNo, s.rep && 'class rep', gone(s)), right: (s) => (s.connected ? '' : '<span class="muted">No email</span>'), tick: mis ? (s) => Picks.box('stu', s.admNo, s.name) : null }) : `<p class="muted">${list.length ? 'No student matches.' : 'No students yet.'}</p>`}`;
+    return `${shown.length ? table('', shown, [{ h: 'Name', t: (s) => s.name }, { h: 'Admission no.', p: 0, v: (s) => esc(dash(s.admNo, gone(s))) }, ...(streams ? [{ h: 'Stream', p: 0, v: (s) => esc(s.classCode) }] : []), { h: 'College email', v: mail }],
+      { open: (s) => go('stu', s.admNo), sub: (s) => dash(streams && s.classCode, s.admNo, s.rep && 'class rep', gone(s)), tick: mis ? (s) => Picks.box('stu', s.admNo, s.name) : null }) : `<p class="muted">${list.length ? 'No student matches.' : 'No students yet.'}</p>`}`;
   }
   /** For the search box on a class's page: how many students are shown. */
   function grpCount() { return (grpNow() || []).filter(grpHit).length;
@@ -884,7 +877,7 @@ const Admin = (() => {
       stale('grp'); toast(on ? `${label} archived` : `${label} is back`, 'ok');
       closeDialog();
       await pullRoster({ silent: true });
-      if (on && rec()?.k === 'cls') goBack(); else drawClasses();
+      if (on && rec()?.k === 'cls') goBack(); else redraw();
       load('recent', true);
     } catch (e) { toast(e.message, 'err'); }
   }
@@ -892,8 +885,8 @@ const Admin = (() => {
     dialog(`<div class="scan-head"><strong>Delete ${esc(g.label)} for good</strong><button type="button" class="btn small ghost" data-close>Cancel</button></div>
       <p>This removes ${esc(g.label)} from the database: its ${plural(g.students, 'student')}, loading in every term, registers, QR check-ins, marks, sign-offs and evidence records.</p>
       <p><b>The Google Drive copies stay</b> (attendance sheets, marksheets and the students' evidence files). A file with everything being deleted is saved to this device first.</p>
-      <label>Type <b>${esc(g.label)}</b> to confirm<input id="delConfirm" autocomplete="off"></label>
-      <button type="button" class="btn danger solid" data-delete-go="${esc(g.label)}">Save a copy and delete</button>`);
+      <label>Type <b>${esc(g.label)}</b> to confirm<input id="delConfirm" autocomplete="off" data-match="${esc(g.label)}"></label>
+      <button type="button" class="btn danger solid" data-delete-go="${esc(g.label)}" data-matched disabled>Save a copy and delete</button>`);
   }
   async function deleteGroup(label) {
     const g = archivedGroups().find((x) => x.label === label); if (!g) return;
@@ -908,40 +901,43 @@ const Admin = (() => {
       toast(`${label} deleted. The copy is in this device's downloads.`, 'ok');
       closeDialog();
       await pullRoster({ silent: true });
-      drawClasses();
+      redraw();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = 'Save a copy and delete'; }
   }
 
   /* ---------- uploads: a class list, the registration codes; each is checked before anything is saved ---------- */
-  const all_ = (label, list, one, c = '') => (list.length ? `<details class="fold im-more"><summary${c ? ` class="${c}"` : ''}><span>${label}</span></summary><ul class="im-list">${list.map((x) => `<li>${one(x)}</li>`).join('')}</ul></details>` : '');
-  const who = (x) => `${esc(x.name)} <small>${esc(x.admNo)}</small>`;
+  /** What each part of a check holds: its name, who is in it, and what the window says of each. */
+  const IM = { added: ['New', 'Class', (x) => x.classCode], confirmed: ['Added by trainers, now confirmed'], back: ['Back for this term'], moved: ['From another class', 'Move', (x) => `${x.from} to ${x.to}`],
+    renamed: ['Spelt another way', 'In the file', (x) => x.name], missing: ['Not in this file', 'Class', (x) => x.classCode] };
+  function importWin(i, k) {
+    const imp = classImports[i], list = imp.diff[k], [title, h, v] = IM[k];
+    win(title, k === 'missing' ? 'Tick anyone who has left.' : '', `<div data-imp="${i}">${table('', list, [{ h: 'Student', t: (x) => x.old || x.name, x: (x) => esc(x.admNo || '') }, ...(h ? [{ h, v: (x) => esc(v(x)) }] : [])],
+      { row: () => 'data-pktap', tick: (x) => (k === 'missing' ? `<label class="pk-hit"><input type="checkbox" class="pk-box wd" value="${esc(x.admNo)}" aria-label="${esc(x.name)} has left"${imp.withdraw.includes(x.admNo) ? ' checked' : ''}></label>` : '') })}
+      ${k === 'renamed' ? `<label class="check"><input type="checkbox" class="useNew"${imp.useNewNames ? ' checked' : ''}> Use the spelling in this file</label>` : ''}</div><button type="button" class="btn primary wide-btn" data-close>Done</button>`);
+  }
+  const canStream = () => state.classes.filter((c) => state.units.some((u) => u.classCode === c.code) || c.misClass).map((c) => c.code).sort();
+  function streamsWin(i) {
+    const imp = classImports[i];
+    win('Other classes', 'Tick the ones this list belongs to.', `<div data-imp="${i}">${table('', canStream().filter((c) => !imp.streams.includes(c)), [{ h: 'Class', t: (c) => c }], { row: () => 'data-pktap', tick: (c) => `<label class="pk-hit"><input type="checkbox" class="pk-box st" value="${esc(c)}" aria-label="${esc(c)}"></label>` })}</div>
+      <button type="button" class="btn primary wide-btn" data-close>Done</button>`);
+  }
   function importCard(imp, i) {
-    const loaded = state.classes.filter((c) => state.units.some((u) => u.classCode === c.code) || c.misClass).map((c) => c.code).sort();
-    const d = imp.diff;
-    const box = (list) => list.map((c) => `<label class="check"><input type="checkbox" value="${esc(c)}" ${imp.streams.includes(c) ? 'checked' : ''}>${esc(c)}</label>`).join('');
-    const streamsBox = `<fieldset class="streams"><legend>Streams in the loading (students are split between the ticked ones)</legend>
-      ${loaded.length ? box(loaded.filter((c) => imp.streams.includes(c)))
-        + `<details class="more"><summary>${imp.streams.length ? 'Other classes' : 'Choose the classes'} (${loaded.length - imp.streams.length})</summary>${box(loaded.filter((c) => !imp.streams.includes(c)))}</details>`
+    const loaded = canStream(), d = imp.diff, more = loaded.filter((c) => !imp.streams.includes(c)).length;
+    const streamsBox = `<fieldset class="streams"><legend>${imp.streams.length > 1 ? 'Streams the students are shared between' : 'Class in the loading'}</legend>
+      ${loaded.length ? `${imp.streams.map((c) => `<label class="check"><input type="checkbox" value="${esc(c)}" checked>${esc(c)}</label>`).join('')}${more ? `<button type="button" class="btn small" data-imstreams>${imp.streams.length ? 'Other classes' : 'Choose the classes'}</button>` : ''}`
         : '<p class="muted small">Upload the loading first so the class can be linked to its streams.</p>'}</fieldset>`;
     let diff = '';
     if (d) {
-      const split = Object.entries(d.byStream).map(([s, n]) => `${esc(s.split(' ').pop())}: ${n}`).join(' - ');
-      diff = `<div class="diff">
-        ${d.added.length ? all_(`<b>${d.added.length}</b> new, ${Object.entries(d.added.reduce((m, a) => { m[a.classCode] = (m[a.classCode] || 0) + 1; return m; }, {})).map(([s, n]) => `${n} to ${esc(s.split(' ').pop())}`).join(', ')}`, d.added, (a) => `${who(a)} - ${esc(a.classCode)}`, 'd-add') : '<p>Nobody new</p>'}
-        <p><b>${d.unchanged}</b> already on the list</p>
-        ${all_(`<b>${d.confirmed.length}</b> added by trainers, confirmed by this list`, d.confirmed, who, 'd-add')}
-        ${d.back?.length ? all_(`<b>${d.back.length}</b> back for this term`, d.back, who, 'd-add') : ''}
-        ${all_(`<b>${d.moved.length}</b> moving from another class or stream`, d.moved, (m) => `${who(m)} - ${esc(m.from)} to ${esc(m.to)}`, 'warn-text')}
-        ${d.renamed.length ? `${all_(`<b>${d.renamed.length}</b> spelt another way in this file`, d.renamed, (r) => `${esc(r.old)} - in the file: ${esc(r.name)}`, 'warn-text')}<label class="check"><input type="checkbox" class="useNew" ${imp.useNewNames ? 'checked' : ''}>Use the spelling in this file</label>` : ''}
-        ${d.missing.length ? `<fieldset class="missing"><legend>${d.missing.length} on the app's list but not in this file. Tick anyone who has left:</legend>
-          ${d.missing.map((m) => `<label class="check"><input type="checkbox" class="wd" value="${esc(m.admNo)}" ${imp.withdraw.includes(m.admNo) ? 'checked' : ''}>${esc(m.name)} <span class="tadm">${esc(m.admNo)} - ${esc(m.classCode)}</span></label>`).join('')}</fieldset>` : ''}
-        ${placementHtml(imp)}
-        <p class="muted small">After saving: ${split}</p></div>`;
+      const split = Object.entries(d.byStream).map(([s, n]) => `${esc(s.split(' ').pop())} ${n}`).join(', '), rows = Object.keys(IM).filter((k) => d[k]?.length);
+      const said = { renamed: imp.useNewNames ? 'The spelling in this file is used' : '', missing: imp.withdraw.length ? `${imp.withdraw.length} marked as left` : '' };
+      diff = `<h3 class="h-sub">What will change</h3>${rows.length ? table('', rows, [{ h: 'Students', v: (k) => IM[k][0], x: (k) => said[k] || '' }, { h: 'Number', n: 1, v: (k) => d[k].length }], { open: (k) => `data-im="${k}"` }) : '<p>Nothing.</p>'}
+        <p class="muted small">${plural(d.unchanged, 'student')} ${d.unchanged === 1 ? 'stays' : 'stay'} as they are.${Object.keys(d.byStream).length > 1 ? ` After saving: ${split}.` : ''}</p>
+        ${placementHtml(imp)}`;
     }
     return `<div class="card import" data-i="${i}">
-      <div class="import-head"><b>${esc(imp.fileName)}</b><button type="button" class="btn small ghost" data-remove>Remove</button></div>
-      <div class="grid2"><label>Class code (MIS)<input class="misCode" value="${esc(imp.misClass)}"></label><label>Duration<input value="${esc(imp.duration)}" disabled></label></div>
-      <p class="muted small">${plural(imp.students.length, "student")} read - first: ${esc(imp.students[0].name)} (${esc(imp.students[0].admNo)})</p>
+      <div class="import-head"><b>${esc(imp.misClass || 'Class list')}</b><button type="button" class="btn small ghost" data-remove>Remove</button></div>
+      ${facts([['File', esc(imp.fileName)], ['Students in the file', imp.students.length], imp.duration && ['Duration', esc(imp.duration)]])}
+      <label>Class code (MIS)<input class="misCode" value="${esc(imp.misClass)}"></label>
       ${streamsBox}${diff}
       <div class="row-actions">${d ? `<button type="button" class="btn primary" data-apply>Save class list</button>` : ''}<button type="button" class="btn${d ? '' : ' primary'}" data-preview>${d ? 'Check again' : 'Check changes'}</button></div>
     </div>`;
@@ -964,9 +960,8 @@ const Admin = (() => {
         <button type="button" class="btn small ghost" data-resplit>Split the list evenly again</button></div>
       <p class="muted small">Students already in a stream stay there; new students are shared out. Tap a letter to move a student, then save.</p>
       <input type="search" class="plSearch" placeholder="Search name or admission number" aria-label="Search students">
-      <ol class="pl-list">${d.plan.map((p, k) => `<li data-k="${k}" data-q="${esc((p.name + ' ' + p.admNo).toLowerCase())}">
-        <span class="pl-who"><b>${esc(p.name)}</b><small>${esc(p.admNo)}${p.isNew ? ' - new' : p.from && !imp.streams.includes(p.from) ? ` - now in ${esc(p.from)}` : ''}</small></span>
-        <span class="seg">${imp.streams.map((st) => `<button type="button" data-to="${esc(st)}" aria-pressed="${p.to === st}" title="${esc(st)}">${esc(lab[st])}</button>`).join('')}</span></li>`).join('')}</ol></div>`;
+      <div class="pl-list">${table('', d.plan.map((p, k) => ({ ...p, k })), [{ h: 'Student', t: (p) => p.name, x: (p) => `${esc(p.admNo)}${p.isNew ? ' - new' : p.from && !imp.streams.includes(p.from) ? ` - now in ${esc(p.from)}` : ''}` },
+        { h: 'Stream', v: (p) => `<span class="seg">${imp.streams.map((st) => `<button type="button" data-to="${esc(st)}" aria-pressed="${p.to === st}" title="${esc(st)}">${esc(lab[st])}</button>`).join('')}</span>` }], { row: (p) => `data-k="${p.k}" data-q="${esc((p.name + ' ' + p.admNo).toLowerCase())}"` })}</div></div>`;
   }
   function refreshCounts(card, imp) {
     for (const st of imp.streams) {
@@ -978,8 +973,6 @@ const Admin = (() => {
     const imp = classImports[Number(card.dataset.i)];
     imp.misClass = card.querySelector('.misCode').value.trim();
     imp.streams = [...card.querySelectorAll('.streams input:checked')].map((x) => x.value);
-    imp.withdraw = [...card.querySelectorAll('.wd:checked')].map((x) => x.value);
-    imp.useNewNames = !!card.querySelector('.useNew')?.checked;
     return imp;
   }
   /** `group`: opened from that class's page, so a file that does not say its class is taken as this one's. */
@@ -1040,13 +1033,19 @@ const Admin = (() => {
       const by = new Map(state.trainees.map((t) => [lower(t.admNo), t])), rows = [...pairs].map(([admNo, regCode]) => ({ admNo, regCode, t: by.get(lower(admNo)) }));
       const fresh = rows.filter((r) => r.t && !r.t.regCode), other = rows.filter((r) => r.t?.regCode && lower(r.t.regCode) !== lower(r.regCode)), same = rows.filter((r) => r.t && lower(r.t.regCode) === lower(r.regCode)), none = rows.filter((r) => !r.t);
       regWaiting = [...fresh, ...other, ...none].map(({ admNo, regCode }) => ({ admNo, regCode }));
-      win('Check the registration codes', `${plural(rows.length, 'code')} read`, `<div class="diff">${fresh.length ? all_(`<b>${fresh.length}</b> new`, fresh, (r) => `${esc(r.t.name)} <small>${esc(r.admNo)}</small> - ${esc(r.regCode)}`, 'd-add') : '<p>Nothing new</p>'}
-        ${all_(`<b>${other.length}</b> different from the code kept now`, other, (r) => `${esc(r.t.name)} <small>${esc(r.admNo)}</small> - ${esc(r.t.regCode)} to ${esc(r.regCode)}`, 'warn-text')}${same.length ? `<p><b>${same.length}</b> the same as now</p>` : ''}
-        ${all_(`<b>${none.length}</b> not on any class list`, none, (r) => `${esc(r.admNo)} - ${esc(r.regCode)}`, 'warn-text')}</div>
-        <div class="win-acts"><button type="button" class="btn primary" data-act="regSave"${regWaiting.length ? '' : ' disabled'}>${regWaiting.length ? 'Save the codes' : 'Nothing to save'}</button></div>`);
+      regFound = { n: rows.length, fresh, other, none, same };
+      regWin();
     } catch (e) { win('Registration codes', '', `<p class="err-text">${esc(e.message)}</p>`); }
   }
-  let regWaiting = [];
+  let regWaiting = [], regFound = null;
+  const REGS = { fresh: 'New', other: 'Different from the code kept now', none: 'Not on any class list', same: 'The same as now' };
+  /** What the file holds; and the students of one part of it. */
+  function regWin(k = '') {
+    const f = regFound;
+    if (k) return win(REGS[k], '', `${table('', f[k], [{ h: 'Student', t: (r) => r.t?.name || r.admNo, x: (r) => (r.t ? esc(r.admNo) : '') }, { h: 'Code', v: (r) => esc(r.regCode), x: (r) => (k === 'other' ? `Now ${esc(r.t.regCode)}` : '') }])}<button type="button" class="btn wide-btn" data-regs="">Back</button>`);
+    win('Check the registration codes', `${plural(f.n, 'code')} read`, `${table('', Object.keys(REGS).filter((x) => f[x].length), [{ h: 'Codes', v: (x) => REGS[x] }, { h: 'Number', n: 1, v: (x) => f[x].length }], { open: (x) => `data-regs="${x}"` })}
+      <div class="win-acts"><button type="button" class="btn primary" data-act="regSave"${regWaiting.length ? '' : ' disabled'}>${regWaiting.length ? 'Save the codes' : 'Nothing to save'}</button></div>`);
+  }
   async function saveRegCodes(btn) {
     busy(btn, true, 'Saving…');
     try {
@@ -1102,7 +1101,7 @@ const Admin = (() => {
     catch (e) { busy(btn, false); toast(e.message, 'err'); }
   }
   /* ---------- Setup: saved registers of a class, to delete those marked by mistake (several at once) ---------- */
-  const rg = { cls: '', unit: '', list: null };
+  const rg = { cls: '', unit: '', list: null, q: '' };
   function regsHtml() {
     const classes = [...new Set([...state.classes.map((c) => c.code), ...state.units.map((u) => u.classCode)])].sort();
     const units = state.units.filter((u) => u.classCode === rg.cls).sort((a, b) => a.code.localeCompare(b.code));
@@ -1113,27 +1112,30 @@ const Admin = (() => {
       <div id="rgList">${rg.list ? regsList() : rg.cls ? '' : '<p class="muted">Choose a class to see its registers.</p>'}</div>`;
   }
   const RG_DAY = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  const regName = (r) => `${r.unitCode} - ${RG_DAY(r.date)} - ${r.kind === 'lesson' || /Attendance$/.test(r.period) ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`}`;
-  function regsList() {
-    const list = rg.list || [];
-    if (!list.length) return '<p class="muted">No registers for this class this term.</p>';
-    const shown = Tables.slice('regsDel', Picks.only('reg') ? list.filter((r) => Picks.has('reg', r.id)) : list), off = Tables.offset('regsDel');
-    return `<div class="pk-line">${Picks.head('reg', `<span role="status">${plural(list.length, 'register')}</span>`)}</div>
-      <ul class="mlist">${shown.map((r, i) => `<li class="pickable" data-pktap>${r.signoff === 'approved' ? '<span class="pk-hit"></span>' : Picks.box('reg', r.id, regName(r))}
-        <span class="mrow"><span><b>${off + i + 1}. ${esc(regName(r))}</b>
-        <small>${esc(r.trainerName)} - ${r.present}/${r.total} present</small></span>
-        ${r.signoff === 'approved' ? '<span class="pill synced">Approved</span>' : r.signoff === 'submitted' ? '<span class="pill pending">With the HOD</span>' : ''}</span></li>`).join('')}</ul>${Tables.bar('regsDel', Picks.only('reg') ? shown : list)}`;
+  const regLesson = (r) => (r.kind === 'lesson' || /Attendance$/.test(r.period) ? r.period : `${r.kind === 'cat' ? 'CAT' : 'Extra'} - ${r.period}`);
+  const regName = (r) => `${r.unitCode} - ${RG_DAY(r.date)} - ${regLesson(r)}`;
+  const regUnit = (r) => unitName(rg.cls, r.unitCode);
+  const regFind = () => { const hit = words(rg.q); return (rg.list || []).filter((r) => hit(regUnit(r), r.unitCode, r.trainerName, RG_DAY(r.date), regLesson(r))); };
+  const regsList = () => (rg.list.length ? `<div class="list-tools rg-tools"><input type="search" id="rgSearch" placeholder="Find a unit, trainer or date" aria-label="Find a unit, trainer or date" value="${esc(rg.q)}"></div><div id="rgRows">${regsRows()}</div>` : '<p class="muted">No registers for this class this term.</p>');
+  function regsRows() {
+    const list = Picks.only('reg') ? rg.list.filter((r) => Picks.has('reg', r.id)) : regFind();
+    if (!list.length) { Tables.count('regsDel', 0); return '<p class="muted">No register matches.</p>'; }
+    const sorted = Tables.sort('regsDel', list, { date: (r) => `${r.date} ${r.period}`, unit: regUnit, who: (r) => r.trainerName, n: (r) => (r.total ? r.present / r.total : 0) }, '-date');
+    const said = (r) => (r.signoff === 'approved' ? 'Approved' : r.signoff === 'submitted' ? 'With the HOD' : '');
+    return table('regsDel', Tables.slice('regsDel', sorted), [{ k: 'date', h: 'Date', c: 'nw', t: (r) => RG_DAY(r.date) }, { h: 'Lesson', p: 0, v: (r) => esc(regLesson(r)) }, { k: 'unit', h: 'Unit', v: (r) => esc(regUnit(r)), s: (r) => esc(dash(r.trainerName, regLesson(r))) }, { k: 'who', h: 'Trainer', p: 0, v: (r) => esc(r.trainerName) },
+      { k: 'n', h: 'Present', n: 1, v: (r) => `${r.present} of ${r.total}`, x: said }], { row: () => 'data-pktap', tick: (r) => (r.signoff === 'approved' ? '' : Picks.box('reg', r.id, regName(r))) }) + Tables.bar('regsDel', sorted);
   }
-  const drawRegs = () => { const el = $('#rgList'); if (el) { el.innerHTML = regsList(); Picks.sync(); } };
+  const drawRegs = () => { const el = $('#rgRows'); if (el) { el.innerHTML = regsRows(); Picks.sync(); } };
+  const newRegs = () => { const el = $('#rgList'); if (el) { el.innerHTML = regsList(); Picks.sync(); } };
   async function loadRegs() {
     rg.list = null;
     const el = $('#rgList'); if (!rg.cls || !el) { if (el) el.innerHTML = '<p class="muted">Choose a class to see its registers.</p>'; return; }
     el.innerHTML = '<p class="muted">Loading…</p>';
-    try { rg.list = need(await api('sessionList', { classCode: rg.cls, unitCode: rg.unit })).sessions; Tables.reset('regsDel'); drawRegs(); }
+    try { rg.list = need(await api('sessionList', { classCode: rg.cls, unitCode: rg.unit })).sessions; rg.q = ''; Tables.reset('regsDel'); newRegs(); }
     catch (e) { el.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
   }
-  const regRows = () => (rg.list || []).filter((r) => r.signoff !== 'approved').map((r) => ({ id: r.id, name: regName(r), sub: `${rg.cls} - ${r.trainerName}` }));
-  Picks.on('reg', { root: '#rgList', noun: 'register', all: regRows, match: regRows, draw: drawRegs, ready: () => !!rg.list,
+  const regRows = (list = rg.list || []) => list.filter((r) => r.signoff !== 'approved').map((r) => ({ id: r.id, name: regName(r), sub: `${rg.cls} - ${r.trainerName}` }));
+  Picks.on('reg', { root: '#rgList', noun: 'register', all: () => regRows(), match: () => regRows(Picks.only('reg') ? rg.list.filter((r) => Picks.has('reg', r.id)) : regFind()), draw: drawRegs, ready: () => !!rg.list,
     acts: () => [{ k: 'delete', label: 'Delete', ing: 'Deleting', ed: 'deleted', bad: true, size: 25, after: () => loadRegs(),
       call: async (ids) => { const r = need(await api('deleteSessions', { ids })); return { done: r.deleted, failed: failedOf(r) }; },
       say: (rows) => `${them(rows, 'Its', 'Their')} marks go from the reports, the term register, Google Drive and the trainer's devices. This cannot be undone.` }] });
@@ -1150,45 +1152,53 @@ const Admin = (() => {
 
   /* ---------- MIS: term ---------- */
   function termHtml() {
-    const t = state.meta.term;
-    const weeks = state.meta.weeks || [];
-    return `${t ? `<p class="term-now">Current term: <b>${esc(t.duration || t.name)}</b></p>
-      <ol class="weeks">${weeks.map((w, i) => `<li><b>Week ${i + 1}</b> ${fmtShort(w)}</li>`).join('')}</ol>` : '<p class="muted">No term is set up. Trainers can mark, but registers are not tied to weeks until you set the term.</p>'}
-      <details ${t ? '' : 'open'}><summary>${t ? 'Change the term or start a new one' : 'Set up the term'}</summary>
-      <form id="termForm" class="termform">
-        <div class="grid2">
-          <label>Term name<input id="tName" required placeholder="Term 3 2026" value="${esc(t?.name || '')}"></label>
-          <label>Code<input id="tId" placeholder="2026-T3" value="${esc(t?.id || '')}"></label>
-        </div>
-        <div class="grid2">
-          <label>Duration (as printed on registers)<input id="tDur" placeholder="Sep - Dec 2026" value="${esc(t?.duration || '')}"></label>
-          <label>First teaching day<input id="tStart" type="date" required value="${esc(t?.startDate || '')}"></label>
-        </div>
-        <div class="grid2">
-          <label>Assessment series (printed on marksheets)<input id="tSeries" placeholder="Nov/Dec 2026" value="${esc(t?.series || '')}"></label>
-          <label>Hours per lesson (for the register's hours)<input id="tHours" type="number" min="0.5" max="8" step="0.25" placeholder="1.5" value="${t?.lessonHours ?? ''}"></label>
-        </div>
-        <label>Break weeks (no teaching), any day in each week<span id="tBreaks" class="breaks">${(t?.breaks || []).map((b) => `<input type="date" value="${esc(b)}">`).join('')}<input type="date"></span></label>
-        <p class="muted small help">Every term has 12 teaching weeks; break weeks are skipped. Saving a new code starts a new term and closes the old one.</p>
-        <button class="btn primary">Save term</button>
-      </form></details>`;
+    const t = state.meta.term, weeks = state.meta.weeks || [];
+    if (!t) return '<div class="m-none"><p class="muted">No term is set up. Trainers can mark, but registers are not tied to weeks.</p><button type="button" class="btn primary" data-term="new">Set up the term</button></div>';
+    const rows = [], today = todayISO();
+    for (let d = weeks[0], n = 0; d && n < weeks.length && rows.length < 60; d = addDays(d, 7)) rows.push({ d, n: weeks[n] === d ? ++n : 0 });
+    const now = (r) => r.d <= today && today <= addDays(r.d, 6);
+    return `<div class="win-acts tm-top"><b>${esc(t.name)}</b><button type="button" class="btn" data-term="edit">Change term</button></div>
+      ${facts([['Printed on registers', esc(t.duration || t.name)], ['Assessment series', t.series ? esc(t.series) : '<span class="muted">Not set</span>'], ['Hours for each lesson', t.lessonHours ?? '<span class="muted">Not set</span>']])}
+      <h3 class="h-sub">Weeks</h3>${table('', rows, [{ h: 'Week', v: (r) => r.n || 'Break' }, { h: 'Monday', c: 'nw', v: (r) => esc(fmtShort(r.d)) }, { h: 'Friday', c: 'nw', v: (r) => esc(fmtShort(addDays(r.d, 4))) }, { h: '', v: (r) => (now(r) ? Tables.dot('g', 'This week') : r.n ? '' : '<span class="muted">No lessons</span>') }], { cls: (r) => (now(r) ? 'mt-now' : ''), label: 'Weeks of the term' })}
+      <div class="m-far"><button type="button" class="btn" data-term="new">Start a new term</button></div>`;
   }
-  async function saveTerm(e) {
-    e.preventDefault();
+  const tw = { name: '', start: '', dur: '', series: '', hours: '', breaks: [] };   // what is typed in the window
+  const termFields = (t, more) => `<label>Term name<input id="tName" required autocomplete="off" placeholder="Term 3 2026" value="${esc(t.name)}"></label>
+      <div class="grid2"><label>First teaching day<input id="tStart" type="date" required value="${esc(t.start)}"></label><label>Printed on registers<input id="tDur" autocomplete="off" placeholder="Sep - Dec 2026" value="${esc(t.dur)}"></label>
+      <label>Assessment series<input id="tSeries" autocomplete="off" placeholder="Nov/Dec 2026" value="${esc(t.series)}"></label>${more ? `<label>Hours for each lesson<input id="tHours" type="number" min="0.5" max="8" step="0.25" value="${esc(t.hours)}"></label>` : ''}</div>
+      ${more ? `<label>Break weeks<span id="tBreaks" class="breaks">${[...t.breaks, ''].map((b) => `<input type="date" aria-label="Any day in a break week" value="${esc(b)}">`).join('')}</span></label>` : ''}<p class="err-text small" role="alert" id="tErr"></p>`;
+  function termAct(k) {
+    const t = state.meta.term;
+    if (k === 'edit') { win('Change term', '', `<form id="termForm">${termFields({ name: t.name, start: t.startDate, dur: t.duration || '', series: t.series || '', hours: t.lessonHours ?? '', breaks: t.breaks || [] }, true)}<button class="btn primary wide-btn">Save</button></form>`); return; }
+    if (k === 'new') Object.assign(tw, { name: '', start: '', dur: '', series: '', hours: t?.lessonHours ?? '', breaks: [] });
+    if (k === 'new' || k === 'back') { win(t ? 'Start a new term' : 'Set up the term', '', `<form id="termNew">${termFields(tw, !t)}<button class="btn primary wide-btn">${t ? 'Next' : 'Save'}</button></form>`); return; }
+    const n = state.trainees.filter((x) => x.active !== false).length;   // 'sure': what will happen, and the name typed to go on
+    win(`Start ${tw.name}`, '', `${table('', [[`${esc(t.name)} ends`, 'Now'], ['Students inactive until their new class list is uploaded', n], ['Marks, registers and evidence', 'Kept']], [{ h: 'What happens', v: (x) => x[0] }, { h: '', n: 1, v: (x) => x[1] }])}
+      <form id="termSure"><label>Type ${esc(tw.name)} to confirm<input id="tSure" autocomplete="off" data-match="${esc(tw.name)}"></label>
+      <div class="win-acts"><button class="btn primary" data-matched disabled>Start the term</button><button type="button" class="btn" data-term="back">Back</button></div></form>`);
+  }
+  const typedTerm = () => ({ name: $('#tName').value.trim(), start: $('#tStart').value, dur: $('#tDur').value.trim(), series: $('#tSeries').value.trim(), ...($('#tHours') ? { hours: $('#tHours').value, breaks: $$('#tBreaks input').map((i) => i.value).filter(Boolean) } : {}) });
+  /** A new term's own code: "Term 3 2026" is 2026-T3; any other name goes by its first day. */
+  const termCode = (x) => { const m = /(\d)\D+(\d{4})/.exec(x.name); return m ? `${m[2]}-T${m[1]}` : `T${x.start}`; };
+  /** The new term's window: a name that is there already would change that old term, so it is refused. */
+  function termNext(e) {
+    Object.assign(tw, typedTerm());
+    const id = termCode(tw), all = [state.meta.term, ...(state.meta.terms || [])].filter(Boolean);
+    if (all.some((x) => lower(x.name) === lower(tw.name) || x.id === id)) { $('#tErr').textContent = `${tw.name} is there already. Type the name of the new term.`; $('#tName').focus(); return; }
+    if (state.meta.term) termAct('sure'); else saveTerm(e, id, tw);
+  }
+  async function saveTerm(e, termId, x) {
     const btn = e.target.querySelector('button.primary');
     busy(btn, true, 'Saving…');
     try {
-      const breaks = $$('#tBreaks input').map((i) => i.value).filter(Boolean);
-      const termId = $('#tId').value.trim(), cur = state.meta.term;
-      if (cur && termId && termId !== cur.id && !confirm(`Starting ${$('#tName').value.trim() || 'a new term'} ends ${cur.name}. Every student is marked inactive until their class list for the new term is uploaded - the upload brings them back, with their marks and evidence. Continue?`)) return;
-      const res = need(await api('saveTerm', { name: $('#tName').value.trim(), termId, duration: $('#tDur').value.trim(), startDate: $('#tStart').value, breaks, lessonHours: Number($('#tHours').value) || null, series: $('#tSeries').value.trim() }));
+      const res = need(await api('saveTerm', { name: x.name, termId, duration: x.dur, startDate: x.start, breaks: x.breaks, lessonHours: Number(x.hours) || null, series: x.series }));
       const last = res.weeks.length;
-      if (res.ended) toast(`${res.ended} ended: ${res.inactive} student${res.inactive === 1 ? '' : 's'} inactive until the new class lists are uploaded`, 'ok');
+      closeDialog();
+      if (res.ended) toast(`${res.ended} ended: ${plural(res.inactive, 'student')} inactive until the new class lists are uploaded`, 'ok');
       toast(`${res.term.name} saved: week 1 starts ${fmtShort(res.weeks[0])}, week ${last} starts ${fmtShort(res.weeks[last - 1])}`, 'ok');
       await pullRoster({ silent: true });
       $('#m-term') && replaceBody($('#m-term'), termHtml());
-    } catch (err) { toast(err.message, 'err'); }
-    finally { busy(btn, false); }
+    } catch (err) { toast(err.message, 'err'); busy(btn, false); }
   }
   /* ---------- MIS: loading ---------- */
   function loadingHtml() {
@@ -1257,9 +1267,7 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
       await pullRoster({ silent: true });
       replaceBody($('#m-loading'), loadingHtml());
       const after = $('#m-loading .m-body');
-      if (archived) after.insertAdjacentHTML('beforeend', fold('archivedClasses', `Archived (${archived})`,
-        `<p class="muted small">These classes have no units left, so they were archived. Their registers and marks are kept; bring one back from the end of the Classes list.</p>
-        <ul class="mlist">${res.archivedClasses.map((c) => `<li><span><b>${esc(c)}</b></span></li>`).join('')}</ul>`));
+      if (archived) after.insertAdjacentHTML('beforeend', table('', res.archivedClasses, [{ h: 'Archived: no units left', t: (c) => c }]));
       after._html = '';
       redraw(); load('staff', true); load('classdata', true); load('overview', true); load('recent', true);
     } catch (e) { toast(e.message, 'err'); if (e.res?.conflict) compareLoading(); else busy(btn, false); }
@@ -1291,9 +1299,9 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
       ${r.lastError && !r.wrongAccount ? `<p class="err-text small">${esc(r.lastError)}</p>` : ''}
       ${facts([['Last backup', last], ['Waiting', b.waiting ? plural(b.waiting, 'approved document') : 'Nothing'], ["Trainers' files", tlast]])}
       <div class="win-acts"><button type="button" class="btn primary" data-act="backupNow"${b.level === 'full' ? ' disabled' : ''}>Back up now</button><button type="button" class="btn" data-act="trainerBackupNow"${t.running ? ' disabled' : ''}>Back up trainers' files</button></div>
-      ${t.errors?.length ? fold('trainerBackupErr', plural(t.errors.length, "problem with trainers' files", "problems with trainers' files"), `<ul class="h-facts">${t.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`) : ''}
-      ${b.gaveUp.length ? fold('backupFailed', `${b.gaveUp.length} could not be copied`, `<ul class="mlist">${b.gaveUp.map((g) => `<li><span><b>${esc(g.name)}</b><small>${esc(g.admNo)} - ${esc(g.what)} - ${esc(g.error)}</small></span></li>`).join('')}</ul>
-        <p class="muted small">Usually the student deleted the file or stopped sharing it.</p><button type="button" class="btn small" data-act="backupRetry">Try these again</button>`) : ''}
+      ${t.errors?.length ? table('', t.errors, [{ h: "Problem with trainers' files", c: 'mt-txt', v: (e) => esc(e) }]) : ''}
+      ${b.gaveUp.length ? `<div class="cl-head"><h3 class="h-sub">Could not be copied <span class="muted">${b.gaveUp.length}</span></h3><button type="button" class="btn small" data-act="backupRetry">Try again</button></div>
+        <p class="muted small help">Usually the student deleted the file or stopped sharing it.</p>${table('', b.gaveUp, [{ h: 'Student', t: (g) => g.name }, { h: 'Document', p: 0, v: (g) => esc(g.what) }, { h: 'Problem', v: (g) => esc(g.error) }], { sub: (g) => dash(g.admNo, g.what) })}` : ''}
       <form id="backupForm" class="inline-form">
         <label class="grow">Repeat<select id="backupRepeat">${Object.entries(REPEAT).map(([k, v]) => `<option value="${k}"${k === b.plan.repeat ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="grow">At<select id="backupHour">${hours}</select></label>
@@ -1340,14 +1348,13 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
         ${schoolOnly ? `<p class="err-text small">The bridge address is the school-only form, so students who are not signed in to the school account cannot send evidence. In Apps Script, deploy a new version of the web app with <b>Who has access: Anyone</b>, then run sync() once.</p>` : ''}
         ${noFolders ? '<p class="warn-text small">The Trainers folder in Drive has no folders inside it yet. Create one folder per trainer inside it, or paste each trainer\'s folder link below.</p>' : ''}
         ${(r.unmatched || []).length ? `<p><b>${r.unmatched.length} trainer${r.unmatched.length === 1 ? '' : 's'} without a folder.</b> A folder is made for each trainer in the loading the next time the Drive updates; you can also choose one yourself or paste its link.</p>
-        <ul class="mlist drive-list">${r.unmatched.map((u) => `<li data-code="${esc(u.code)}"><span><b>${esc(u.name)}</b> <span class="muted small">${esc(u.code)}</span></span>
-          <span class="drive-pick">${(r.folders || []).length ? `<select data-drivefolder aria-label="Drive folder for ${esc(u.name)}">${folders(staff.get(lower(u.code))?.driveFolder || '')}</select>` : ''}
-          <input type="text" data-drivelink placeholder="or paste folder link" aria-label="Folder link for ${esc(u.name)}"></span></li>`).join('')}</ul>` : ''}
+        ${table('', r.unmatched, [{ h: 'Trainer', t: (u) => u.name, x: (u) => esc(u.code) }, { h: 'Folder', v: (u) => `<span class="drive-pick">${(r.folders || []).length ? `<select data-drivefolder aria-label="Drive folder for ${esc(u.name)}">${folders(staff.get(lower(u.code))?.driveFolder || '')}</select>` : ''}
+          <input type="text" data-drivelink placeholder="or paste folder link" aria-label="Folder link for ${esc(u.name)}"></span>` }], { row: (u) => `data-code="${esc(u.code)}"` })}` : ''}
         ${gateBox}${archiveBox}`);
   }
 
   async function setDriveFolder(input) {
-    const code = input.closest('li').dataset.code;
+    const code = input.closest('tr').dataset.code;
     const value = input.dataset.drivelink !== undefined ? input.value.trim() : input.value;
     if (!value) return;
     if (input.dataset.drivelink !== undefined && !/[-\w]{20,}/.test(value)) { toast('That does not look like a Drive folder link', 'err'); return; }
@@ -1415,7 +1422,7 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
     const tab = $('#manageMode .mg-n'); if (tab) { tab.hidden = !w; tab.textContent = w > 99 ? '99+' : String(w); }
   }
 
-  const Desk = ClassDesk({ win, closeDialog, table, line, put, icon, svg, words, dash, uniq, recs, rec, change, cache, load, open, stale, need, busy, keep, wide, status, also, go, redraw, drawLoading, REC,
+  const Desk = ClassDesk({ win, closeDialog, table, facts, line, put, icon, svg, words, dash, uniq, recs, rec, change, cache, load, open, stale, need, busy, keep, wide, status, also, go, redraw, drawLoading, REC,
     replace: (k, id) => { recs.push({ k, id, tab: '' }); show(); scrollTo(0, 0); $('#m-rec .m-name')?.focus({ preventScroll: true }); } });
   /* ---------- events (delegated: the pages are drawn again often) ---------- */
   const ACT = {
@@ -1459,6 +1466,9 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
       goTab(id === 'm-classes' ? 'classes' : 'people', id); return;
     }
     if (near('archive')) { const g = val('archive'), codes = classGroups().get(g) || []; if (codes.length && confirm(`Archive ${g}? It can be brought back later.`)) archive(codes, true, g); return; }
+    if (near('arch')) { archWin(archivedGroups().find((x) => x.label === val('arch'))); return; }
+    if (near('regs')) { regWin(val('regs')); return; }
+    if (near('term')) { termAct(val('term')); return; }
     if (near('restore')) { const g = archivedGroups().find((x) => x.label === val('restore')); if (g) archive(g.codes, false, g.label); return; }
     if (near('delete')) { const g = archivedGroups().find((x) => x.label === val('delete')); if (g) askDelete(g); return; }
     if (near('delete-go')) { deleteGroup(val('delete-go')); return; }
@@ -1479,9 +1489,11 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
     const card = t.closest('.import');
     if (card) {
       const imp = classImports[Number(card.dataset.i)], seg = t.closest('.placement [data-to]');
-      if (t.closest('[data-preview]')) runImport(card, false);
+      if (t.closest('[data-im]')) { readImportCard(card); importWin(Number(card.dataset.i), t.closest('[data-im]').dataset.im); }
+      else if (t.closest('[data-imstreams]')) { readImportCard(card); streamsWin(Number(card.dataset.i)); }
+      else if (t.closest('[data-preview]')) runImport(card, false);
       else if (t.closest('[data-apply]')) runImport(card, true);
-      else if (seg) { const li = seg.closest('li'); imp.diff.plan[Number(li.dataset.k)].to = seg.dataset.to; li.querySelectorAll('[data-to]').forEach((x) => x.setAttribute('aria-pressed', String(x === seg))); refreshCounts(card, imp); }
+      else if (seg) { const li = seg.closest('tr'); imp.diff.plan[Number(li.dataset.k)].to = seg.dataset.to; li.querySelectorAll('[data-to]').forEach((x) => x.setAttribute('aria-pressed', String(x === seg))); refreshCounts(card, imp); }
       else if (t.closest('[data-resplit]')) {
         const n = imp.streams.length, total = imp.diff.plan.length;
         imp.diff.plan.forEach((p, k) => { p.to = imp.streams[Math.floor((k * n) / total)]; }); // equal parts in list order
@@ -1490,8 +1502,7 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
       } else if (t.closest('[data-remove]')) { classImports.splice(Number(card.dataset.i), 1); drawImports(); }
       return;
     }
-    // Anywhere on a table's row opens it, not only its name.
-    const open_ = near('go') || (!t.closest('button, a, input, label, select, th, .mt-k') && t.closest('tr.mt-row')?.querySelector('[data-go]'));
+    const open_ = near('go');
     if (open_) { if (open_.dataset.go === 'cls') { Picks.clear('stu'); Object.assign(grp, { q: '', conn: '' }); } open(open_.dataset.go, open_.dataset.id); }
   });
   /** The filters of each list: which control sets what, and what is drawn again. */
@@ -1514,6 +1525,13 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
     if (t.id === 'regFiles' && t.files.length) readRegCodes([...t.files]);
     if (t.matches('#tBreaks input') && t.value && t === $$('#tBreaks input').at(-1)) t.insertAdjacentHTML('afterend', '<input type="date">');
     if (t.matches('.import .streams input, .import .misCode')) { const card = t.closest('.import'); const imp = readImportCard(card); imp.diff = null; card.outerHTML = importCard(imp, Number(card.dataset.i)); }
+    if (t.matches('#adminDialog [data-imp] input')) {   // the windows of a class list being checked
+      const i = Number(t.closest('[data-imp]').dataset.imp), imp = classImports[i], card = $(`#classImports .import[data-i="${i}"]`);
+      const all = (c) => $$(`#adminDialog .${c}:checked`).map((x) => x.value);
+      if (t.matches('.wd')) imp.withdraw = all('wd'); else if (t.matches('.useNew')) imp.useNewNames = t.checked;
+      else { imp.streams = t.checked ? [...imp.streams, t.value] : imp.streams.filter((c) => c !== t.value); imp.diff = null; }
+      card.outerHTML = importCard(imp, i);
+    }
     if (t.matches('[data-drivefolder]')) setDriveFolder(t);
     if (t.matches('[data-drivelink]') && t.value.trim()) setDriveFolder(t);
     if (t.id === 'stuRep') {
@@ -1540,17 +1558,15 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.type === 'search' && filter(t)) return;
-    if (t.matches('.plSearch')) { const q = t.value.trim().toLowerCase(); t.closest('.placement').querySelectorAll('.pl-list li').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); }); }
+    if (t.dataset.match) t.closest('dialog').querySelector('[data-matched]').disabled = lower(t.value.trim()) !== lower(t.dataset.match);
+    if (t.matches('.plSearch')) { const q = t.value.trim().toLowerCase(); t.closest('.placement').querySelectorAll('.pl-list tbody tr').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); }); }
+    if (t.id === 'rgSearch') { rg.q = t.value; Tables.reset('regsDel'); drawRegs(); }
     if (t.id === 'staffSearch') { staffQ = t.value; Tables.reset('staff'); drawStaff(); }
     if (t.id === 'grpSearch') { grp.q = t.value; drawGrp(); }
     if (t.id === 'hsSearch') { hs.q = t.value; clearTimeout(hsWait); hsWait = setTimeout(() => loadHistory(), 400); }
   });
-  document.addEventListener('toggle', (e) => {
-    const d = e.target;
-    if (d.matches?.('details.fold[data-sec]')) { if (d.open) secOpen.add(d.dataset.sec); else secOpen.delete(d.dataset.sec); }
-  }, true);
   document.addEventListener('submit', (e) => {
-    const id = e.target.id; if (!['backupForm', 'archiveEmailForm', 'defaultPinForm', 'plForm', 'termForm', 'addStaff', 'guestForm'].includes(id)) return;
+    const id = e.target.id; if (!['backupForm', 'archiveEmailForm', 'defaultPinForm', 'plForm', 'termForm', 'termNew', 'termSure', 'addStaff', 'guestForm'].includes(id)) return;
     e.preventDefault();
     if (id === 'backupForm') {
       const repeat = $('#backupRepeat').value, hour = Number($('#backupHour').value);
@@ -1566,7 +1582,9 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
       if (!/^[0-9]{4,8}$/.test(pin)) { toast('Use 4 to 8 digits for the first-time PIN', 'err'); return; }
       api('setDefaultPin', { pin }).then((r) => { need(r); closeDialog(); toast('First-time PIN saved. Tell staff privately.', 'ok'); load('staff', true); }).catch((err) => toast(err.message, 'err'));
     } else if (id === 'plForm') plSave(e.target);
-    else if (id === 'termForm') saveTerm(e);
+    else if (id === 'termForm') saveTerm(e, state.meta.term.id, typedTerm());
+    else if (id === 'termNew') termNext(e);
+    else if (id === 'termSure') { if (lower($('#tSure').value.trim()) === lower(tw.name)) saveTerm(e, termCode(tw), tw); }
     else if (id === 'addStaff') addStaff();
     else { const s = staffAll().find((x) => x.code === rec().id), endsOn = $('#guestEnds').value; closeDialog(); changeStaff(s, { roles: ['GUEST'], endsOn }, { roles: s.roles, endsOn: '' }, `Guest until ${fmtShort(endsOn)}`); }
   });
@@ -1577,6 +1595,7 @@ toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural
     for (const [id, html] of [['m-term', termHtml], ['m-loading', loadingHtml]]) { const s = $('#' + id); if (s && s.hidden) replaceBody(s, html()); }
     redraw(); refreshBadge();
   }
-  return { render, refreshBadge, drawSystem: redraw, redraw, listsCame, win, closeDialog, back, forget, grpCount };
+  REC.utype = { keys: [], draw: (r) => Units.page(r.id) };
+  return { open, table, facts, goBack, render, refreshBadge, drawSystem: redraw, redraw, listsCame, win, closeDialog, back, forget, grpCount };
 })();
 window.Admin = Admin;

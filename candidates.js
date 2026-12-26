@@ -69,8 +69,9 @@ const Candidates = (() => {
       .map(([k, l, n]) => `<button type="button" aria-pressed="${cs.show === k}" data-cdshow="${k}">${l} <span class="n">${n}</span></button>`).join('');
     return `<div class="cand-res">
       <div class="m-subs" role="group" aria-label="Show">${chips}</div>
-      ${list.length ? `<ul class="mlist m-panel">${rows.map((s) => `<li class="ml-row"><span class="ml-t"><b>${esc(s.name)}</b><small>${esc(s.admNo)} - ${s.att === null ? 'no attendance yet' : `${s.att}% attendance`}</small>${s.eligible ? '' : `<small class="err-text">${esc(s.reasons.join(' - '))}</small>`}</span>
-        <span class="ml-v"><span class="ml-x">${poeText(s, r) ? `<small>POE</small>${esc(poeText(s, r))}` : ''}</span><span class="ml-x">${markText(s, r) ? `<small>Marks</small>${esc(markText(s, r))}` : ''}</span><b class="${s.eligible ? 'ok-text' : 'err-text'}">${s.eligible ? 'Yes' : 'No'}</b></span></li>`).join('')}</ul>${Tables.bar('cand', list)}`
+      ${list.length ? `${Tables.grid(rows, [{ h: 'Student', t: (s) => s.name, x: (s) => (s.eligible ? '' : `<span class="err-text">${esc(s.reasons.join(' - '))}</span>`) }, { h: 'Admission no.', p: 0, v: (s) => esc(s.admNo) }, { h: 'Attendance', n: 1, p: 0, v: (s) => (s.att === null ? '-' : `${s.att}%`) },
+        ...(rows.some((s) => poeText(s, r)) ? [{ h: 'POE', p: 0, v: (s) => esc(poeText(s, r)) }] : []), ...(rows.some((s) => markText(s, r)) ? [{ h: 'Marks', p: 0, v: (s) => esc(markText(s, r)) }] : []),
+        { h: 'Can sit', v: (s) => `<b class="${s.eligible ? 'ok-text' : 'err-text'}">${s.eligible ? 'Yes' : 'No'}</b>` }], { sub: (s) => `${s.admNo} - ${s.att === null ? 'no attendance yet' : `${s.att}% attendance`}` })}${Tables.bar('cand', list)}`
         : '<p class="muted">Nobody here.</p>'}
       <p class="ml-x muted small">POE: ✓ approved, • with the trainer, ↺ returned, – not sent.</p>
       <div class="win-acts"><button type="button" class="btn" data-cdact="xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Excel</button>

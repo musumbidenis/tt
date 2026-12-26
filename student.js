@@ -521,15 +521,8 @@ async function render() {
   $('#historyCard').hidden = !list.length;
   $('#historyCount').textContent = list.length || '';
   await renderAttendance();
-  $('#history').innerHTML = list.map((d) => {
-    const label = d.status === 'accepted' ? ['synced', 'Confirmed']
-      : d.status === 'pending' ? ['pending', 'Sent - waiting for trainer to sync']
-      : d.status === 'rejected' ? ['rejected', REASONS[d.reason] || 'Not accepted']
-      : ['pending', 'Saved on device'];
-    return `<li><div><b>${esc(d.unitName || d.classCode)}</b><span class="muted small">${esc(fmtDate(d.date))} - ${esc(d.period)} - ${esc(fmtTime(d.scannedAt))}</span>
-</div>
-      <span class="pill ${label[0]}">${esc(label[1])}</span></li>`;
-  }).join('');
+  const said = (d) => (d.status === 'accepted' ? ['g', 'Confirmed'] : d.status === 'pending' ? ['a', 'Sent - waiting for trainer to sync'] : d.status === 'rejected' ? ['r', REASONS[d.reason] || 'Not accepted'] : ['a', 'Saved on device']);
+  $('#history').innerHTML = Tables.grid(list, [{ h: 'Unit', t: (d) => d.unitName || d.classCode, x: (d) => esc(`${fmtDate(d.date)} - ${d.period}`) }, { h: 'Scanned', p: 0, v: (d) => esc(fmtTime(d.scannedAt)) }, { h: 'Status', v: (d) => Tables.dot(said(d)[0], esc(said(d)[1])) }], { sub: (d) => `Scanned ${fmtTime(d.scannedAt)}` });
   // Keep the "Attendance recorded" card in step with what happened to that scan.
   const last = st.lastScan && !$('#result').hidden && list.find((d) => d._id === st.lastScan);
   if (last) {

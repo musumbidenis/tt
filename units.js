@@ -30,6 +30,7 @@ const Units = (() => {
     const courses = u.courses.map((c) => ({ course: c.course, ...(!c.type && c.suggest && !u.type ? { type: c.suggest } : {}), ...(!c.cdacc && c.best ? { cdacc: c.best } : {}) })).filter((c) => c.type || c.cdacc);
     return { type, courses, any: !!type || courses.length > 0 };
   }
+  const NOTSET = '<span class="warn-text">Not set</span>';
   const typeLine = (type, courses) => [UNIT_TYPES[type], ...courses.filter((c) => c.type && c.type !== type).map((c) => `${UNIT_TYPES[c.type]} in ${c.course}`)].filter(Boolean).join(', ');
   const codeLine = (courses) => { const all = [...new Set(courses.map((c) => c.cdacc).filter(Boolean))]; return all.length > 2 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} more` : all.join(', '); };
   /** The units that match; each is counted under how it is assessed. */
@@ -53,13 +54,11 @@ const Units = (() => {
     const list = Tables.sort('units', Picks.only('units') ? shown('picked') : shown(), { name: (u) => u.name, code: (u) => u.code }, 'name'), page = Tables.slice('units', list), el = $('#unitsList'); if (!el) return;
     const any = shown('');
     $('#unitsStatus').innerHTML = '<option value="">All</option>' + [['unset', 'Not set', 'n'], ['TP', UNIT_TYPES.TP, 'g'], ['PO', UNIT_TYPES.PO, 'b'], ['T', UNIT_TYPES.T, 'a']].map(([k, l, c]) => `<option value="${k}" data-c="${c}" data-n="${any.filter((u) => kindOf(u) === k).length}"${k === us.show ? ' selected' : ''}>${l}</option>`).join('');
-    const line = (u) => {
-      const s = suggestion(u), hint = s.any ? dash([typeLine(s.type, s.courses).replace(/Theory only( in \w+)?/g, '$& (no practical marks yet)'), codeLine(s.courses)]) : '';
-      return `<li class="un-row">${Picks.box('units', u.code, u.name)}
-        <button type="button" data-uopen="${esc(u.code)}"><b>${esc(u.name)}</b><small>${esc(dash([u.code, typeLine(u.type, u.courses) || 'Not set', codeLine(u.courses)]))}</small>${hint ? `<small class="un-hint">Suggested: ${esc(hint)}</small>` : ''}</button></li>`;
-    };
+    const hint = (u) => { const s = suggestion(u); return s.any ? esc(dash([typeLine(s.type, s.courses).replace(/Theory only( in \w+)?/g, '$& (no practical marks yet)'), codeLine(s.courses)])) : ''; };
+    const cols = [{ k: 'name', h: 'Unit', t: (u) => u.name, s: (u) => (hint(u) ? `Suggested: ${hint(u)}` : '') }, { k: 'code', h: 'Code', p: 0, v: (u) => esc(u.code) }, { h: 'Assessed by', v: (u) => esc(typeLine(u.type, u.courses)) || NOTSET },
+      { h: 'CDACC code', p: 0, v: (u) => esc(codeLine(u.courses)) }, ...(page.some((u) => hint(u)) ? [{ h: 'Suggested', p: 0, v: hint }] : [])];
     el.innerHTML = !list.length ? `<p class="muted">${us.show === 'unset' && !us.q ? 'Every unit is set.' : 'No unit matches.'}</p>`
-      : `<ul class="mlist m-panel">${page.map(line).join('')}</ul>${Tables.bar('units', list)}`;
+      : Tables.grid(page, cols, { key: 'units', open: (u) => `data-go="utype" data-id="${esc(u.code)}"`, sub: (u) => u.code, tick: (u) => Picks.box('units', u.code, u.name) }) + Tables.bar('units', list);
     Picks.sync();
   }
   async function send(body, btn, said) {
@@ -92,29 +91,34 @@ const Units = (() => {
       say: () => '', call: setMany, after: () => Promise.all([load(), pullRoster({ silent: true })]),
       undo: (rows) => async () => { need(await api('saveUnits', { units: rows.map((r) => ({ code: r.id, type: r.u.type || '' })), courses: rows.flatMap((r) => r.u.courses.map((c) => ({ code: r.id, course: c.course, type: c.type || '', cdacc: c.cdacc || '' }))) })); } }] });
 
-  /* ---------- one unit ---------- */
-  function openUnit(code) {
-    const u = us.list.find((x) => x.code === code); if (!u) return;
-    us.open = u;
-    const s = suggestion(u), of = (c) => s.courses.find((x) => x.course === c.course) || {}, type = u.type || s.type;
-    const opts = (v) => `<option value="">Same</option>${Object.entries(UNIT_TYPES).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('')}`;
-    const rows = u.courses.map((c, i) => `<div class="un-course" data-course="${esc(c.course)}"><b>${esc(c.course)}</b>
-        <label>Assessed by<select data-utype>${opts(c.type || of(c).type || '')}</select></label>
-        ${hasLevel(c.course) ? `<label>CDACC code<input type="text" data-ucode maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(c.cdacc || of(c).cdacc || '')}"${c.codes.length ? ` list="unCodes${i}"` : ''}></label>
-        ${c.codes.length ? `<datalist id="unCodes${i}">${c.codes.map((x) => `<option value="${esc(x.code)}">${esc(x.name)}</option>`).join('')}</datalist>` : ''}` : ''}</div>`).join('');
-    $('#adminDialogBody').innerHTML = `<div class="msec-head"><h2>${esc(u.name)}</h2><button type="button" class="btn small ghost" data-close>Close</button></div>
-      ${s.any ? `<p class="small">Filled in from the marks and the CDACC nominal roll.${s.type === 'T' || s.courses.some((c) => c.type === 'T') ? ' Theory only is a guess because there are no practical marks yet.' : ''} Check it, then save.</p>` : ''}
-      <fieldset class="cd-rule"><legend>How ${esc(u.code)} is assessed</legend><div class="chips">${[...Object.entries(UNIT_TYPES), ['', 'Not set']].map(([k, l]) => `<label class="kchip"><input type="radio" name="unType" value="${k}"${k === type ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
-      ${u.courses.length > 6 ? `<details class="fold"><summary>Courses (${u.courses.length})</summary>${rows}</details>` : rows}
-      <div class="row-actions"><button type="button" class="btn primary" id="unitSaveOne">Save</button></div>`;
-    $('#adminDialog').showModal();
+  /* ---------- one unit: its page (admin.js draws it), and a window for its type and for each course ---------- */
+  function page(code) {
+    if (!us.list) { if (!us.err) load().then(() => window.Admin.redraw()); return { title: code, body: us.err ? `<p class="err-text">${esc(us.err)}</p>` : '<p class="muted">Loading…</p>' }; }
+    const u = us.list.find((x) => x.code === code); if (!u) return null;
+    const s = suggestion(u), of = (c) => s.courses.find((x) => x.course === c.course) || {}, sug = (t) => (t ? `Suggested: ${esc(t)}` : '');
+    return { title: u.name, acts: `<button type="button" class="btn" data-utype="${esc(code)}">Change</button>${s.any ? `<button type="button" class="btn primary" data-usug="${esc(code)}">Use what is suggested</button>` : ''}`,
+      body: `${Admin.facts([['Code', esc(u.code)], ['Assessed by', u.type ? UNIT_TYPES[u.type] : `${NOTSET}${s.type ? `<small class="un-hint">${sug(UNIT_TYPES[s.type])}</small>` : ''}`]])}
+        <h3 class="h-sub">Courses</h3>${Tables.grid(u.courses, [{ h: 'Course', t: (c) => c.course }, { h: 'Assessed by', v: (c) => (c.type ? UNIT_TYPES[c.type] : '<span class="muted">Same</span>'), x: (c) => sug(UNIT_TYPES[of(c).type]) },
+          { h: 'CDACC code', v: (c) => esc(c.cdacc) || (hasLevel(c.course) ? '<span class="muted">None</span>' : '-'), x: (c) => sug(of(c).cdacc) }], { open: (c) => `data-ucourse="${esc(c.course)}" data-u="${esc(code)}"` })}` };
+  }
+  const redraw = () => window.Admin.redraw();
+  const typeOpts = (now, none) => [['', none], ...Object.entries(UNIT_TYPES)].map(([k, l]) => `<option value="${k}"${k === now ? ' selected' : ''}>${l}</option>`).join('');
+  /** The window for the unit itself, or for one of its courses. */
+  function edit(code, course) {
+    const u = us.list.find((x) => x.code === code), s = suggestion(u), c = course && u.courses.find((x) => x.course === course), of = (c && s.courses.find((x) => x.course === course)) || {};
+    us.open = { u, c };
+    window.Admin.win(c ? c.course : u.name, '', `<label>Assessed by<select id="unType">${typeOpts(c ? c.type || of.type || '' : u.type || s.type || '', c ? 'Same as the unit' : 'Not set')}</select></label>
+      ${c && hasLevel(c.course) ? `<label>CDACC code<input type="text" id="unCode" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(c.cdacc || of.cdacc || '')}"${c.codes.length ? ' list="unCodes"' : ''}></label>
+        ${c.codes.length ? `<datalist id="unCodes">${c.codes.map((x) => `<option value="${esc(x.code)}">${esc(x.name)}</option>`).join('')}</datalist>` : ''}` : ''}
+      <button type="button" class="btn primary wide-btn" id="unitSaveOne">Save</button>`);
   }
   async function saveOne(btn) {
-    const u = us.open, courses = $$('#adminDialogBody .un-course').map((el) => {
-      const code = el.querySelector('[data-ucode]');
-      return { code: u.code, course: el.dataset.course, type: el.querySelector('[data-utype]').value, ...(code ? { cdacc: code.value } : {}) };
-    });
-    if (await send({ units: [{ code: u.code, type: $('input[name=unType]:checked')?.value || '' }], courses }, btn, `${u.code} saved`)) $('#adminDialog').close();
+    const { u, c } = us.open, type = $('#unType').value, code = $('#unCode');
+    if (await send(c ? { units: [], courses: [{ code: u.code, course: c.course, type, ...(code ? { cdacc: code.value } : {}) }] } : { units: [{ code: u.code, type }], courses: [] }, btn, `${u.code} saved`)) { window.Admin.closeDialog(); redraw(); }
+  }
+  async function useSuggested(btn) {
+    const u = us.list.find((x) => x.code === btn.dataset.usug), s = suggestion(u);
+    if (await send({ units: s.type ? [{ code: u.code, type: s.type }] : [], courses: s.courses.map((c) => ({ code: u.code, ...c })) }, btn, `${u.code} saved`)) redraw();
   }
 
   document.addEventListener('input', (e) => {
@@ -125,12 +129,13 @@ const Units = (() => {
     if (t.id === 'unitsStatus' || t.id === 'unitsCourse') { us[t.id === 'unitsCourse' ? 'course' : 'show'] = t.value; Tables.reset('units'); drawList(); return; }
   });
   document.addEventListener('click', (e) => {
-    const o = e.target.closest('[data-uopen]'); if (o) { openUnit(o.dataset.uopen); return; }
+    const t = e.target.closest('[data-utype]'), c = e.target.closest('[data-ucourse]'), s = e.target.closest('[data-usug]');
+    if (t) edit(t.dataset.utype); else if (c) edit(c.dataset.u, c.dataset.ucourse); else if (s) useSuggested(s);
     if (e.target.closest('#unitSaveOne')) saveOne(e.target.closest('#unitSaveOne'));
   });
   Tables.on('units', drawList);
   /** For the Setup list: how many have no type yet. */
   const state = () => ({ ready: !!us.list, error: us.err, unset: us.list?.filter((u) => !u.type).length || 0 });
-  return { html, load, allowed, state };
+  return { html, load, allowed, state, page };
 })();
 window.Units = Units;

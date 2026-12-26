@@ -11,7 +11,7 @@
 
   --paper: #f2f5f3;
   --surface: #ffffff;
-  --sunk: #e9efeb;
+  --sunk: #e9efeb; --th: #dfe9e3;
   --ink: #16211b;
   --ink-2: #33433a;
   --muted: #5b6b62;
@@ -39,7 +39,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0e1511; --surface: #16201a; --sunk: #1d2a22;
+    --paper: #0e1511; --surface: #16201a; --sunk: #1d2a22; --th: #22332a;
     --ink: #e7efea; --ink-2: #c8d5cd; --muted: #93a79b;
     --line: #283a2f; --line-strong: #3a5143;
     --link: #6fd39a; --focus: #6fd39a;
@@ -347,7 +347,7 @@ label.file input { padding: .45rem; }
 .table-wrap { padding: 0; overflow-x: auto; position: relative; }   /* relative: keeps hidden .sr labels inside, or they widen the whole page on a phone */
 .report-table { width: 100%; border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .report-table th, .report-table td { padding: .6rem .75rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
-.report-table th { font: 600 .8125rem var(--display); color: var(--muted); background: var(--sunk); }
+.report-table th { font: 600 .8125rem var(--text); color: var(--ink); background: var(--th); }
 .report-table td.num, .report-table th.num { text-align: right; }
 .report-table td.who { white-space: normal; min-width: 8rem; font-weight: 600; }
 .report-table td.who small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
@@ -1096,11 +1096,7 @@ th[data-tsort]:hover { color: var(--ink); }
 .timetable.lunch-open { grid-template-columns: 3.1rem repeat(3, minmax(0, 1fr)) minmax(2.4rem, .75fr) repeat(3, minmax(0, 1fr)); }
 .tt-cell.lunch:not(.have):not(.picked) { background: var(--l-soft); background: color-mix(in srgb, var(--l-soft) 55%, var(--surface)); }
 .item-tag.small-tag { font-size: .65rem; padding: 0 .35rem; line-height: 1.4; vertical-align: .15em; }
-.alert-limit { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
-.alert-limit label { margin: 0; flex: 1 1 18rem; }
-.alert-limit .input-suffix input { width: 5rem; }
 .alerts-head .poe-filters { margin-top: .75rem; }
-.alerts-table td.who { font-weight: 600; }
 
 /* ---------- student app 4.11 ---------- */
 body.student .status { gap: .35rem; }
@@ -1181,15 +1177,12 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 .poe-doc-head { gap: .5rem; }
 
 /* POE → Verification */
-.ver-table td, .ver-sample td { vertical-align: top; }
-.ver-sample td { white-space: normal; }
 .vcheck { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; min-width: min(18rem, 100%); }
 .vcheck select, .vcheck input[name=comment] { min-height: 34px; font-size: .875rem; }
 .vcheck input[name=comment] { flex: 1 1 10rem; }
 .panel-form, .assign-form { display: grid; gap: .6rem; margin: .6rem 0; }
 @media (min-width: 760px) { .assign-form { grid-template-columns: 2fr 1fr auto; align-items: end; } }
 .panel-form .members { display: flex; flex-wrap: wrap; gap: .35rem; border: 1px solid var(--line); border-radius: var(--r); padding: .5rem; }
-.panel summary { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .ext-assign { display: grid; gap: .35rem; margin: .5rem 0; }
 .ver-submit, .ver-respond, .ver-ext { display: grid; gap: .5rem; margin-top: .8rem; max-width: 40rem; }
 .staff .ends { display: inline-flex; gap: .35rem; align-items: center; margin-left: .35rem; }
@@ -1293,9 +1286,6 @@ body.student .status .btn svg.i { width: 15px; height: 15px; }
 /* System health (MIS) */
 .h-sub { font-size: 1rem; margin: 1.25rem 0 .5rem; text-wrap: balance; }
 .h-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem 1.5rem; }
-.hg-top { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .9375rem; }
-.hg-top span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.hg small { display: block; font-size: .8125rem; }
 .h-table td.num, .h-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .h-table tr.h-bad td:first-child { color: var(--a); }
 .h-errors { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -1382,7 +1372,6 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .ls-pick { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 16rem; overflow: auto; margin: .4rem 0; }
 .ls-pick small { color: var(--muted); }
 .ls-search { margin: .4rem 0; width: 100%; max-width: 26rem; }
-.ver-ph { font-size: .95rem; margin: .8rem 0 .3rem; }
 .ext-own { margin: .6rem 0; }
 
 /* Compact chips and controls (design notes): candidates, reports in bulk, marksheets, first-time PIN, lesson kind */
@@ -1402,11 +1391,11 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .mg-n { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin-left: .25rem; border-radius: 99px; background: var(--a); color: var(--on-a); font-size: .72rem; }
 .danger-text { color: var(--a) !important; }
 
-.vt-tools { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin: .3rem 0 .4rem; }
+.vt-tools { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: center; margin: .3rem 0 .5rem; }
+.vt-tools .btn { margin: 0; }
 .vt-tools .vt-q { flex: 1 1 14rem; max-width: 26rem; margin: 0; }
 .panel-form .members { display: block; }
 .panel-who { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: center; justify-content: space-between; }
-.ver-table .sn { width: 3rem; color: var(--muted); }
 .su-go input { width: 5rem; margin-left: .4rem; }
 
 /* ---- Compact tick boxes, batch bars and S/N column ---- */
@@ -1415,26 +1404,12 @@ td.sig, .sig { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriti
 .report-table td.sn, .report-table th.sn { width: 2.5rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 
 /* Verification: collapsible sections, compact tables and controls */
-details.vcard { padding: 0; }
-details.vcard > summary { list-style: none; display: flex; align-items: center; gap: .6rem; padding: .9rem 1.1rem; cursor: pointer; }
-details.vcard > summary::-webkit-details-marker { display: none; }
-details.vcard > summary::after { content: ''; margin-left: auto; width: .55rem; height: .55rem; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); transition: transform .15s; }
-details.vcard[open] > summary::after { transform: rotate(-135deg); }
-details.vcard > summary h2 { margin: 0; font-size: 1.05rem; }
-details.vcard > :not(summary) { margin-left: 1.1rem; margin-right: 1.1rem; }
-details.vcard > :last-child { margin-bottom: 1rem; }
 .vcount { display: inline-block; min-width: 1.5em; padding: 0 .45em; border-radius: 99px; background: var(--sunk); color: var(--ink); font-size: .75rem; font-weight: 700; text-align: center; }
-#poe .ver-table { font-size: .875rem; }
-#poe .ver-table td, #poe .ver-table th { padding: .4rem .55rem; }
-#poe .ver-table .btn.small { min-height: 28px; padding: .1rem .55rem; font-size: .78rem; }
 #poe .vt-tools .kchip span, #poe .vcheck .kchip span { padding: .12rem .5rem; font-size: .78rem; }
 #poe .vt-tools .btn.small { min-height: 30px; padding: .15rem .65rem; font-size: .8125rem; }
-#poe .vt-q, #poe .vcheck select, #poe .vcheck input[name=comment] { height: 32px; font-size: .8125rem; }
-#poe .ver-table input[type=checkbox] { width: 1.25rem; height: 1.25rem; }
+#poe .vcheck select, #poe .vcheck input[name=comment] { height: 32px; font-size: .8125rem; }
 #poe .vcheck { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 /* Set up verification: each step heading reads as a clear, spaced-out step. */
-#poe .ver-ph { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 1.1rem 0 .4rem; padding-top: .8rem; border-top: 1px solid var(--line); }
-#poe .ver-ph:first-of-type { margin-top: .5rem; padding-top: 0; border-top: 0; }
 #poe .su-go { align-items: center; }
 .connect-card { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; justify-content: space-between; padding: .7rem .85rem; margin: .5rem 0; border: 1px solid var(--p); border: 1px solid color-mix(in srgb, var(--p) 40%, var(--line)); border-radius: var(--r-sm); background: var(--p-soft); background: color-mix(in srgb, var(--p) 7%, var(--surface)); }
 .connect-card > div { display: grid; gap: .15rem; flex: 1 1 16rem; }
@@ -1450,10 +1425,10 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .mrow small, .mlist small, .rolechip, fieldset legend, .chipbtn .n, .poe-chips .chipbtn, .poe-chips .chipbtn .n,
   .item-tag, .poe-what .item-tag, .item-tag.small-tag, .tiny, .count, .count-pill:not(:empty), .msg-meta, .msg-pills span,
   .notice-form label, .notice-form .hint, .notice-form .to-group h4, .notice-form .to-box legend, .notice-form .kchip span,
-  .vcount, .rpct span, .sn, .device-foot, .profile .inst span, .mg-n, .sort-ind, .hg small, .tiny-pill, .pm-btn small,
+  .vcount, .rpct span, .sn, .device-foot, .profile .inst span, .mg-n, .sort-ind, .tiny-pill, .pm-btn small,
   .tt-day, .tt-time b, .tt-cell, .tt-cell.have b, .sheet-table thead th, .sheet-table .sub, .sheet-table th.sub.cat, .sheet-table td.c,
   .marks-table thead th, .marks-table .mt-name small, .mt-n, .pm-mark, .poe-matrix thead th, .poe-item-chip, .item-tag.small-tag, .board-tag,
-  .poe-decided-by, .poe-changed.small, .an-table td small, .an-table .an-unit small, #poe .ver-ph, .chk.small,
+  .poe-decided-by, .poe-changed.small, .an-table td small, .an-table .an-unit small, .chk.small,
   #poeItems .kchip-btn, .item-chips .kchip-btn, #poe .vt-tools .kchip span, #poe .vcheck .kchip span { font-size: 12px; }
   /* :not(#_) only adds weight, so one size wins over the tighter sizes the separate screens set for a mouse */
   .btn.small:not(#_, #_ #_):not(.del-regs), .table-actions .btn:not(#_, #_ #_), .su-go .btn:not(#_, #_ #_), .chipbtn:not(#_, #_ #_),
@@ -1461,7 +1436,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .tt-days button span { font-size: 14px; }
   .kchip span, .kchip span small, .kind-row .kchip span, #m-candidates .kchip span, .catweeks .kchip span,
   .poe-doc .row-actions .btn,
-  .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small, #poe .ver-table td small,
+  .sheet-table td, .sheet-table td.sticky, .report-table th, .report-table td small,
   .marks-table td.avg, .an-table th, .an-short, small.muted,
   .poe-list-table small, .h-errors pre { font-size: 12px; }
   .report-table td.who small { font-size: 12px; }
@@ -1471,7 +1446,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 @media (pointer: coarse) {
   .bell-btn { width: 44px; height: 44px; }
   .btn.small, .chipbtn, .poe-chips .chipbtn, #m-marksheets .chips .chipbtn, #m-candidates .chips .chipbtn,
-  .says .chipbtn, #bkGo, .poe-doc .row-actions .btn, #poe .ver-table .btn.small,
+  .says .chipbtn, #bkGo, .poe-doc .row-actions .btn,
   #poe .vt-tools .btn.small, .notice-form .send-row .btn, .linkish, .kchip-btn, #poeItems .kchip-btn, .item-chips .kchip-btn,
   .view-tabs button, .nt-top .view-tabs button, .rolechip, .seg.filt button, .manage-mode button, .pg-tools button,
   .fold > summary, .pager .btn, label.check, fieldset label.check { min-height: 44px; }
@@ -1489,7 +1464,7 @@ details.vcard > :last-child { margin-bottom: 1rem; }
   .cd-rule select, #poe .vt-q, #poe .vcheck select, #poe .vcheck input[name=comment],
   .notice-form input:not([type=checkbox]), .notice-form select, .marks-table input.mk { min-height: 44px; }
   .marks-table input.mk { width: 4rem; }
-  .report-table input[type=checkbox], .mlist input[type=checkbox], #poe .ver-table input[type=checkbox],
+  .report-table input[type=checkbox], .mlist input[type=checkbox],
   .repeat-row input { width: 24px; height: 24px; }
   .del-list li, .mlist li.pickable { min-height: 48px; }
 }
@@ -1521,10 +1496,6 @@ details.vcard > :last-child { margin-bottom: 1rem; }
 .tpoe-signoff { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .tpoe-so-actions { margin-left: auto; }
 .tpoe-head-actions { margin-top: .5rem; }
-.tpoe-grant-form { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; margin: .5rem 0 1rem; }
-.tpoe-grant-form label { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
-.tpoe-grant-form label.check { flex-direction: row; align-items: center; gap: .35rem; }
-.tpoe-grant-form select[multiple] { min-width: 14rem; }
 
 /* POE Statistics tab: class summary with a submitted bar, and the per-class student drill-down. */
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -1585,8 +1556,6 @@ tr.ps-no td { color: var(--muted); }
 .sp-save[data-state="error"] { color: var(--a); white-space: normal; }
 .sp-units select { min-width: 13rem; height: 44px; margin: 0; }
 .sp-find { max-width: 22rem; }
-.sp-course { margin-top: .6rem; }
-.sp-course > .grid2, .sp-course > .table-wrap, .sp-course > .row-actions { margin-top: .75rem; }
 .sp-sec h3 { margin: 1.25rem 0 .25rem; font: 600 1rem var(--display); }
 .sp-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .25rem .875rem; margin: .5rem 0 .75rem; }
 .sp-check-list label.check { margin: 0; font-size: .875rem; }
@@ -1680,8 +1649,6 @@ tr.ps-no td { color: var(--muted); }
 .more-list button { display: flex; align-items: center; gap: .75rem; min-height: 52px; padding: 0 .75rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: 500 1rem var(--display); text-align: left; cursor: pointer; }
 .more-list button:hover, .more-list button[aria-current] { background: var(--sunk); }
 .more-list svg.i { width: 22px; height: 22px; }
-.more-opts > summary { cursor: pointer; color: var(--muted); font-size: .875rem; width: max-content; padding: .5rem 0; }
-.more-opts .del-regs { margin: .25rem 0 0; }
 .ps-open { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 32px; }
 .ps-open:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
 .tabs button:focus-visible { outline-offset: -4px; }   /* the bar clips anything drawn outside a button */
@@ -1949,19 +1916,9 @@ button.tl-row:hover { background: var(--sunk); }
 @media (prefers-reduced-motion: reduce) { .tl-sk { animation: none; } .tl-work i { animation-duration: 4s; } }
 
 /* Manage, Units: one line per unit, a tick box and the unit itself. */
-.un-row { display: flex; align-items: center; gap: .25rem; padding: 0 1rem; }
-.un-row > button { flex: 1; min-width: 0; min-height: 56px; padding: .6rem 0 .6rem .6rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.un-row > button:hover b { text-decoration: underline; }
-.un-row b { font-weight: 600; }
-.un-row small { overflow-wrap: anywhere; }
-.un-row .un-hint { color: var(--l); }
 .un-bar { padding: .6rem 0 .75rem; }
 .un-bar select { width: auto; flex: 0 1 auto; margin: 0; }
 #unitsBox .chips { margin-top: .6rem; }
-#adminDialogBody .cd-rule + .un-course { margin-top: .75rem; }
-.un-course { display: grid; grid-template-columns: 1fr; gap: .4rem .75rem; padding: .75rem 0; border-top: 1px solid var(--line); }
-@media (min-width: 600px) { .un-course { grid-template-columns: 5.5rem 1fr 1.4fr; align-items: center; } }
-.un-course label { margin: 0; }
 /* A theory unit: three marks and the average, so the table need not be wide. */
 #marksExtra { margin: .5rem 1rem; }
 .marks-table.one { min-width: 0; }
@@ -2022,12 +1979,11 @@ input.pk-box:not(#_) { flex: none; width: 18px; height: 18px; min-height: 0; mar
 #poe .pk-all, #delRegsBody .pk-all, #phoneList .pk-all { padding-left: 13px; }
 .pk-all:has(.pk-box[hidden]):not(#_) { padding-left: 0; }
 .pk-line { display: flex; align-items: center; min-height: 44px; }
-.mlist li.pickable, .un-row, .mlist li:has(> .pk-hit), .del-list li:has(> .pk-hit) { padding-left: 0; }
+.mlist li.pickable, .mlist li:has(> .pk-hit), .del-list li:has(> .pk-hit) { padding-left: 0; }
 .mlist li:has(> .pk-hit), .del-list li { display: flex; align-items: center; gap: .1rem; }
 .mlist.reqs li:has(> .pk-hit), .mlist.students li { flex-wrap: wrap; }
 .mlist.reqs li:has(> .pk-hit) > div:not(.req-actions), .mlist.students li > .pk-hit + span { flex: 1 1 0; min-width: 0; }
 .mlist.reqs li:has(> .pk-hit) .req-actions, .mlist.students .st-actions { flex: 1 1 100%; padding-left: 44px; }
-.un-row > button { padding-left: .1rem; }
 td.pick, th.pick { padding: 0 !important; width: 44px; }
 .pk-on, .report-table tr.pk-on td { background: var(--p-soft); }
 .pk-i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -2149,20 +2105,57 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .m-panel { margin: 0 0 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .mlist.m-panel { overflow: hidden; }
 .card > .m-panel, .card .m-panel { border-radius: var(--r-sm); }
+/* The one table every list uses (Tables.grid). It fits the room it has: with little room some columns are left out and
+   their facts show as small text under the first column. */
+.mt-box { container-type: inline-size; }
 .mt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9375rem; }
-.mt thead th, .mt thead td { position: sticky; top: var(--top-h, 66px); z-index: 2; height: 44px; padding: 0 .75rem; background: var(--sunk); border-bottom: 1px solid var(--line); color: var(--ink-2); font: 600 .875rem var(--text); text-align: left; white-space: nowrap; }
-.mt thead tr > :first-child { border-top-left-radius: calc(var(--r) - 1px); }
-.mt thead tr > :last-child { border-top-right-radius: calc(var(--r) - 1px); }
-.mt tbody td { height: 48px; padding: .3rem .75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mt thead th, .mt thead td { position: sticky; top: var(--top-h, 66px); z-index: 2; height: 42px; padding: 0 .75rem; background: var(--th); border-bottom: 1px solid var(--line-strong); color: var(--ink); font: 600 .875rem var(--text); text-align: left; }
+.mt thead tr > :first-child { border-top-left-radius: calc(var(--r-sm) - 1px); }
+.mt thead tr > :last-child { border-top-right-radius: calc(var(--r-sm) - 1px); }
+.mt tbody td { height: 44px; padding: .4rem .75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; line-height: 1.35; }
 .mt tbody tr:first-child td { border-top: 0; }
+.mt tbody td > b { font-weight: 600; }
+.mt tbody td.mt-txt > b { font-weight: 400; }
 .mt .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mt .nw, .mt .num, .mt thead th { white-space: nowrap; }
+.mt .num small { white-space: normal; }
+.card h2 + .mt-box, .msec-head + .m-facts, .vcard-h + .help + .mt-box { margin-top: .75rem; }
 .mt .mt-k { width: 44px; padding: 0; }
-.mt small { color: var(--muted); font-size: .8125rem; }
+.mt .mt-c { width: 56px; padding: 0; text-align: center; }
+.mt .mt-c .pk-hit { margin: 0 auto; }
+.mt .mt-a { width: 34px; padding: 0 .75rem 0 0; text-align: right; }
+.mt .mt-a svg { display: block; margin-left: auto; }
+.mt small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
+.mt .mt-d { display: none; }
+.mt select, .mt input[type=text] { margin: 0; }
 .mt-row { cursor: pointer; }
-.mt-row:hover td { background: var(--sunk); }
-.mt tbody tr:last-child:hover td:first-child { border-bottom-left-radius: calc(var(--r) - 1px); }
-.mt tbody tr:last-child:hover td:last-child { border-bottom-right-radius: calc(var(--r) - 1px); }
-.mt-go { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 .9375rem/1.3 var(--text); text-align: left; cursor: pointer; }
+.mt-row:hover > td { background: var(--sunk); }
+.mt tbody tr:last-child > td:first-child { border-bottom-left-radius: calc(var(--r-sm) - 1px); }
+.mt tbody tr:last-child > td:last-child { border-bottom-right-radius: calc(var(--r-sm) - 1px); }
+.mt-now > td { background: var(--p-soft); }
+.mt-go { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 .9375rem/1.35 var(--text); text-align: left; cursor: pointer; }
+.mt-go > span { min-width: 0; }
+.mt-txt .mt-go { font-weight: 400; }
+.mt tr:has(> td > .mt-go[aria-expanded=true]) .mt-a svg { transform: rotate(180deg); }
+.mt .mt-x > td { height: auto; padding: .25rem .75rem .9rem; border-top: 0; }
+.mt-x > td > :first-child { margin-top: 0; } .mt-x > td > :last-child { margin-bottom: 0; }
+.mt-dot { display: inline-flex; align-items: baseline; gap: .45rem; overflow-wrap: break-word; }
+.mt-dot .sys-dot { width: 8px; height: 8px; margin: 0; }
+.mt .mt-1 { width: 48%; }
+@container (min-width: 620px) { .mt .mt-d { display: table-cell; } .mt .mt-m { display: none; } .mt .mt-1 { width: auto; } }
+.vcard-h { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.vcard-h h2 { margin: 0; }
+/* In a window or a box that scrolls by itself the headings stay where they are. */
+dialog .mt thead :is(th, td), .pl-list .mt thead :is(th, td), body.student .mt thead :is(th, td) { position: static; }
+.mt-x .win-acts { margin-bottom: .6rem; }
+select[multiple] { height: 11rem; padding: .4rem; background-image: none; }
+.h-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: .6rem; }
+.h-share .gauge { flex: none; width: 90px; margin: 0; }
+.tm-top { align-items: center; justify-content: space-between; }
+.tm-top b { font-size: 1.0625rem; }
+.un-hint { display: block; color: var(--muted); font-size: .8125rem; }
+.drive-pick { display: grid; gap: .4rem; }
+.wide-btn { margin-top: 1rem; }
 .m-backto { display: inline-flex; align-items: center; gap: .2rem; min-height: 44px; margin-left: -.4rem; padding: 0 .5rem 0 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--p); font: 600 1rem var(--text); cursor: pointer; }
 .m-backto svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
 .m-backto:hover { text-decoration: underline; text-underline-offset: .2em; }
@@ -2178,10 +2171,6 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .m-far { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .m-far .btn { margin: 0; }
 .m-far p { margin: .5rem 0 0; }
-.m-hist { list-style: none; margin: 0; padding: 0 1rem; }
-.m-hist li { padding: .6rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.m-hist li:first-child { border-top: 0; }
-.m-hist small { display: block; color: var(--muted); font-size: .8125rem; }
 .m-views { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
 .m-views:empty { display: none; }
 .m-views button { min-height: 44px; }
@@ -2209,17 +2198,13 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 .m-ends { max-width: 16rem; }
 .m-rep { display: flex; align-items: center; gap: .6rem; min-height: 44px; margin: 0 0 .75rem; }
 .m-say { margin-top: 1rem; }
-.im-more { margin: .15rem 0; }
-#manage .im-more summary, #adminDialog .im-more summary { display: flex; align-items: center; gap: .35rem; min-height: 44px; padding: .5rem .75rem; }
-.im-list { margin: 0 0 .5rem; padding-left: 1.1rem; max-height: 280px; overflow-y: auto; }
-.im-list li { padding: .15rem 0; overflow-wrap: anywhere; } .im-list small { color: var(--muted); }
 #manage .msec summary, #adminDialog summary { padding-block: .75rem; min-height: 46px; line-height: 1.4; }
 .m-head .m-add { margin: 0 0 0 .25rem; }
 .gate-setting { margin-top: 1rem; }
 @media (min-width: 760px) { .fx-res:has(+ div > .m-panel > .mt) .fx-sort { display: none; } }   /* the headings sort */
 @media (pointer: fine) { .mt .pk-hit { min-height: 40px; } }
 #hsList { margin-top: .75rem; }
-body.dn-on:not(.student) .mt thead :is(th, td) { top: calc(var(--top-h, 66px) + var(--dn-h, 46px)); }
+body.dn-on:not(.student) main .mt thead :is(th, td) { top: calc(var(--top-h, 66px) + var(--dn-h, 46px)); }
 
 /* ---------- Manage: classes, their units, trainers and students (classes.js) ---------- */
 .cl-none { padding: .9rem 1rem; color: var(--muted); }
@@ -2241,10 +2226,7 @@ p.cl-note { padding-block: .75rem; }
 .cl-copy { padding: .9rem 1rem; }
 .cl-copy .check { margin: .5rem 0; min-height: 44px; }
 .cl-copy .btn { margin: 0; min-height: 44px; }
-.cl-unit { position: relative; padding: .7rem 1rem; border-top: 1px solid var(--line); }
-.cl-unit:first-child { border-top: 0; }
-.cl-unit > b { display: block; padding-right: 2.75rem; font-weight: 600; }
-.cl-unit > .cl-x { position: absolute; top: .15rem; right: .25rem; }
+.cl-unit { display: block; font-weight: 400; }
 .cl-unit > div { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
 .cl-who { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 44px; justify-content: flex-start; text-align: left; font-weight: 500; white-space: normal; }
 .cl-les { flex: none; width: 4.75rem; margin: 0; }
@@ -2260,21 +2242,11 @@ p.cl-note { padding-block: .75rem; }
 @media (max-width: 519px) { .cl-st .cl-one, #stBox .cl-one { grid-template-columns: 1fr; } }
 #ncMsg:empty, .cl-st p:empty, #stBox p:empty, #unNote:empty, #nuNear:empty, #clErr:empty { display: none; }
 #stBox p, .cl-st p { margin: .5rem 0; }
-.ml-row.cl-s { gap: .5rem; min-height: 56px; padding: .4rem .25rem .4rem 1rem; }
-.ml-row.cl-s > .btn, .ml-row.cl-s > .cl-x { flex: none; margin: 0; min-height: 44px; }
-.ml-row.cl-s > .btn { padding: 0 .75rem; border: 1px solid var(--line-strong); font: 600 .875rem var(--text); }
-.ml-row.cl-s > .cl-x { display: grid; padding: 0; color: var(--muted); }
-.ml-row.cl-s:hover { background: none; }
 #ncStu .m-panel, #stBox .m-panel { margin-top: .75rem; }
 .cl-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.25rem 0 0; padding: .6rem 0; background: var(--paper); border-top: 1px solid var(--line-strong); }
 .cl-foot .btn { flex: none; margin: 0; }
 .card .cl-foot { background: var(--surface); }
 @media (max-width: 759px) { .cl-foot { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); } }
-.cl-tick { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .45rem 1rem; min-height: 52px; font-weight: 400; color: var(--ink); cursor: pointer; }
-.cl-tick input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--forest); }
-.cl-tick:hover { background: var(--sunk); }
-.cl-to { flex: none; max-width: 45%; text-align: right; font-size: .875rem; overflow-wrap: anywhere; }
-.cl-to small { display: block; }
 .cl-all { flex: none; margin: 0; min-height: 44px; font-size: .875rem; }
 .cl-all input { width: 1.125rem; height: 1.125rem; accent-color: var(--forest); }
 .cl-load { flex: none; text-align: right; font-size: .875rem; font-variant-numeric: tabular-nums; }

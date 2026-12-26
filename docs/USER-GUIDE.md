@@ -182,8 +182,10 @@ Lists with a tick box on each row let you choose several and act on them togethe
 
 ### 2.3b Tables
 
-All long tables behave the same way:
+All tables behave the same way:
 
+- **An arrow at the end of a row** means the row opens. A down arrow opens it in place; any other opens its page or window.
+- **On a phone** a table keeps its main columns, and the rest shows as small text under the first one.
 - **30 rows to a page.** Use **‹ Previous** and **Next ›**, or choose 10, 25, 30, 50 or 100 rows under the table.
 - **Sort** by tapping a column heading; tap it again to reverse. Or tap the order above the list.
 - **Exports** (Excel and PDF) always contain every row that matches your filters, not just the page on screen.
@@ -194,7 +196,7 @@ All long tables behave the same way:
 
 ### 3.1 Choose the lesson
 
-Open **Attendance**. To delete a register made by mistake, tap **More options** under the button that opens the register.
+Open **Attendance**. To delete a register made by mistake, tap **Delete registers** under the button that opens the register.
 
 Tap the line at the top to choose these:
 
@@ -461,11 +463,11 @@ You also see evidence for units you taught in earlier terms, read-only. Only the
 
 Open **POE → Verification**. A panel checks a sample of the evidence each trainer approved, class by class and unit by unit.
 
-**1. Draft a panel** (MIS Officer or Internal Assessment Officer). Under **Verification panels**, open **Draft a new panel**: give it a name, choose the **chair** and tick the **members** (at least two people with the chair). It shows *Waiting for the HOD*.
+**1. Set up verification** (MIS Officer or Internal Assessment Officer). Tick the **trainers who verify** and the **classes to verify**, choose the members per panel, then tap **Make the panels and allocate**. The app makes the panels, gives every class to a panel and every unit to a member who does not teach it, and draws the samples.
 
-**2. The HOD approves it.** The HOD opens the panel and taps **Approve the panel**, or writes a note and taps **Return**. Changing an approved panel sends it back to the HOD. Nothing is given out until the panel is approved.
+**2. Check the panels.** Tap a panel under **Verification panels** to open its page: its chair, its members and its classes. **Change panel** changes the chair or the members. **Delete panel** is at the bottom.
 
-**3. Give each class and unit to a member.** Under the approved panel, choose the **class and unit** and the **verifier**, then **Give it and draw the sample**. A trainer is never given their own unit. The app draws the sample at once:
+**3. Give a panel another class.** On the panel's page tap **Give a class**, choose the **class and unit** and the **verifier**, then **Give it and draw the sample**. A trainer is never given their own unit. The app draws the sample at once:
 
 | Students with approved evidence (N) | Students checked |
 |---|---|
@@ -476,13 +478,13 @@ The **risk** is 1, or **1.5** when the trainer is new to the unit or nothing in 
 
 Students who were **returned and then approved**, files **changed after sending**, and one student from the **top, middle and bottom third of the marks** are put in first; the rest are drawn at random from a saved number, so nobody can choose them. Only the HOD can **Draw again** (the reason is kept in the history).
 
-**4. The verifier checks each student** (POE → Verification → *Class-units given to you* → **Open**). For each student in the sample: open their approved files (the item buttons), tick **Valid**, **Authentic**, **Current** and **Sufficient**, choose **Agree** or **Do not agree** with the trainer's decision (a comment is needed to disagree), and **Save**.
+**4. The verifier checks each student** (POE → Verification → *Class-units given to you*, then tap the class-unit). Tap a student in the sample to open the row: their approved files are there, with the check. Tick **Valid**, **Authentic**, **Current** and **Sufficient**, choose **Agree** or **Do not agree** with the trainer's decision (a comment is needed to disagree), and **Save**. To agree for several at once, tick them and tap **Agree - all four met**.
 
 **5. Give the result**: **Verified**, **Verified with actions** or **Not verified**, with the actions for the trainer (needed unless verified), then **Submit the result**. If you disagreed with the trainer on **2 or more** students, or on more than **20%** of the sample, the sample is first **doubled**, and then, if that happens again, **every student** is taken in; check the new students and submit again.
 
 **6. The trainer responds** under *Verification of your units*, and the **panel chair or the HOD** taps **Sign the report**. **Print the report** gives it with the verifier's, chair's and HOD's signature lines; **Export Excel** gives the checks as a table.
 
-**External verification.** The MIS Officer or Internal Assessment Officer chooses an **External Assessment Officer** for a class-unit under the panel. Once the panel has submitted its result, the officer signs in, sees that class-unit's sample (and the panel's checks), records their own checks, can **Ask for 5 more students**, and saves their **external result**.
+**External verification.** The MIS Officer or Internal Assessment Officer chooses an **External Assessment Officer** for a class-unit on the panel's page. Once the panel has submitted its result, the officer signs in, sees that class-unit's sample (and the panel's checks), records their own checks, can **Ask for 5 more students**, and saves their **external result**.
 
 ### 7.3 By student (HOD, MIS Officer and Internal Assessment Officer)
 
@@ -505,7 +507,7 @@ Tap **By student** to see one class at a time as a table:
 
 The **Absences** tab lists students who have missed more lessons of a unit than the limit you set.
 
-1. Set **Tell me about students who have missed more than N lessons of a unit** and tap **Save**. The limit is shared by the HOD and MIS Officer (3 to start).
+1. Tap **Missed more than … lessons of a unit** to change the number, then **Save**. The limit is shared by the HOD and MIS Officer (3 to start).
 2. The tab's red dot shows how many students are over the limit.
 3. The table shows each student and unit: class, unit, trainer, **Missed** (for example *5 of 18*) and **Attendance %**. A double lesson counts as two. Rows below 75% attendance are highlighted.
 4. Filter by **class**, **search** by name, admission number, unit or trainer, and **sort** by any column.
@@ -600,7 +602,7 @@ Students keep their documents in their own Drive, and a student's college accoun
 **Manage → Setup → Backup** shows:
 
 - **How full the backup account's Drive is**, as a bar (for example *41 GB of 50 GB used*): the account's own use against the space typed in Manage → Setup → Google Drive.
-- **The last backup**: how many documents were copied, how many had been changed by the student after sending, and how many could not be copied. **Try these again** retries the ones that failed (usually because the student deleted the file or stopped sharing it).
+- **The last backup**: how many documents were copied, how many had been changed by the student after sending, and how many could not be copied. **Try again** retries the ones that failed (usually because the student deleted the file or stopped sharing it).
 - How many approved documents are **waiting** for the next backup, and when the **trainers' files** were last copied.
 
 To back up:
@@ -624,7 +626,7 @@ To back up:
 **Manage → Setup → Unit types** lists every unit in the trainer loading. **Not set** shows those still to do.
 
 - **Several at once**: tick the units, tap **Set type** and choose one type for all of them, or **What is suggested for each**. What is suggested comes from the marks so far and the CDACC nominal roll. Read it first: **Theory only** is suggested when there are no practical marks yet.
-- **One unit**: tap it. Choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, choose it beside that course. The **CDACC code** goes here too; common units are not on the nominal roll, so type theirs.
+- **One unit**: tap it to open its page, then **Change** to choose **Theory and practical**, **Practical and oral** or **Theory only**. If one course is assessed another way, such as MIS in a Diploma, tap that course. Its **CDACC code** goes there too; common units are not on the nominal roll, so type theirs. **Use what is suggested** fills in the suggestions.
 
 The type decides the columns in Marks and on the marksheet, the CAT Attendances titles, the POE items, the papers in Tools, and what counts as missing. Marks are never deleted, and uploading the loading again keeps what you set.
 
@@ -641,18 +643,21 @@ Sign in with your name and PIN. Everything below is under **Manage**. The first 
 ### 10.1 Start of each term
 
 **Term** (Manage → Setup → Term)
-1. Enter the **name** (for example *Term 3 2026*), the **code** (*2026-T3*), the **duration** as printed on registers (*SEP-DEC 2026*) and the **first teaching day**.
-2. Add any **break weeks** (any day in each break week).
-3. Enter the **Assessment series** printed on marksheets (*Nov/Dec 2026*) and the **Hours per lesson** (for example *1.5*).
-4. Tap **Save term**.
 
-The app makes the **12 teaching weeks** and skips the breaks. The card then reads, for example, *Current term: SEP-DEC 2026*, with the weeks listed.
+The page shows the current term, what is printed on registers, and its weeks with this week marked. The app makes the **12 teaching weeks** and skips the breaks.
+
+*To change the current term*, tap **Change term**: its name, first teaching day, what is printed on registers (*SEP-DEC 2026*), the assessment series printed on marksheets (*Nov/Dec 2026*), the hours for each lesson (*1.5*) and any **break weeks** (any day in each break week). Then **Save**.
+
+*To start a new term*, tap **Start a new term** at the bottom:
+1. Type its **name** (for example *Term 1 2027*), the **first teaching day**, what is printed on registers and the assessment series. Tap **Next**.
+2. Read what will happen: the current term ends, and its students become inactive until their new class lists are uploaded. Marks, registers and evidence are kept.
+3. Type the new term's name to confirm, then tap **Start the term**. A name that is already used is refused.
 
 <p align="center">
 <img src="images/manage-term.png" width="280" alt="The current term in Manage">
 </p>
 
-> **Saving a new code starts a new term and closes the old one.** All registers and marks of the old term are locked from that moment (see [9.3](#93-unlocking-an-earlier-terms-registers-and-marks)).
+> **Starting a new term closes the old one.** All registers and marks of the old term are locked from that moment (see [9.3](#93-unlocking-an-earlier-terms-registers-and-marks)).
 
 **Trainer loading** (Manage → Setup → Trainer loading)
 1. Choose the department loading workbook (`.xlsm` or `.xlsx`). The app reads the **Subject Loading**, **List of Trainers** and **List of Subject** tabs.
@@ -723,8 +728,8 @@ A newer class list that includes a pending student confirms them automatically.
 When a class has finished:
 
 1. Tap the class under **Classes**, then **Archive this class** at the bottom of its page. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
-2. Archived classes are listed under **Archived classes**, where **Bring back** undoes the archive.
-3. **Delete…** removes an archived class from the database for good: its students, loading in every term, registers, check-ins, marks, sign-offs and evidence records. You type the class name to confirm, and a file with everything being deleted is saved to your device first.
+2. **Archived classes** is at the bottom of the class list. Tap a class there, then **Bring back** to undo the archive.
+3. **Delete class** removes an archived class from the database for good: its students, loading in every term, registers, check-ins, marks, sign-offs and evidence records. You type the class name to confirm, and a file with everything being deleted is saved to your device first.
 
 **The Google Drive copies are never touched**: attendance sheets, marksheets and students' evidence files stay in Drive.
 

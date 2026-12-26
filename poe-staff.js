@@ -470,8 +470,10 @@ const PoeStaff = (() => {
 
   function wire() {
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#poe, #poeDialog')) return;
-      const t = e.target;
+      const t = e.target, inWin = t.closest('#tWin[data-for=poe]');
+      if (inWin && ps.mode === 'verify') { Verify.onClick(t); return; }
+      if (inWin && ps.mode === 'trainer') { PoeTrainer.onClick(t); return; }
+      if (!t.closest('#poe, #poeDialog')) return;
       if (ps.mode === 'verify' && t.closest('#poe') && !t.closest('[data-mode]')) { Verify.onClick(t); return; }
       if (ps.mode === 'trainer' && t.closest('#poe') && !t.closest('[data-mode]')) { PoeTrainer.onClick(t); return; }
       const s = t.closest('[data-status]'); if (s && t.closest('#poe')) { ps.status = s.dataset.status; Tables.reset(listKey()); draw(); return; }
@@ -493,8 +495,8 @@ const PoeStaff = (() => {
     });
     document.addEventListener('change', async (e) => {
       const t = e.target;
-      if (ps.mode === 'verify' && t.closest('#poe')) { Verify.onChange(t); return; }
-      if (ps.mode === 'trainer' && t.closest('#poe')) { PoeTrainer.onChange(t); return; }
+      if (ps.mode === 'verify' && t.closest('#poe, #tWin[data-for=poe]')) { Verify.onChange(t); return; }
+      if (ps.mode === 'trainer' && t.closest('#poe, #tWin[data-for=poe]')) { PoeTrainer.onChange(t); return; }
       if (t.id === 'poeClass') { ps.cls = t.value; ps.unit = ''; ps.unitDefaulted = !t.value; Tables.reset(listKey()); await load(); draw(); }
       if (t.id === 'poeUnitF') { ps.unit = t.value; Tables.reset(listKey()); draw(); }
       if (t.id === 'poeStatus') { ps.status = t.value; Tables.reset(listKey()); draw(); }
@@ -520,7 +522,7 @@ const PoeStaff = (() => {
       }
     });
     document.addEventListener('submit', (e) => {
-      if (ps.mode !== 'verify' || !e.target.closest('#poe')) return;
+      if (ps.mode !== 'verify' || !e.target.closest('#poe, #tWin[data-for=poe]')) return;
       e.preventDefault(); Verify.onSubmit(e.target);
     });
     $('#poeDialog').addEventListener('close', () => { ps.open = null; });

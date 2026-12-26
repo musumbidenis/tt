@@ -28,12 +28,8 @@ const Health = (() => {
   const ms = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + ' s' : Math.round(n) + ' ms');
   const ago = (iso) => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
-  function gauge(label, used, limit, fmt = num, note = '') {
-    const p = pct(used, limit);
-    return `<div class="hg"><div class="hg-top"><b>${label}</b><span>${fmt(used)} of ${fmt(limit)} - ${pctText(used, limit)}</span></div>
-      <div class="gauge ${level(p)}${used > 0 ? ' some' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="${esc(label)}"><span style="--pct:${p}%"></span></div>
-      ${note ? `<small class="muted">${note}</small>` : ''}</div>`;
-  }
+  /** One daily limit: what is used, of what, and how full it is. */
+  const limit = (name, used, of, fmt = num, note = '') => ({ name, used, of, fmt, note, p: pct(used, of) });
   /** What needs a look, worst first: [how bad, the words, the line of the System list it belongs to]. */
   function problems(h) {
     const out = [], L = h.limits, t = h.today, g = h.google;
@@ -48,10 +44,6 @@ const Health = (() => {
     return out.sort((a, b) => (a[0] === 'full' ? -1 : 0) - (b[0] === 'full' ? -1 : 0));
   }
 
-  // The long tables stay folded; a redraw (paging, Refresh) keeps the ones the person opened.
-  const opened = new Set();
-  const fold = (key, label) => `<details class="fold" data-hfold="${key}"${opened.has(key) ? ' open' : ''}><summary>${label}</summary>`;
-  document.addEventListener('toggle', (e) => { const k = e.target.dataset?.hfold; if (k && e.target.isConnected) opened[e.target.open ? 'add' : 'delete'](k); }, true);
   /** The same error again is one row with how many times it happened (the newest is shown). */
   function sameErrors(errs) {
     const m = new Map();
@@ -67,45 +59,33 @@ const Health = (() => {
   function errorsHtml() {
     if (!last || err) return notYet();
     const errs = last.errors || [];
-    return errs.length ? `<ul class="h-errors">${sameErrors(errs).map(([e, n]) => `<li><div><b>${esc(SOURCE[e.source] || e.source)}</b> - ${n > 1 ? `${n} times, last ` : ''}${esc(fmtTime(e.at))}${e.who ? ` - ${esc(e.who)}` : ''}<small class="muted"> - ${esc(LABEL[e.action] || e.action)}</small></div>
-        <p>${esc(e.message)}</p>${e.detail ? `<details><summary>Details</summary><pre>${esc(e.detail)}</pre></details>` : ''}</li>`).join('')}</ul>
+    return errs.length ? `${Tables.grid(sameErrors(errs), [{ h: 'Error', c: 'mt-txt', v: ([e]) => esc(e.message) }, { h: 'From', p: 0, v: ([e]) => esc(SOURCE[e.source] || e.source) }, { h: 'Times', n: 1, v: ([, n]) => n }, { h: 'Last', p: 0, c: 'nw', v: ([e]) => esc(fmtTime(e.at)) }],
+      { sub: ([e]) => `${SOURCE[e.source] || e.source} - ${fmtTime(e.at)}`, more: ([e]) => `<p>${esc([LABEL[e.action] || e.action, e.who].filter(Boolean).join(' - '))}</p>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}` })}
         <div class="m-far"><button type="button" class="btn danger-text" data-hclear>Clear the list</button></div>` : '<p class="muted">No errors recorded.</p>';
   }
+  let part = 'today';
+  const TABS = [['today', 'Today'], ['uses', 'Requests'], ['days', 'Days'], ['sys', 'System']];
   function html() {
     if (!last || err) return notYet();
-    const h = last, L = h.limits, t = h.today, g = h.google, todo = problems(h).filter((p) => p[2] === 'server');
-    const actions = Tables.slice('health', h.actions);
-    const days = [...h.days].reverse();
+    const h = last, L = h.limits, t = h.today, g = h.google, todo = problems(h).filter((p) => p[2] === 'server'), warn = (s) => `<span class="warn-text">${esc(s)}</span>`;
+    const body = { today() {
+      const c = h.cache, rows = [limit('Server requests', t.requests, L.requests),
+        limit('Database reads', t.reads, L.reads, num, c && !c.on ? 'The cache is off' : c?.readsBand === 'soft' ? 'Busy: the heaviest reports will pause if it climbs' : c?.readsBand === 'hard' ? 'Some reports are paused until 3.00 am' : ''),
+        limit('Database writes', t.writes, L.writes), limit('Database size', h.db.bytes, L.dbBytes, size),
+        ...(g.mailLeft !== null && g.mailLeft !== undefined ? [limit('Emails', Math.max(0, L.mail - g.mailLeft), L.mail, num, g.mailWaiting ? `${num(g.mailWaiting)} waiting to go` : '')] : [])];
+      return Tables.grid(rows, [{ h: 'Limit', t: (r) => r.name, x: (r) => (r.note ? warn(r.note) : '') }, { h: 'Used', n: 1, v: (r) => r.fmt(r.used), s: (r) => pctText(r.used, r.of) }, { h: 'Of', n: 1, v: (r) => r.fmt(r.of) },
+        { h: 'Share', n: 1, p: 0, v: (r) => `<span class="h-share"><span class="gauge ${level(r.p)}${r.used > 0 ? ' some' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.p}" aria-label="${esc(r.name)}"><span style="--pct:${r.p}%"></span></span>${pctText(r.used, r.of)}</span>` }]);
+    }, uses: () => (h.actions.length ? Tables.grid(Tables.slice('health', h.actions), [{ h: 'Request', t: (a) => LABEL[a.action] || a.action }, { h: 'Times', n: 1, v: (a) => num(a.n) }, { h: 'Rows read', n: 1, p: 0, v: (a) => num(a.reads || 0) }, { h: 'Average', n: 1, v: (a) => ms(a.avgMs) },
+      { h: 'Slowest', n: 1, p: 0, v: (a) => (a.maxMs > 5000 ? warn(ms(a.maxMs)) : ms(a.maxMs)) }, { h: 'Errors', n: 1, v: (a) => (a.errors ? warn(a.errors) : '0') }]) + Tables.bar('health', h.actions) : '<p class="muted">Nothing counted yet today.</p>'),
+    days: () => Tables.grid([...h.days].reverse(), [{ h: 'Day', t: (d) => fmtShort(d.day) }, { h: 'Requests', n: 1, v: (d) => num(d.requests) }, { h: 'Reads', n: 1, v: (d) => num(d.reads) }, { h: 'Writes', n: 1, v: (d) => num(d.writes) }, { h: 'Average', n: 1, p: 0, v: (d) => ms(d.avgMs) }, { h: 'Errors', n: 1, p: 0, v: (d) => (d.errors ? warn(d.errors) : '0') }]),
+    sys: () => Tables.grid([['Average answer today', ms(t.avgMs)], ['Refused today: wrong PIN or no permission', num(t.refused)],
+      ['Drive bridge last ran', `${esc(ago(g.bridgeAt))}${g.bridgeErrors?.length ? `<br>${warn(g.bridgeErrors[0])}` : ''}`], ['Emails sent today', `${num(g.mailToday)}${g.mailFailed ? `<br>${warn(`${num(g.mailFailed)} failed`)}` : ''}`],
+      ['Phones with notifications', `${num(h.push.phones)}${h.push.failing ? `<br>${warn(`${num(h.push.failing)} not answering`)}` : ''}`], ['Registers', num(h.db.counts.registers)], ['Students', num(h.db.counts.students)], ['Staff', num(h.db.counts.staff)], ['POE files', num(h.db.counts.evidence)], ['Student phones', num(h.db.counts.phones)],
+      ['Server version', esc(h.version)], ...(g.bridgeVersion ? [['Drive bridge version', esc(g.bridgeVersion)]] : []), ['Checked', esc(fmtTime(h.now))]], [{ h: 'Item', t: (x) => x[0] }, { h: 'Now', n: 1, v: (x) => x[1] }])
+      + '<a class="btn small ghost" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare dashboard</a>' }[part]();
     return `${todo.length ? `<ul class="h-todo">${todo.map(([k, s]) => `<li class="${k === 'full' ? 'err-text' : 'warn-text'}">${esc(s)}</li>`).join('')}</ul>` : ''}
       <p class="muted small help">Figures are for today, counted from 3.00 am. Over the limit for server requests, the apps stop reaching the server until 3.00 am. Over the limit for database reads or writes, saving and loading stop until then. Database reads are the rows the server looked through.</p>
-      <h3 class="h-sub">Today against the daily limits</h3>
-      <div class="h-gauges">
-        ${gauge('Server requests', t.requests, L.requests, num)}
-        ${gauge('Database reads', t.reads, L.reads, num, (h.cache && !h.cache.on ? 'Cache off - turn on the KV cache to cut reads (see the README).' : '') + (h.cache && h.cache.readsBand === 'soft' ? ' Busy: heaviest reports will pause if it keeps climbing.' : h.cache && h.cache.readsBand === 'hard' ? ' At the limit: some reports are paused until 3.00 am.' : ''))}
-        ${gauge('Database writes', t.writes, L.writes, num)}
-        ${gauge('Database size', h.db.bytes, L.dbBytes, size, h.db.bytes ? '' : 'Shown after the next few requests.')}
-        ${g.mailLeft !== null && g.mailLeft !== undefined ? gauge('Emails today', Math.max(0, L.mail - g.mailLeft), L.mail, num, `${num(g.mailLeft)} left today${g.mailWaiting ? ` - ${num(g.mailWaiting)} waiting to go` : ''}.`) : ''}
-      </div>
-      <h3 class="h-sub">Speed</h3>
-      <ul class="h-facts">
-        <li>Average answer today - ${ms(t.avgMs)}</li>
-        <li>Refused - wrong PIN or no permission - ${num(t.refused)}</li>
-      </ul>
-      ${h.actions.length ? `${fold('uses', `What the server did (${num(h.actions.length)})`)}<div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by request"><table class="report-table h-table"><thead><tr><th>What</th><th class="num">Times</th><th class="num">Rows read</th><th class="num">Average</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead>
-        <tbody>${actions.map((a) => `<tr${a.errors ? ' class="h-bad"' : ''}><td>${esc(LABEL[a.action] || a.action)}</td><td class="num">${num(a.n)}</td><td class="num">${num(a.reads || 0)}</td><td class="num">${ms(a.avgMs)}</td><td class="num${a.maxMs > 5000 ? ' warn-text' : ''}">${ms(a.maxMs)}</td><td class="num">${a.errors || ''}</td></tr>`).join('')}</tbody></table></div>${Tables.bar('health', h.actions)}</details>` : '<p class="muted">Nothing counted yet today.</p>'}
-      ${days.length > 1 ? `${fold('days', `Last ${days.length} days`)}<div class="table-wrap" tabindex="0" role="region" aria-label="Server use, by day"><table class="report-table h-table"><thead><tr><th>Day</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Average</th><th class="num">Reads</th><th class="num">Writes</th></tr></thead>
-        <tbody>${days.map((d) => `<tr><td>${esc(fmtShort(d.day))}</td><td class="num">${num(d.requests)} <small class="muted">${pctText(d.requests, L.requests)}</small></td><td class="num">${d.errors || ''}</td><td class="num">${ms(d.avgMs)}</td><td class="num">${num(d.reads)}</td><td class="num">${num(d.writes)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
-      <h3 class="h-sub">Other</h3>
-      <ul class="h-facts">
-        <li>Checked - ${esc(fmtTime(h.now))}</li>
-        <li>Drive bridge - last run ${esc(ago(g.bridgeAt))}${g.bridgeMs ? `, took ${ms(g.bridgeMs)}` : ''}${g.bridgeErrors?.length ? ` - <span class="warn-text">${esc(g.bridgeErrors[0])}</span>` : ''}</li>
-        <li>Emails - ${num(g.mailToday)} sent today${g.mailFailed ? ` - <span class="warn-text">${num(g.mailFailed)} failed</span>` : ''}</li>
-        <li>Phone notifications - ${num(h.push.phones)} phone${h.push.phones === 1 ? '' : 's'} signed up${h.push.failing ? ` - ${num(h.push.failing)} not answering` : ''}</li>
-        <li>Stored - ${num(h.db.counts.registers)} registers - ${num(h.db.counts.students)} students - ${num(h.db.counts.staff)} staff - ${num(h.db.counts.evidence)} POE files - ${num(h.db.counts.phones)} student phone${h.db.counts.phones === 1 ? '' : 's'}</li>
-        <li>Versions - server ${esc(h.version)}${g.bridgeVersion ? ` - Drive bridge ${esc(g.bridgeVersion)}` : ''}</li>
-      </ul>
-      <div class="row-actions">
-        <a class="btn small ghost" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare dashboard</a></div>`;
+      <div class="m-subs" role="group" aria-label="Show">${TABS.map(([k, l]) => `<button type="button" data-hpart="${k}" aria-pressed="${k === part}">${l}</button>`).join('')}</div>${body}`;
   }
   const draw = () => {
     for (const [id, body] of [['m-health', html], ['m-errors', errorsHtml]]) { const s = $(`#${id} .m-body`); if (s) s.innerHTML = body(); }
@@ -122,6 +102,7 @@ const Health = (() => {
   }
   document.addEventListener('click', async (e) => {
     if (!e.target.closest('#m-health, #m-errors')) return;
+    const p = e.target.closest('[data-hpart]'); if (p) { part = p.dataset.hpart; draw(); $(`#m-health [data-hpart="${part}"]`)?.focus({ preventScroll: true }); return; }
     if (e.target.closest('[data-hrefresh]')) { load(); return; }
     if (e.target.closest('[data-hclear]') && confirm('Clear the list of errors? The counts stay.')) {
       const r = await api('clearErrors'); if (!r.ok) toast(r.error, 'err'); else { toast('Error list cleared', 'ok'); load(); }

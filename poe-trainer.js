@@ -220,22 +220,26 @@ const PoeTrainer = (() => {
     const card = document.querySelector('#tpoeGrantCard'); if (!card) return;
     let g; try { g = await api('tpoeGrants', {}); if (!g.ok) throw new Error(g.error); } catch (e) { card.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; return; }
     ts.grants = g;
-    const eaoOpts = g.eaos.map((e) => `<option value="${esc(e.code)}">${esc(e.name)} (${esc(e.code)})</option>`).join('');
-    const trOpts = g.trainers.map((t) => `<option value="${esc(t.code)}">${esc(t.name)} (${esc(t.code)})</option>`).join('');
-    const live = g.grants.filter((x) => x.active), past = g.grants.filter((x) => !x.active).slice(0, 6);
-    const grantRow = (x) => `<li><span><b>${esc(x.eaoName)}</b> <small class="muted">${x.trainers.includes('*') ? 'all trainers' : x.trainers.length + ' trainer(s)'} - until ${esc(fmtTime(x.expires))}${x.active ? '' : x.revokedAt ? ' - revoked' : ' - expired'}</small></span>
-      ${x.active ? `<button type="button" class="btn small ghost danger-text" data-grevoke="${esc(x.id)}">End now</button>` : ''}</li>`;
-    card.innerHTML = `<div class="msec-head"><h3>Assessor access</h3></div>
+    const all = [...g.grants].sort((a, b) => !!b.active - !!a.active).slice(0, 20);
+    card.innerHTML = `<div class="cl-head"><h3 class="h-sub">Assessor access</h3>${g.eaos.length ? '<button type="button" class="btn small primary" data-act="tgive">Give access</button>' : ''}</div>
       <p class="muted small help">Give an External Assessment Officer time-limited, read-only access to trainers' POE for a visit. They see the files through the app; nothing is shared from Drive, and access ends on its own.</p>
-      ${g.eaos.length ? `<div class="tpoe-grant-form">
-        <label>Assessor<select id="tgEao">${eaoOpts}</select></label>
-        <label class="check small"><input type="checkbox" id="tgAll"> All trainers</label>
-        <label id="tgTrainersWrap">Trainers (pick one or more)<select id="tgTrainers" multiple size="4">${trOpts}</select></label>
-        <label>Days<input type="number" id="tgDays" value="2" min="1" max="30" style="width:5rem"></label>
-        <button type="button" class="btn primary small" data-act="tgrant">Grant access</button></div>`
-      : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Manage - People - Staff.</p>'}
-      ${live.length ? `<h4 class="small">In force</h4><ul class="mlist">${live.map(grantRow).join('')}</ul>` : ''}
-      ${past.length ? `<details class="fold"><summary>Earlier grants (${past.length})</summary><ul class="mlist">${past.map(grantRow).join('')}</ul></details>` : ''}`;
+      ${g.eaos.length ? '' : '<p class="warn-text small">No External Assessment Officer on the staff list yet. The MIS Officer adds one under Manage - People - Staff.</p>'}
+      ${all.length ? Tables.grid(all, [{ h: 'Assessor', t: (x) => x.eaoName }, { h: 'Can see', p: 0, v: seesSaid }, { h: 'Until', p: 0, v: (x) => esc(fmtTime(x.expires)) }, { h: 'Status', v: (x) => (x.active ? Tables.dot('g', 'In force') : Tables.dot('n', x.revokedAt ? 'Ended early' : 'Ended')) }], { sub: (x) => `${seesSaid(x)}, until ${fmtTime(x.expires)}`, open: (x) => (x.active ? `data-tgrantrow="${esc(x.id)}"` : '') })
+        : '<p class="muted">Nobody has access.</p>'}`;
+  }
+  const seesSaid = (x) => (x.trainers.includes('*') ? 'All trainers' : plural(x.trainers.length, 'trainer'));
+  function giveWin() {
+    const g = ts.grants, opts = (l) => l.map((t) => `<option value="${esc(t.code)}">${esc(t.name)} (${esc(t.code)})</option>`).join('');
+    Tables.win('poe', 'Give access', `<label>Assessor<select id="tgEao">${opts(g.eaos)}</select></label>
+      <label class="check"><input type="checkbox" id="tgAll"> All trainers</label>
+      <label id="tgTrainersWrap">Trainers<select id="tgTrainers" multiple size="6">${opts(g.trainers)}</select></label>
+      <label>Days<input type="number" id="tgDays" value="2" min="1" max="30"></label>
+      <button type="button" class="btn primary wide-btn" data-act="tgrant">Give access</button>`);
+  }
+  function grantWin(id) {
+    const x = ts.grants.grants.find((k) => k.id === id); if (!x) return;
+    const names = x.trainers.includes('*') ? 'All trainers' : x.trainers.map((c) => ts.grants.trainers.find((t) => t.code === c)?.name || c).join(', ');
+    Tables.win('poe', x.eaoName, `<dl class="m-facts"><div><dt>Can see</dt><dd>${esc(names)}</dd></div><div><dt>Until</dt><dd>${esc(fmtTime(x.expires))}</dd></div></dl><button type="button" class="btn danger-text wide-btn" data-grevoke="${esc(x.id)}">End now</button>`);
   }
   async function grant() {
     const eao = document.querySelector('#tgEao')?.value;
@@ -244,12 +248,12 @@ const PoeTrainer = (() => {
     const days = Number(document.querySelector('#tgDays')?.value) || 2;
     if (!eao) { toast('Choose an assessor', 'err'); return; }
     if (!all && !trainers.length) { toast('Pick trainers, or tick All trainers', 'err'); return; }
-    try { const r = await api('tpoeGrant', { eao, trainers, days }); if (!r.ok) throw new Error(r.error); toast('Access granted', 'ok'); loadGrants(); }
-    catch (err) { toast(err.message || 'Could not grant access', 'err'); }
+    try { const r = await api('tpoeGrant', { eao, trainers, days }); if (!r.ok) throw new Error(r.error); Tables.shut(); toast('Access given', 'ok'); loadGrants(); }
+    catch (err) { toast(err.message || 'Could not give access', 'err'); }
   }
   async function revoke(id) {
     if (!confirm('End this assessor\'s access now?')) return;
-    try { const r = await api('tpoeRevoke', { id }); if (!r.ok) throw new Error(r.error); toast('Access ended', 'ok'); loadGrants(); }
+    try { const r = await api('tpoeRevoke', { id }); if (!r.ok) throw new Error(r.error); Tables.shut(); toast('Access ended', 'ok'); loadGrants(); }
     catch (err) { toast(err.message || 'Could not end access', 'err'); }
   }
 
@@ -261,7 +265,9 @@ const PoeTrainer = (() => {
     if (a === 'tunsign') { sign(true); return; }
     if (a === 'tbundle-pdf') { bundle('pdf'); return; }
     if (a === 'tbundle-zip') { bundle('zip'); return; }
+    if (a === 'tgive') { giveWin(); return; }
     if (a === 'tgrant') { grant(); return; }
+    const row = t.closest('[data-tgrantrow]'); if (row) { grantWin(row.dataset.tgrantrow); return; }
     const gr = t.closest('[data-grevoke]'); if (gr) { revoke(gr.dataset.grevoke); return; }
     const up = t.closest('[data-tup]'); if (up) { askUpload(up.dataset.tup, up.dataset.cls, up.dataset.unit); return; }
     const tv = t.closest('[data-ttools]'); if (tv) { viewTools(tv.dataset.ttools, tv.dataset.cls, tv.dataset.unit); return; }
@@ -269,6 +275,7 @@ const PoeTrainer = (() => {
     const dl = t.closest('[data-tdel]'); if (dl) { remove(dl.dataset.tdel); return; }
   }
   function onChange(t) {
+    if (t.id === 'tgAll') document.querySelector('#tgTrainersWrap').hidden = t.checked;
     if (t.id === 'tpoePick') { ts.trainer = t.value; ts.loaded = false; if (t.value) render(box(), ts.toggle); }
   }
   function reset() { Object.assign(ts, { trainer: '', data: null, loaded: false, busy: false }); }

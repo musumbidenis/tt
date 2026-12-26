@@ -82,7 +82,7 @@ const Bulk = (() => {
       download(`Reports ${run}.zip`, blob);
       bs.last = `<p class="ok-text"><b>${files} file${files === 1 ? '' : 's'}</b> made for ${jobs.length} class unit${jobs.length === 1 ? '' : 's'} - the zip file is downloading.</p>
         ${folderUrl ? `<p><a class="btn small" href="${esc(folderUrl)}" target="_blank" rel="noopener">Open the folder in Google Drive</a></p>` : ''}
-        ${problems.length ? `<details class="fold"><summary class="warn-text">${problems.length} problem${problems.length === 1 ? '' : 's'}</summary><ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}`;
+        ${problems.length ? `${Tables.grid(problems, [{ h: 'Not made, and why', c: 'mt-txt', v: esc }])}` : ''}`;
       const open = $('#bkOut'); say(bs.last);
       Picks.clear('cu');
       toast(`Reports made: ${plural(files, 'file')}`, problems.length ? 'err' : 'ok', open ? null : { label: 'See', run: () => Admin.win('Files made', '', bs.last) });

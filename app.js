@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.90.1';
+const APP_VERSION = '4.91.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -118,7 +118,7 @@ const scrollBehavior = () => (window.matchMedia && matchMedia('(prefers-reduced-
 /** action = { label, run }: a button in the message (Undo). It stays 8 seconds, and longer while it is pointed at or focused. */
 const UNDO_MS = 8000;
 function toast(msg, kind = '', action = null) {
-  const t = $('#toast'), w = $('#adminDialog');
+  const t = $('#toast'), w = $('#tWin[open]') || $('#adminDialog');
   // A message behind an open window could not be read: it goes into the window until that is closed.
   if (w?.open && t.parentElement !== w && !document.querySelector('#pkDialog[open]')) { w.append(t); w.addEventListener('close', () => document.body.append(t), { once: true }); }
   t.textContent = msg;

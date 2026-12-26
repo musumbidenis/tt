@@ -27,7 +27,7 @@ const Finder = (() => {
   const LISTS = STUDENT ? [
     { tab: 'subs', at: '#poeListCard .list-tools', search: '#poeSearch', status: '#poeFilter', key: 'poeMine', list: '#poeList', noun: 'document',
       sort: [['Newest first', 'at', -1], ['Oldest first', 'at', 1], ['Unit', 'unit', 1], ['Status', 'status', 1]] },
-    { tab: 'subs', at: '#historyCard .list-tools', sort: '#histSort', list: '#history', noun: 'check-in', count: () => $('#history').children.length },
+    { tab: 'subs', at: '#historyCard .list-tools', sort: '#histSort', list: '#history', noun: 'check-in', count: () => document.querySelectorAll('#history tbody tr').length },
     { tab: 'subs', at: '#attendCard .list-tools', search: '#attSearch', status: '#attStatus', key: 'attMine', list: '#attendList', noun: 'lesson',
       sort: [['Newest first', 'date', -1], ['Oldest first', 'date', 1], ['Unit', 'unit', 1]] },
   ] : [
@@ -56,6 +56,7 @@ const Finder = (() => {
     { tab: 'manage', at: '#m-staff .sta-tools', search: '#staffSearch', status: '#staffStatus', pick: 'staff', key: 'staff', list: '#staffList', noun: 'staff member',
       sort: [['Name', 'name', 1], ['Staff code', 'code', 1], ['Role', 'role', 1], ['No PIN yet first', 'pin', 1]] },
     { tab: 'manage', at: '#m-rec .grp-tools', search: '#grpSearch', status: '#grpConn', pick: 'stu', list: '#grpList', noun: 'student', count: () => Admin.grpCount() },
+    { tab: 'manage', at: '#m-registers .rg-tools', search: '#rgSearch', pick: 'reg', key: 'regsDel', list: '#rgRows', noun: 'register', sort: [['Newest first', 'date', -1], ['Oldest first', 'date', 1], ['Unit', 'unit', 1], ['Trainer', 'who', 1]] },
     { tab: 'manage', at: '#m-history .hs-tools', search: '#hsSearch', noun: 'change' },
     { tab: 'manage', at: '#unitsBox .un-tools', search: '#unitsSearch', status: '#unitsStatus', pick: 'units', key: 'units', list: '#unitsList', noun: 'unit',
       sort: [['Name', 'name', 1], ['Code', 'code', 1]] },

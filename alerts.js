@@ -34,10 +34,8 @@ const Alerts = (() => {
     trainer: (r) => r.trainerName, missed: (r) => -r.missed, pct: (r) => r.pct }, 'missed');
   function draw() {
     const list = sorted(shown()), any = shown('');
-    list.forEach((r, i) => { r.sn = i + 1; });
     const classes = [...new Set(al.rows.map((r) => r.classCode))].sort();
     const now = state.meta.term?.id || '', past = (state.meta.terms || []).filter((t) => t.id !== now);
-    const th = (col, label, cls) => Tables.th('absences', col, label, cls || '');
     box().innerHTML = `
       <div class="card alerts-head">
         <div class="msec-head"><h2>Absences</h2><button type="button" class="btn small ghost" data-act="reload-alerts">Refresh</button></div>
@@ -48,21 +46,15 @@ const Alerts = (() => {
           <input type="search" id="alertSearch" placeholder="Name, admission no., unit or trainer" value="${esc(al.q)}" aria-label="Search">
         </div>
         <p class="muted small help">A double lesson counts as two.</p>
-        <details class="more-opts"><summary>Missed more than ${plural(al.limit, 'lesson')} of a unit</summary><form id="alertLimitForm" class="alert-limit">
-          <label>Tell me about students who have missed more than
-            <span class="input-suffix"><input type="number" id="alertLimit" min="0" max="60" step="1" value="${al.limit}"><span>lessons of a unit</span></span></label>
-          <button class="btn small">Save</button>
-        </form></details>
+        <button type="button" class="m-more" data-act="alerts-limit">Missed more than ${plural(al.limit, 'lesson')} of a unit</button>
       </div>
-      <div class="al-out">${list.length ? `<div class="card table-card"><div class="table-wrap"><table class="report-table alerts-table">
-        <thead><tr><th class="num">S/N</th>${th('name', 'Student')}${th('adm', 'Admission no.')}${th('cls', 'Class')}${th('unit', 'Unit')}${th('trainer', 'Trainer')}${th('missed', 'Missed', 'num')}${th('pct', 'Attendance', 'num')}</tr></thead>
-        <tbody>${Tables.slice('absences', list).map((r) => `<tr class="${r.pct !== null && r.pct < 75 ? 'below' : ''}"><td class="num">${r.sn}</td><td class="who">${esc(r.name)}</td><td class="tadm">${esc(r.admNo)}</td>
-          <td>${esc(r.classCode)}</td><td>${esc(r.unitName)}</td><td>${esc(r.trainerName)}</td><td class="num"><b>${r.missed}</b> of ${r.held}</td><td class="num">${r.pct === null ? '–' : r.pct + '%'}</td></tr>`).join('')}</tbody>
-      </table></div>${Tables.bar('absences', list)}
+      <div class="al-out">${list.length ? `${Tables.grid(Tables.slice('absences', list), [{ k: 'name', h: 'Student', t: (r) => r.name, s: (r) => `${esc(r.unitName)}<br>${esc(r.trainerName)}` }, { k: 'adm', h: 'Admission no.', p: 0, v: (r) => esc(r.admNo) }, { k: 'cls', h: 'Class', p: 0, v: (r) => esc(r.classCode) },
+        { k: 'unit', h: 'Unit', p: 0, v: (r) => esc(r.unitName) }, { k: 'trainer', h: 'Trainer', p: 0, v: (r) => esc(r.trainerName) }, { k: 'missed', h: 'Missed', n: 1, v: (r) => `<b>${r.missed}</b> of ${r.held}` },
+        { k: 'pct', h: 'Attendance', n: 1, v: (r) => (r.pct === null ? '–' : r.pct < 75 ? `<b class="err-text">${r.pct}%</b>` : `${r.pct}%`) }], { key: 'absences', sub: (r) => `${r.classCode} - ${r.admNo}` })}${Tables.bar('absences', list)}
       <div class="row-actions table-actions">
         <button type="button" class="btn" data-act="alerts-xlsx"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Excel</button>
         <button type="button" class="btn" data-act="alerts-pdf"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Save as PDF</button>
-      </div></div>`
+      </div>`
       : `<div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><b>No one over the limit</b><span>Nobody${al.cls ? ' in ' + esc(al.cls) : ''} has missed more than ${al.limit} lesson${al.limit === 1 ? '' : 's'} of a unit${al.q ? ' that matches the search' : ''}.</span></div>`}</div>`;
   }
   function sheet() {
@@ -76,6 +68,7 @@ const Alerts = (() => {
       if (!e.target.closest('#alerts')) return;
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'reload-alerts') render();
+      if (a.dataset.act === 'alerts-limit') Tables.win('alerts', 'Who is listed', `<form id="alertLimitForm"><label>Missed more than this many lessons of a unit<input type="number" id="alertLimit" min="0" max="60" step="1" value="${al.limit}"></label><button class="btn primary wide-btn">Save</button></form>`);
       if (a.dataset.act === 'alerts-xlsx' || a.dataset.act === 'alerts-pdf') {
         const { head, rows } = sheet();
         const title = `Absences over ${al.limit} lessons${al.cls ? ' ' + al.cls : ''}`;
@@ -90,7 +83,7 @@ const Alerts = (() => {
         const res = await api('setAbsenceLimit', { limit: Number($('#alertLimit').value) });
         if (!res.ok) throw new Error(res.error);
         toast(`You will be told about students who miss more than ${res.limit} lesson${res.limit === 1 ? '' : 's'} of a unit`, 'ok');
-        Tables.reset('absences');
+        Tables.shut(); Tables.reset('absences');
         render();
       } catch (err) { toast(err.message, 'err'); }
     });

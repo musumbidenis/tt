@@ -595,6 +595,15 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
 
+## Changes in 4.91 (server 7.46.1, schema 35, bridge 1.18.0)
+
+- **Every list is one kind of table**: a heading row, rows that line up, and an arrow at the end of each row that opens. On a phone the main columns stay and the rest shows as small text. This covers Manage, Verification, Practicals, Absences, assessor access and the student's check-ins.
+- **Nothing is folded away behind a small arrow any more.** What was hidden is on the page, on its own page, or behind a button that says what it does.
+- **Starting a new term shows what will happen first**, then asks for the new term's name to be typed. A name that is already used is refused, so an old term cannot be changed by mistake.
+- **Term** shows the weeks, with this week marked. **Saved registers** has a search. **Server figures** has tabs. Each unit, course and panel has its own page.
+- Same data, roles, saving and calculations. The server has not changed.
+- For developers: `Tables.grid` draws every list; `Tables.win` opens a window outside Manage.
+
 ## Changes in 4.90 (server 7.46.1, schema 35, bridge 1.18.0)
 
 - **Add a class in the app** (HOD and MIS Officer): Manage → Classes → **Add**. One page has the class code, its units, their trainers and its students, saved together or not at all. The units, and the trainers, can be copied from another class of the course.

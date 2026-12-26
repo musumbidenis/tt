@@ -76,7 +76,7 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `finder.js` | Search, filters and order on every list, staff and student: one box, a coloured line of the list's status with small labels, and above the list its count, **Clear** and the order. `LISTS` names each list's real controls, which stay in the page, hidden; a choice is made on them, so the screens themselves only read their own controls. `simple.js` refreshes it. |
 | `marks.js` | **Reports → Marks**: lifetime marksheet per class and unit, offline edits, locked cells, Excel export. |
 | `report.js` | `TermReport`: builds the term register (12 weeks × 3 cells, hours, %), the strip and sheet views, the printable register and export data. |
-| `tables.js` | `Tables`: shared paging, sorting, Excel and PDF export of any table. |
+| `tables.js` | `Tables`: `grid()`, the one table every list is drawn with (it fits the room it has, by container width), and shared paging, sorting, windows, Excel and PDF export. |
 | `xlsx.js` | Excel reading and writing on JSZip: the class register and marksheet templates, and plain one-sheet workbooks. |
 | `imports.js` | Reads the loading workbook and the MIS class register PDFs (pdf.js), Excel and CSV class lists. |
 | `student.html`, `student.js` | Student app: device registration, QR ID, lesson QR scanning, check-ins, Submissions, My attendance. |

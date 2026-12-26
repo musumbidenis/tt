@@ -180,7 +180,7 @@ const Simple = (() => {
     if (open.kind === 'help') {
       let last = '';
       return open.items.map((h) => {
-        const over = h.closest('details.vcard, section:not(.tab), .card'), name = text(over?.querySelector('h2'));
+        const over = h.closest('section:not(.tab), .card'), name = text(over?.querySelector('h2'));
         const head = name && name !== last ? `<h3>${esc(name)}</h3>` : '';
         last = name || last;
         const copy = h.cloneNode(true);
