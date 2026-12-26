@@ -75,7 +75,7 @@ This puts a Google Sheet of each trainer's attendance in their Drive folder, and
 5. In Cloudflare open the Worker → **Settings → Variables and Secrets → Add**: Type **Secret**, name `BRIDGE_SECRET`, value: the SECRET. Click **Deploy**.
 6. In Apps Script click **Deploy → New deployment → Select type: Web app**. Execute as: **Me**. Who has access: **Anyone**. Click **Deploy**.
    If **Anyone** is not offered, the school's Workspace administrator has to allow sharing outside the school domain for Drive and Apps Script in the Admin console. Students upload without signing in to Google, so the web app must be open; every upload and preview still needs a ticket signed by the database.
-7. Within a few minutes the sheets appear and **Manage → Google Drive** shows *Connected*, with any trainer whose folder was not found by name. Pick their folder there.
+7. Within a few minutes the sheets appear and **Manage → Setup → Google Drive** shows *Connected*, with any trainer whose folder was not found by name. Pick their folder there.
 
 Each trainer's folder gets **Attendance register - <term>** and **Marksheets - <term>**. The attendance sheet has one tab per class and unit in the class register layout (the weeks marked, latest first, with their CATs and practicals, then hours and %), plus a CATs tab when CATs were taken. It is rewritten from the database, so edits made in the sheet are replaced on the next update. Evidence is stored as **POE / Class / Adm No - Name / Unit - CAT1 - v1.pdf**, and the sheet **POE - Evidence index** in the POE folder lists every file with its status.
 
@@ -145,7 +145,7 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 
    Uploading a newer list later keeps everyone in the stream they are in; only new students are shared out, and you can still move anyone before saving. **Nobody is removed** unless you tick them as having left. To move a student between streams later, or withdraw or restore them, tap the class.
 4. **Staff** (Manage → People → Staff): tap each staff member, then **Issue PIN**, and give them the PIN privately. They choose their own PIN the first time they sign in. Here you can also tick roles, or switch an account off (it is signed out everywhere).
-5. **Students added by trainers** appear at the top of Manage. For each one:
+5. **Students added by trainers** are in Manage → Approvals. For each one:
    - **Approve** adds them to the class (or moves them if they're on another list);
    - **Same as…** is for a typo or duplicate: their marks count for the student you pick;
    - **Reject** leaves them out of that class's registers and reports.
@@ -187,8 +187,8 @@ Sign in at https://ark26.pages.dev/ with `MIS` and the PIN, then choose your own
 
 ## 4. HOD
 
-- **Manage → Registers to approve** lists submitted term registers. Open one, read it, add the HOD's comment, and **Approve** or **Return to trainer** (returning needs a comment).
-- **Manage → Reports** shows, with those behind first, for every class and unit in the loading:
+- **Manage → Approvals** lists submitted term registers, marksheets and new students. Open one, read it, add the HOD's comment, and **Approve** or **Return to trainer** (returning needs a comment).
+- **Manage → Classes** shows, with those behind first, for every class and unit in the loading:
   - the trainer;
   - lessons marked against lessons due so far, highlighted when behind;
   - the last lesson marked;
@@ -219,7 +219,7 @@ Syncing is automatic on both sides. During a live lesson, the trainer's phone ch
 
 **Trainers** open **Reports → Marks**, choose the class and unit, and type each student's **CAT 1–3** and **PRAC 1–3** as percentages (0–100). Enter moves down the column. Every mark is saved on the phone straight away, also with no internet, and sent to the server when there is. **AVG** is the sum of the three divided by 3 (a CAT not done counts as 0). **Export Excel marksheet** gives RVNP's *Continuous Assessment Marks Sheet per Unit of Competency*: crest, Course Code and Name, Unit Code and Title, Assessment Series, the table and the Prepared / Received / Approved block.
 
-**The MIS Officer** sets the **Assessment series** in **Manage → Term** (for example *Nov/Dec 2026*), and uploads the CDACC **registration codes** under **Manage → People → Add → Registration codes**: any Excel or CSV with admission numbers and registration codes, a filled marksheet included. Marks can be entered before the codes are in; they are matched by admission number.
+**The MIS Officer** sets the **Assessment series** in **Manage → Setup → Term** (for example *Nov/Dec 2026*), and uploads the CDACC **registration codes** under **Manage → People → Add → Registration codes**: any Excel or CSV with admission numbers and registration codes, a filled marksheet included. Marks can be entered before the codes are in; they are matched by admission number.
 
 With Google Drive connected, each trainer's folder also gets **Marksheets - <term>**: one tab per class and unit in the same layout, refreshed from the app within a few minutes of marks being entered. Enter marks in the app; edits in the sheet are replaced.
 
@@ -310,7 +310,7 @@ What can still lose unsent data: clearing the browser's data or uninstalling the
 
 ## Keeping D1 reads low
 
-D1's free plan allows **5 million rows read per day**. Rows read — not requests — is what counts: a query that scans a table reads every row it looks through. The page **Manage → System → Server figures** shows today's reads against the limit and, in the per-action table, a **Rows read** column so the MIS Officer can see which action is heaviest.
+D1's free plan allows **5 million rows read per day**. Rows read — not requests — is what counts: a query that scans a table reads every row it looks through. The page **Manage → Setup → Server figures** shows today's reads against the limit and, in the per-action table, a **Rows read** column so the MIS Officer can see which action is heaviest.
 
 The Worker is already careful: phones ask a one-row "anything new?" (`pulse`) before pulling anything, the roster is skipped entirely when its version has not changed, syncs pull only what changed, and old QR check-ins are folded away so scans stay small.
 
@@ -594,6 +594,16 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **CAT and practical columns come from CAT Attendances.** Each is a column in the week it was done, headed *CAT 1* or *PRAC 3*, with each student's mark. They do not count in the hours or the percentage. There are no CAT weeks to tick in the term settings any more.
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
+
+## Changes in 4.89 (server 7.45.0, schema 34, bridge 1.18.0)
+
+- **Manage is laid out again: Home, Approvals, Classes, People and Setup.** Every list is a table on a computer (tap a heading to sort) and rows on a phone. Home shows only what needs you and the latest changes.
+- **Each student, class, staff member, class unit and item to approve has its own page**, with its buttons and a **History** tab: what was changed, by whom and when. Setup has the whole history, with a search.
+- **Approvals is one list** of registers, marksheets and new students; several can be approved together.
+- **Lists open at once** from the copy on the device and are then refreshed ("Updated 2 min ago"). Going between the parts no longer asks the server again each time. Signing out removes the copy.
+- **Saving, Saved, Not saved (Try again) or Waiting for internet** shows on the page. Most changes have **Undo**.
+- **Uploads are checked first**: class lists, the trainer loading and registration codes show every new, moved, changed or missing name before anything is saved.
+- Server: two new actions, `studentRecord` and `history` (HOD and MIS Officer), and an index on `audit`. No Drive bridge change.
 
 ## Changes in 4.88 (server 7.44.0, bridge 1.18.0)
 

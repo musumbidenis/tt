@@ -1,5 +1,5 @@
-/* Candidates for the summative assessment (Manage tab: Assessment Officers, the HOD and the MIS Officer).
- * Choose a class unit; the rules say - the least attendance this term, which POE items must be in (all of them or at
+/* Candidates for the summative assessment (Manage, Classes, a class unit: Assessment Officers, the HOD and
+ * the MIS Officer). The rules say - the least attendance this term, which POE items must be in (all of them or at
  * least one, sent or approved), which marks must be in - and get the list of who can sit it, with the reasons for anyone
  * who cannot. Export to Excel or print / save as PDF. Uses app.js (api, state, $, $$, esc, toast, me, initials) and Tables. */
 'use strict';
@@ -10,33 +10,14 @@ const Candidates = (() => {
   const label = (i) => itemName(String(i).toUpperCase().replace(/^(CAT|PRAC)(\d)$/, '$1 $2'), unitTypeAt(cs.cls, cs.unit));
   /** What the unit is assessed on: a theory unit has no practicals to ask for. */
   const itemsOf = (list) => (unitTypeAt(cs.cls, cs.unit) === 'T' ? list.filter((i) => !/^prac/i.test(i)) : list);
-  const cs = { busy: false, err: '', q: '', only: '', cls: '', unit: '', res: null, show: 'yes', rules: { minAtt: 75, poe: { items: ['CAT1', 'CAT2'], need: 'all', approvedOnly: false }, marks: { items: ['cat1', 'cat2'], need: 'all' } } };
+  const cs = { busy: false, err: '', cls: '', unit: '', res: null, show: 'yes', rules: { minAtt: 75, poe: { items: ['CAT1', 'CAT2'], need: 'all', approvedOnly: false }, marks: { items: ['cat1', 'cat2'], need: 'all' } } };
   try { const saved = JSON.parse(localStorage.getItem('candRules') || 'null'); if (saved) cs.rules = saved; } catch { /* private mode */ }
   const allowed = () => hasRole('IAO') || hasRole('HOD') || hasRole('MIS');
 
-  const list = () => [...new Map(state.units.map((u) => [`${u.classCode}|${u.code}`, u])).values()];
-  /** For the Internal Assessment Officer: the class units, to choose one. The HOD and MIS Officer open it from Reports. */
-  function html() {
-    const all = list(), classes = [...new Set(all.map((u) => u.classCode))].sort();
-    if (!all.length) return '<p class="muted">Class units show here once the trainer loading is uploaded.</p>';
-    return `<p class="muted small help">Who can sit a unit's summative assessment: choose the class unit to see the list. The rules (attendance, POE and marks) can be changed there and are remembered on this device.</p>
-      <p class="muted m-now">Who can sit? Choose the class unit.</p>
-      <div class="list-tools cd-tools"><input type="search" id="cdSearch" placeholder="Find a class or unit" aria-label="Find a class or unit" value="${esc(cs.q)}">
-        <select id="cdClass" aria-label="Class"><option value="">All classes</option>${classes.map((c) => `<option${c === cs.only ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-      <div id="cdUnits"></div>`;
-  }
-  /** The window: the class unit, the rules in one line, and who can sit. */
-  function show() {
-    const u = list().find((x) => x.classCode === cs.cls && x.code === cs.unit);
-    Admin.win(`Who can sit ${u?.name || cs.unit}`, `${esc(cs.cls)} - ${esc(cs.unit)}`, `<p class="cd-rules"><span>${esc(ruleText(shownRules()).replace(/^(?!no rules)/, 'Needs ').replace('no rules', 'No rules: everyone can sit'))}</span> <button type="button" class="m-more" data-cdrules>Change</button></p>
-      <div id="cdOut">${cs.busy ? '<p class="muted" role="status">Loading…</p>' : cs.err ? `<div class="m-failed"><p class="err-text">${esc(cs.err)}</p><button type="button" class="btn small" id="cdGo">Try again</button></div>` : cs.res ? resultHtml() : ''}</div>`);
-  }
-  function drawUnits() {
-    const el = $('#cdUnits'); if (!el) return;
-    const w = cs.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = Tables.sort('candUnits', list().filter((u) => (!cs.only || u.classCode === cs.only) && w.every((k) => `${u.classCode} ${u.code} ${u.name} ${u.trainerName || ''}`.toLowerCase().includes(k))), { cls: (u) => `${u.classCode} ${u.name}`, unit: (u) => `${u.name} ${u.classCode}` }, 'cls');
-    el.innerHTML = rows.length ? `<ul class="mlist">${Tables.slice('candUnits', rows).map((u) => `<li class="ml-row"><button type="button" data-cdunit="${esc(u.classCode)}|${esc(u.code)}"><span class="ml-t"><b>${esc(u.name || u.code)}</b><small>${esc(u.classCode)} - ${esc(u.code)}</small></span><svg class="ml-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></li>`).join('')}</ul>${Tables.bar('candUnits', rows)}` : '<p class="muted">Nothing matches.</p>';
-  }
+  /** Who can sit the unit chosen: the rules in one line, and the list. It is a part of the class unit's page in Manage. */
+  const page = () => `<p class="cd-rules"><span>${esc(ruleText(shownRules()).replace(/^(?!no rules)/, 'Needs ').replace('no rules', 'No rules: everyone can sit'))}</span> <button type="button" class="m-more" data-cdrules>Change</button></p>
+      <div id="cdOut">${cs.busy ? '<p class="muted" role="status">Loading…</p>' : cs.err ? `<div class="m-failed"><p class="err-text">${esc(cs.err)}</p><button type="button" class="btn small" id="cdGo">Try again</button></div>` : cs.res ? resultHtml() : ''}</div>`;
+  const show = () => Admin.redraw();
   /** The rules as they apply to this unit: a theory unit has no practicals to ask for. */
   const shownRules = () => ({ ...cs.rules, poe: { ...cs.rules.poe, items: itemsOf(POE).filter((i) => cs.rules.poe.items.includes(i)) }, marks: { ...cs.rules.marks, items: itemsOf(MARKS).filter((i) => cs.rules.marks.items.includes(i)) } });
   function rulesWin() {
@@ -65,28 +46,30 @@ const Candidates = (() => {
     r.marks.items.length ? `marks in for ${r.marks.need === 'all' ? r.marks.items.map(label).join(' and ') : 'at least one of ' + r.marks.items.map(label).join(', ')}` : ''].filter(Boolean).join(' - ') || 'no rules';
   let asked = 0;
   async function go() {
-    const mine = ++asked, here = () => mine === asked && $('#adminDialog').open && $('#cdOut');   // closed or changed meanwhile: leave the window alone
+    const mine = ++asked;   // another unit was opened meanwhile: this answer is not wanted
     cs.busy = true; cs.err = ''; cs.res = null; show();
     try {
+      if (!navigator.onLine) throw new Error('This list needs internet');
       const r = await api('candidates', { classCode: cs.cls, unitCode: cs.unit, rules: cs.rules });
-      if (!here()) return;
+      if (mine !== asked) return;
       if (!r.ok) throw new Error(r.error);
       cs.res = r; cs.show = r.students.some((s) => s.eligible) ? 'yes' : ''; Tables.reset('cand');   // nobody can sit: show everyone, with the reasons
-    } catch (e) { if (!here()) return; cs.err = e.message; }
+    } catch (e) { if (mine !== asked) return; cs.err = e.message; }
     cs.busy = false; show();
   }
   function open(cls, unit) { Object.assign(cs, { cls, unit }); go(); }
+  const at = () => (cs.cls ? `${cs.cls}|${cs.unit}` : '');
   const SYM = { approved: '✓', submitted: '•', returned: '↺' };
   const poeText = (s, r) => (r.rules.poe.items.length ? r.rules.poe.items : POE.filter((i) => s.poe[i])).map((i) => `${label(i)} ${SYM[s.poe[i]] || '–'}`).join(' ');
   const markText = (s, r) => (r.rules.marks.items.length ? r.rules.marks.items : MARKS.filter((c) => s.marks[c] !== null)).map((c) => `${label(c)} ${s.marks[c] ?? '–'}`).join(' ');
   const shown = () => cs.res.students.filter((s) => cs.show === '' || (cs.show === 'yes' ? s.eligible : !s.eligible));
   function resultHtml() {
-    const r = cs.res, yes = r.students.filter((s) => s.eligible).length, list = shown(), page = Tables.slice('cand', list);
+    const r = cs.res, yes = r.students.filter((s) => s.eligible).length, list = shown(), rows = Tables.slice('cand', list);
     const chips = [['yes', 'Can sit', yes], ['no', 'Cannot', r.students.length - yes], ['', 'All', r.students.length]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${cs.show === k}" data-cdshow="${k}">${l} <span class="n">${n}</span></button>`).join('');
     return `<div class="cand-res">
       <div class="m-subs" role="group" aria-label="Show">${chips}</div>
-      ${list.length ? `<ul class="mlist m-plain">${page.map((s) => `<li class="ml-row"><span class="ml-t"><b>${esc(s.name)}</b><small>${esc(s.admNo)} - ${s.att === null ? 'no attendance yet' : `${s.att}% attendance`}</small>${s.eligible ? '' : `<small class="err-text">${esc(s.reasons.join(' - '))}</small>`}</span>
+      ${list.length ? `<ul class="mlist m-panel">${rows.map((s) => `<li class="ml-row"><span class="ml-t"><b>${esc(s.name)}</b><small>${esc(s.admNo)} - ${s.att === null ? 'no attendance yet' : `${s.att}% attendance`}</small>${s.eligible ? '' : `<small class="err-text">${esc(s.reasons.join(' - '))}</small>`}</span>
         <span class="ml-v"><span class="ml-x">${poeText(s, r) ? `<small>POE</small>${esc(poeText(s, r))}` : ''}</span><span class="ml-x">${markText(s, r) ? `<small>Marks</small>${esc(markText(s, r))}` : ''}</span><b class="${s.eligible ? 'ok-text' : 'err-text'}">${s.eligible ? 'Yes' : 'No'}</b></span></li>`).join('')}</ul>${Tables.bar('cand', list)}`
         : '<p class="muted">Nobody here.</p>'}
       <p class="ml-x muted small">POE: ✓ approved, • with the trainer, ↺ returned, – not sent.</p>
@@ -117,27 +100,21 @@ const Candidates = (() => {
   }
 
   function wire() {
-    document.addEventListener('change', (e) => {
-      if (e.target.id === 'cdClass') { cs.only = e.target.value; Tables.reset('candUnits'); drawUnits(); }
-    });
-    document.addEventListener('input', (e) => { if (e.target.id === 'cdSearch') { cs.q = e.target.value; Tables.reset('candUnits'); drawUnits(); } });
-    document.addEventListener('submit', (e) => { if (e.target.id === 'cdForm') { e.preventDefault(); readRules(); go(); } });
+    document.addEventListener('submit', (e) => { if (e.target.id === 'cdForm') { e.preventDefault(); readRules(); Admin.closeDialog(); go(); } });
     document.addEventListener('click', (e) => {
-      const u = e.target.closest('#m-candidates [data-cdunit]'); if (u) { open(...u.dataset.cdunit.split('|')); return; }
-      if (!e.target.closest('#adminDialog')) return;
+      if (!e.target.closest('#cdHost')) return;
       if (e.target.closest('[data-cdrules]')) { rulesWin(); return; }
       if (e.target.closest('#cdGo')) go();
-      const sh = e.target.closest('[data-cdshow]'); if (sh) { cs.show = sh.dataset.cdshow; Tables.reset('cand'); $('#cdOut').innerHTML = resultHtml(); }
+      const sh = e.target.closest('[data-cdshow]'); if (sh) { cs.show = sh.dataset.cdshow; Tables.reset('cand'); show(); }
       const a = e.target.closest('[data-cdact]');
       if (a && cs.res) {
         const list = shown(), title = `Candidates ${cs.res.classCode} ${cs.res.unitCode}`;
         if (a.dataset.cdact === 'xlsx') { const { head, rows } = sheet(list); Tables.exportXlsx(title, head, rows); } else print(list);
       }
     });
-    Tables.on('candUnits', drawUnits);
-    Tables.on('cand', () => { if ($('#cdOut') && cs.res) $('#cdOut').innerHTML = resultHtml(); });
+    Tables.on('cand', show);
   }
   wire();
-  return { html, allowed, open, drawn: drawUnits };
+  return { allowed, open, at, page };
 })();
 window.Candidates = Candidates;

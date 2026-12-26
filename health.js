@@ -1,4 +1,4 @@
-/* System health (Manage > System, MIS Officer only): how the server is doing today against Cloudflare's free-plan
+/* System health (Manage, Setup, MIS Officer only): how the server is doing today against Cloudflare's free-plan
  * limits, how fast it answers, the errors from the server, the phones and the Drive bridge, and Google's side
  * (Drive space, emails). Uses app.js (api, $, esc, toast, hasRole, fmtTime) and Tables. */
 'use strict';
@@ -108,10 +108,10 @@ const Health = (() => {
         <a class="btn small ghost" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare dashboard</a></div>`;
   }
   const draw = () => {
-    for (const [id, body] of [['m-health', html], ['m-errors', errorsHtml]]) { const s = $('#' + id); if (s) { [...s.children].slice(1).forEach((c) => c.remove()); s.insertAdjacentHTML('beforeend', body()); } }
+    for (const [id, body] of [['m-health', html], ['m-errors', errorsHtml]]) { const s = $(`#${id} .m-body`); if (s) s.innerHTML = body(); }
     window.Admin?.drawSystem();
   };
-  /** For the System list: what was read, and what needs a look. */
+  /** For the Setup list: what was read, and what needs a look. */
   const state = () => ({ ready: !!last, error: err, problems: last ? problems(last) : [], errors: last?.errors?.length || 0 });
   async function load() {
     if (!allowed() || busy) return;

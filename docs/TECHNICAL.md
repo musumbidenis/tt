@@ -67,7 +67,7 @@ The git repository is the `app` folder. Everything at its root is published to C
 |---|---|
 | `index.html` | Staff app page: tabs, dialogs, script loading order. |
 | `app.js` | Staff app core: state, PouchDB, sign-in, timetable and register, sync (push and pull), merge, QR lessons, reports, tabs, roles, polling. |
-| `admin.js` | **Manage** tab: approvals, overview, term, loading, class lists, staff and PINs, Drive card, archive and delete. |
+| `admin.js` | **Manage** tab: Home, Approvals, Classes, People and Setup; one table for every list, a page for each record with its history, and the copy kept on the device (9.5b). |
 | `poe-staff.js` | **POE** tab: evidence lists, preview (pdf.js), decisions, receiving, By student table. |
 | `alerts.js` | **Absences** tab. |
 | `simple.js` | The simple look of every staff and student screen: the tabs inside a screen become one row, the same everywhere, and its help text (class `help`) goes behind "?". Choice boxes that open something (the lesson to mark, a class's practicals) become one line with a panel. The real tabs and boxes stay in the page, hidden, and a choice is made on them. Loaded last. |
@@ -185,7 +185,7 @@ Bump these with every release:
 | `sw.js` | `CACHE` (`rvnp-attendance-vX.Y.Z`) | **Required** for devices to fetch new files: a new cache name installs a new service worker. |
 | `worker/worker.js` | `VERSION` | Reported by `?action=ping`. |
 | `worker/worker.js` | `SCHEMA_VERSION` | Bump whenever `SCHEMA`, `MIGRATIONS` or `DATA_MIGRATIONS` change, so they run once. |
-| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → System → Google Drive. |
+| `apps-script/DriveBridge.gs` | `BRIDGE_VERSION` | Reported by the bridge's GET and in Manage → Setup → Google Drive. |
 
 ---
 
@@ -220,7 +220,7 @@ Use the school Workspace account that owns the folders (**ictpoe@rvnp.ac.ke**).
 4. Run **`setup`** once and allow access. The log shows the **SECRET**. `setup()` also installs a single hourly `sync` trigger.
 5. In Cloudflare add the Secret `BRIDGE_SECRET` with that value.
 6. **Deploy → New deployment → Web app**: Execute as **Me**, Who has access **Anyone**. If *Anyone* is missing, the Workspace administrator must allow sharing outside the domain for Drive and Apps Script; students upload without a Google sign-in, but every upload and preview still needs a ticket signed by the Worker.
-7. Within minutes **Manage → System → Google Drive** shows *Connected*.
+7. Within minutes **Manage → Setup → Google Drive** shows *Connected*.
 
 ### 4.4 Student notifications (optional, about 5 minutes)
 
@@ -239,7 +239,7 @@ As ictpoe@rvnp.ac.ke, at console.cloud.google.com:
 2. **OAuth consent screen**: User type **Internal**, app name **The ARK**. Internal apps are limited to the college's accounts and need no Google verification, even for `drive.readonly`.
 3. **Credentials → Create OAuth client ID → Web application**, Authorised JavaScript origins: `https://ark26.pages.dev`, `https://rvnp-attendance-demo.ictpoe.workers.dev` (and `https://musumbidenis.github.io` while the old address is in use).
 4. Put the client ID in `config.js` (`googleClientId`) and in `wrangler.demo.toml` (`GOOGLE_CLIENT_ID`); `GOOGLE_DOMAIN` is in both `wrangler.toml` files. Bump `APP_VERSION` and `CACHE`, commit and push.
-5. In the app, the MIS Officer sets the **Backup account** in Manage → System → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
+5. In the app, the MIS Officer sets the **Backup account** in Manage → Setup → Google Drive, and every trainer, HOD and MIS Officer connects Google in Profile.
 
 The client ID is not secret. With it empty, students send evidence through the Drive bridge as before.
 
@@ -348,7 +348,7 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `checkins` | `session_id, adm_no, device_id` | Student QR check-ins: window, code, `status` (`pending`, `accepted`, `rejected`), reason. |
 | `devices` | `device_id` | Which device belongs to which student. |
 | `signoffs` | `id` (`term|class|unit`) | Term registers submitted to the HOD and decisions. |
-| `audit` | autoincrement | Who changed what in Manage. |
+| `audit` | autoincrement | Who changed what in Manage; read by the `history` action. Index `audit_action (action, id)` from schema 34. |
 | `evidence` | `id` | POE submissions: student, class, unit, item, version, Drive `file_id`, size, pages, `status`, decision, comment, `received_at`, `seen_at`; `source` (`drive` = in the student's own Drive, else the bridge), `owner_email`, `md5` and `modified_at` when sent, `shared` (JSON list of addresses given view access), `changed_at` (a trainer's device found a different fingerprint). `staff.email` and `trainees.email` are the connected Google accounts. |
 | `tools` | `id` (`term|trainer|unitKey|kind|part|week`) | An uploaded plan or paper: classes, cover details and files (JSON: class, Drive file ID, md5, backup copy), `version`. |
 | `tool_checks` | `id` (`term|trainer|unitKey|kind`) | Approval of a CAT or practical: `sent`, `approved` or `returned`, note, who and when. |
@@ -578,6 +578,13 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 - Marks and items keep their stored names (`cat1` … `prac3`, `CAT1` … `PRAC3`); *Oral* is only how they are shown. `itemName()` and `catTitles()` in `app.js` and `shapeOf()` in `marks.js` do the naming and choose the columns. Hidden columns that hold marks are shown.
 - `unitsList` suggests a type from which columns have marks, and a code by matching unit names against `sp_units` in the same course and level. It saves nothing.
 
+### 9.5b Manage (from 4.89, server 7.45.0, schema 34)
+
+- **Reading**: `READ` in `admin.js` has one entry for each thing Manage lists. `load(key)` asks again only when the answer is over a minute old, and `redraw()` writes to the page only what changed. What was read is kept in the local PouchDB document `_local/manage` (one person, one server; removed on sign-out), so a list shows at once and offline. Drive and server figures are not kept.
+- **Pages**: `REC` has one drawer for each kind (`unit`, `stu`, `cls`, `sta`, `ap`). `open(kind, id)` adds to the browser's history, so Back works.
+- **Saving**: `change()` sends one change and shows its state. Changes marked `can` (they can be reversed and need no PIN) wait in `localStorage` as `manageWaiting:<staff code>` when offline and are sent in order when there is internet.
+- **`studentRecord`** `{ admNo }` (HOD, MIS): one student with every unit's attendance, marks and POE status. **`history`** (HOD, MIS): `{ about: 'student' | 'unit' | 'class' | 'staff', ids }` for one page, or `{ kind, q, before, limit }` for the list, 30 at a time.
+
 ### 9.6 POE evidence
 
 **Scanning on the device** (`scanner.js`, `poe-student.js`) is built to fit in a phone's memory, because a phone that runs out closes the browser and the app reloads:
@@ -608,7 +615,7 @@ There is no Shared Drive, so the archive lives in the **backup account's own Dri
 
 - **When**: `meta.backup_plan` holds `repeat` and `hour` (East Africa Time) and `nowAt` (Back up now, which also nudges the bridge). A backup is due when `nowAt` is newer than the last start, when one is still running, or when the repeat says so (daily: not yet today; weekly: 6.5 days since the last; monthly: not yet this month), from the chosen hour.
 - **How**: at the end of every bridge run (hourly or nudged), `backup_()` reports `DriveApp.getStorageUsed()` and `getStorageLimit()` to `backupJob`, then copies each file with the Drive REST API (`files.copy`, the script's own OAuth token), checking its size and md5 first. It reports in groups of 20 to `backupDone`, and keeps asking for batches until nothing is due or the run's time is up; an unfinished backup books another run in two minutes.
-- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → System → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
+- **Space**: with pooled Workspace storage, Drive's `about.storageQuota` gives the whole organisation's usage and limit, so the bridge reports the account's own `DriveApp.getStorageUsed()` and the limit is `meta.backup_quota_gb` (Space (GB) in Manage → Setup → Google Drive, default 50), sent back with each job. The Worker marks the level `warn` from 80% (a banner and a Manage badge for the HOD and MIS Officer) and stops handing out work at 95%; the bridge also stops before a copy would cross 95%.
 - **Changing account**: copies are made by the bridge, so a new backup account means deploying the bridge as that account (4.3) and setting the Backup account to it. If the two differ, the Worker refuses to hand out work and Manage says so.
 - `meta.backup_report` keeps the last start and finish, the counts, storage and any error. Per document: `archived_at`, `archive_id`, `archive_tries`, `archive_error`.
 
@@ -759,7 +766,7 @@ Registers saved before 4.25.2 keep "·" in their stored lesson label (for exampl
 | `"The database is not connected"` | The Worker has no D1 binding named `DB`. |
 | `First sign-in: add the ADMIN_PIN secret` | Set `ADMIN_PIN` and try `MIS` again. |
 | Devices keep the old version | `CACHE` in `sw.js` was not bumped, or a new file is missing from `ASSETS`. |
-| Manage → System → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
+| Manage → Setup → Google Drive not connected | `BRIDGE_SECRET` and the bridge's `SECRET` differ, `WORKER_URL` is wrong, or the web app is not deployed for **Anyone**. |
 | Sheets stop updating | Apps Script → Triggers: run `setup()` once if the hourly `sync` is missing; check **Executions** for errors. |
 | clasp says "The caller does not have permission" | clasp is signed in as an account without access to the project. Sign in as the owner (`clasp login`) or share the project with that account as Editor. |
 | Students cannot upload evidence | The bridge's address is the school-only form (`/a/macros/…`), or the deployment is not open to Anyone; redeploy as described in [4.3](#43-google-drive-bridge-about-10-minutes). |

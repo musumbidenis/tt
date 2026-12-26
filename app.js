@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.88.0';
+const APP_VERSION = '4.89.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -33,7 +33,7 @@ const KIND_LABEL = { lesson: 'Lesson', cat: 'CAT attendance', extra: 'CAT attend
 const CAT_TITLES = { C1: 'CAT 1 Attendance', C2: 'CAT 2 Attendance', C3: 'CAT 3 Attendance', C4: 'Supplementary CAT Attendance',
   P1: 'Practical 1 Attendance', P2: 'Practical 2 Attendance', P3: 'Practical 3 Attendance' };
 
-/* How a unit is assessed, set by the HOD or MIS Officer (Manage, Units). No type: every column shows, as before. */
+/* How a unit is assessed, set by the HOD or MIS Officer (Manage, Setup, Unit types). No type: every column shows, as before. */
 const UNIT_TYPES = { TP: 'Theory and practical', PO: 'Practical and oral', T: 'Theory only' };
 const unitTypeAt = (classCode, unitCode) => state.units.find((u) => u.classCode === classCode && u.code === unitCode)?.assess || '';
 /** An item as the unit calls it: CAT1 is ORAL1 on a practical and oral unit ("CAT 1" is "ORAL 1"). */
@@ -1480,7 +1480,7 @@ async function decideSignoff(decision) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-/** Opens a class and unit's marksheet in Reports (from Manage - Marksheets). */
+/** Opens a class and unit's marksheet in Reports (from Manage). */
 window.openMarks = (cls, unit) => {
   switchTab('reports');
   const sel = $('#rClass');
@@ -2062,8 +2062,7 @@ async function pullRoster({ silent = false } = {}) {
     applyRoles();
     if (state.current) renderRegister();
     renderSheetsStatus();
-    // Manage drawn before the lists arrived: its class and unit choices fill in now.
-    if ($('#m-candidates') && !$('#cdSearch')) window.Admin?.redrawCandidates?.();
+    // Manage shows names and classes from these lists.
     window.Admin?.listsCame?.();
     if (!silent) toast(`Class lists saved: ${markClasses(ownUnits()).length} of your classes, ${r.trainees} students — you can now mark offline`, 'ok');
   } catch (e) {
@@ -2341,6 +2340,7 @@ async function signOut() {
   PoeStaff.reset();
   Tools.reset();
   Notices.reset();
+  Admin.forget();
   showSignin();
 }
 
@@ -2425,6 +2425,7 @@ function onBack(e) {
   // On a phone the open register fills the screen, so Back returns to the lesson times first.
   if (state.activeTab === 'mark' && state.current && regFills()) { closeRegister(); history.pushState({ tab: 'mark' }, ''); return; }
   if (tab === 'tools' && state.activeTab === 'tools' && Tools.back()) return;   // from a unit back to the list
+  if (tab === 'manage' && state.activeTab === 'manage' && Admin.back()) return;   // from one page back to the list
   if (tab !== state.activeTab) { switchTab(tab, true); window.scrollTo(0, 0); }
 }
 

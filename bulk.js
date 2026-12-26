@@ -1,4 +1,4 @@
-/* Files (Manage - Reports: MIS Officer and HOD). Every term register (with its CAT register) and every marksheet of
+/* Files (Manage, Classes: MIS Officer and HOD). Every term register (with its CAT register) and every marksheet of
  * the class units ticked in the list, as Excel and PDF, all at once: one zip file to download, and the same files saved
  * in Google Drive (Reports / <this run> / <class, unit or trainer>) through the Drive bridge.
  * Uses app.js (reportFor, registerExportData, api, state, $, $$, esc, toast, download, todayISO, fileSafe), TermReport,

@@ -1,11 +1,11 @@
-/* Units (Manage, for the HOD and the MIS Officer): how each unit is assessed, and its CDACC codes.
+/* Unit types (Manage, Setup, for the HOD and the MIS Officer): how each unit is assessed, and its CDACC codes.
  * One line per loading code. The type is theory and practical, practical and oral, or theory only; a course that is assessed another
  * way (a Diploma beside the CDACC courses) has its own. The server suggests types from the marks so far and codes from the CDACC
  * nominal roll; nothing is saved until a person saves it. Uses app.js (api, state, $, $$, esc, toast, plural, UNIT_TYPES) and Tables. */
 'use strict';
 
 const Units = (() => {
-  const us = { list: null, q: '', course: '', show: null, open: null, seq: 0 };
+  const us = { list: null, err: '', q: '', course: '', show: null, open: null, seq: 0 };
   const allowed = () => hasRole('HOD') || hasRole('MIS');
   const need = (r) => { if (!r?.ok) throw new Error(r?.error || 'The server did not answer'); return r; };
   const box = () => $('#unitsBox');
@@ -18,10 +18,10 @@ const Units = (() => {
     try {
       const r = need(await api('unitsList'));
       if (seq !== us.seq || !box()) return;
-      us.list = r.units;
+      us.list = r.units; us.err = '';
       if (us.show === null) us.show = us.list.some((u) => !u.type) ? 'unset' : '';
       draw();
-    } catch (e) { if (box()) box().innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
+    } catch (e) { us.err = e.message; if (box() && !us.list) box().innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
   }
 
   /** What is suggested and not set yet: { type, courses: [{ course, type?, cdacc? }] }. */
@@ -59,7 +59,7 @@ const Units = (() => {
         <button type="button" data-uopen="${esc(u.code)}"><b>${esc(u.name)}</b><small>${esc(dash([u.code, typeLine(u.type, u.courses) || 'Not set', codeLine(u.courses)]))}</small>${hint ? `<small class="un-hint">Suggested: ${esc(hint)}</small>` : ''}</button></li>`;
     };
     el.innerHTML = !list.length ? `<p class="muted">${us.show === 'unset' && !us.q ? 'Every unit is set.' : 'No unit matches.'}</p>`
-      : `<ul class="mlist un-list">${page.map(line).join('')}</ul>${Tables.bar('units', list)}`;
+      : `<ul class="mlist m-panel">${page.map(line).join('')}</ul>${Tables.bar('units', list)}`;
     Picks.sync();
   }
   async function send(body, btn, said) {
@@ -129,6 +129,8 @@ const Units = (() => {
     if (e.target.closest('#unitSaveOne')) saveOne(e.target.closest('#unitSaveOne'));
   });
   Tables.on('units', drawList);
-  return { html, load, allowed };
+  /** For the Setup list: how many have no type yet. */
+  const state = () => ({ ready: !!us.list, error: us.err, unset: us.list?.filter((u) => !u.type).length || 0 });
+  return { html, load, allowed, state };
 })();
 window.Units = Units;

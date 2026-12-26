@@ -16,8 +16,8 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.44.0';
-const SCHEMA_VERSION = '33';
+export const VERSION = '7.45.0';
+const SCHEMA_VERSION = '34';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
 const TERM_WEEKS = 12;       // every term has 12 teaching weeks
@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS devices (device_id TEXT PRIMARY KEY, adm_no TEXT COLL
 CREATE INDEX IF NOT EXISTS devices_adm ON devices (adm_no);
 CREATE TABLE IF NOT EXISTS signoffs (id TEXT PRIMARY KEY, term_id TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, trainer_code TEXT, trainer_name TEXT, lecturer_comment TEXT, submitted_at TEXT, status TEXT, hod_code TEXT, hod_name TEXT, hod_comment TEXT, decided_at TEXT);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, staff_code TEXT, name TEXT, action TEXT, details TEXT);
+CREATE INDEX IF NOT EXISTS audit_action ON audit (action, id);
 CREATE INDEX IF NOT EXISTS sessions_synced ON sessions (synced_at);
 CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, adm_no TEXT COLLATE NOCASE, name TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, item TEXT, version INTEGER, file_id TEXT, file_name TEXT, bytes INTEGER, pages INTEGER, submitted_at TEXT, status TEXT, decided_by TEXT, decided_name TEXT, decided_at TEXT, comment TEXT, received_at TEXT, updated_at TEXT, seen_at TEXT);
 CREATE INDEX IF NOT EXISTS evidence_adm ON evidence (adm_no, unit_code, item);
@@ -515,6 +516,8 @@ const ACTIONS = {
   importClassList: { role: ['MIS'], fn: (env, b, me) => importClassList(env, b, me) },
   students: { role: ['MIS', 'HOD'], fn: (env, b) => studentsOf(env, b.misClass || '', b.classCode || '') },
   updateStudent: { role: ['MIS'], fn: (env, b, me) => updateStudent(env, b, me) },
+  studentRecord: { role: ['HOD', 'MIS'], fn: (env, b) => studentRecord(env, b) },
+  history: { role: ['HOD', 'MIS'], fn: (env, b) => history(env, b) },
   phones: { role: ['HOD', 'MIS'], fn: (env) => listPhones(env) },
   resetPhone: { role: ['HOD', 'MIS'], fn: (env, b, me) => resetPhone(env, b, me) },
   requests: { role: ['MIS', 'HOD'], fn: (env) => listRequests(env) },
@@ -967,7 +970,7 @@ async function saveTerm(env, b, me) {
 /* ---------- trainer loading ---------- */
 async function uploadLoading(env, b, me) {
   const term = await activeTerm(env);
-  if (!term) fail('Set up the term first (Manage > Term)');
+  if (!term) fail('Set up the term first (Manage, Setup, Term)');
   const now = nowIso();
   const seen = new Map();
   for (const r of b.rows || []) {
@@ -1147,6 +1150,90 @@ async function listPhones(env) {
     FROM devices d LEFT JOIN trainees t ON t.adm_no=d.adm_no LEFT JOIN classes c ON c.code=COALESCE(t.class_code, d.class_code)
     WHERE COALESCE(c.status,'') <> 'archived' ORDER BY d.registered_at DESC`);
   return { ok: true, phones: rows.map((r) => ({ admNo: r.adm_no, name: r.name || r.adm_no, classCode: r.class_code || '', registeredAt: r.registered_at || '', lastSeen: r.last_seen || '' })) };
+}
+
+/* ---------- one student, and what was changed (Manage: record pages and History) ---------- */
+/** One student in one answer: their list details, and for each unit of their class this term the attendance (worked out as the
+ *  term register does), the marks and the POE sent. Only this student's own marks are taken out of the registers. */
+async function studentRecord(env, b) {
+  const t = await one(env, 'SELECT * FROM trainees WHERE adm_no=?', String(b.admNo || '').trim());
+  if (!t) fail('No student with admission number ' + b.admNo);
+  const [termRows, allLoad, cls, links, terms, dev, merged, rejected, ev] = await many(env, [TERM_SQL], [`SELECT * FROM loading WHERE term_id=${ACTIVE_TERM}`],
+    ['SELECT code, mis_class, status FROM classes WHERE code=?', t.class_code],
+    ["SELECT l.host_adm, l.beneficiary_email, h.name FROM poe_links l LEFT JOIN trainees h ON h.adm_no=l.host_adm WHERE l.beneficiary_adm=? AND l.status='active'", t.adm_no],
+    ['SELECT e.class_code, e.status, t.name FROM enrolments e LEFT JOIN terms t ON t.id=e.term_id WHERE e.adm_no=? ORDER BY t.start_date DESC', t.adm_no],
+    ['SELECT registered_at, last_seen FROM devices WHERE adm_no=? ORDER BY registered_at DESC LIMIT 1', t.adm_no],
+    ["SELECT adm_no FROM requests WHERE merged_into=? AND class_code=? AND status='merged'", t.adm_no, t.class_code],
+    ["SELECT adm_no FROM requests WHERE adm_no=? AND class_code=? AND status='rejected'", t.adm_no, t.class_code],
+    ['SELECT unit_code, item, status, version FROM evidence WHERE adm_no=?', t.adm_no]);
+  const term = termOut(termRows[0]), load = allLoad.filter((u) => classParts(u.class_code).includes(t.class_code));
+  const codes = JSON.stringify([...new Set(load.map((u) => u.class_code))]), alias = Object.fromEntries(merged.map((r) => [r.adm_no, t.adm_no]));
+  const weeks = teachingWeeks(term), end = weeks.length ? new Date(weeks[weeks.length - 1] + 'T00:00:00Z') : null;
+  if (end) end.setUTCDate(end.getUTCDate() + 6);
+  const from = weeks[0] || '9999', to = end ? end.toISOString().slice(0, 10) : '0000', adms = [t.adm_no, ...merged.map((r) => r.adm_no)], A = JSON.stringify(adms.map(lower));
+  const [sess, said, scans, marks, staffPct] = load.length ? await many(env,
+    [`SELECT id, date, period, class_code, unit_code, slots, json_extract(data,'$.qrFolded') AS folded FROM sessions WHERE class_code IN ${IN} AND COALESCE(kind,'lesson')='lesson' AND date BETWEEN ? AND ?`, codes, from, to],
+    [`SELECT s.id, json_extract(m.value,'$.admNo') AS adm, json_extract(m.value,'$.status') AS st, json_extract(m.value,'$.explicit') AS explicit FROM sessions s, json_each(s.data,'$.marks') m
+      WHERE s.class_code IN ${IN} AND COALESCE(s.kind,'lesson')='lesson' AND s.date BETWEEN ? AND ? AND lower(json_extract(m.value,'$.admNo')) IN ${IN}`, codes, from, to, A],
+    [`SELECT session_id, adm_no, name, scanned_at FROM checkins WHERE status='accepted' AND adm_no IN ${IN}`, JSON.stringify(adms)],
+    [`SELECT * FROM unit_marks WHERE adm_no=? AND class_code IN ${IN}`, t.adm_no, codes], ['SELECT code, late_pct, excused_pct FROM staff']) : [[], [], [], [], []];
+  const accepted = acceptedOf(scans), own = new Set(adms.map(lower)), marksOf = new Map();
+  for (const m of said) { if (!marksOf.has(m.id)) marksOf.set(m.id, []); marksOf.get(m.id).push({ admNo: m.adm, name: t.name, status: m.st, explicit: !!m.explicit }); }
+  const latest = new Map();
+  for (const e of ev) { const k = lower(e.unit_code) + '|' + e.item, had = latest.get(k); if (!had || e.version > had.version) latest.set(k, e); }
+  const kinds = await unitKinds(env);
+  const units = load.map((u) => {
+    const lessons = sess.filter((s) => s.class_code === u.class_code && s.unit_code === u.unit_code).map((s) => {
+      const folded = Object.fromEntries(Object.entries(readJson(s.folded, {})).filter(([a]) => own.has(lower(a)))), out = {}, names = {};
+      for (const m of finalMarks({ marks: marksOf.get(s.id) || [], qrFolded: folded }, accepted[s.id])) { const k = STATUS_CODE[m.status]; if (k) { const a = lower(m.admNo) === lower(t.adm_no) ? t.adm_no : m.admNo; out[a] = k; names[a] = m.name; } }
+      return { id: s.id, date: s.date, period: s.period, slots: s.slots, marks: out, names };
+    });
+    const pct = staffPct.find((s) => lower(s.code) === lower(u.trainer_code)) || {}, h = term?.lessonHours || (Number(u.hours_per_week) || 3) / (Number(u.lessons_per_week) || 2);
+    const row = buildRegister({ weeks, lessons, roster: [{ admNo: t.adm_no, name: t.name }], alias, rejected: new Set(rejected.map((r) => r.adm_no)), h, latePct: pct.late_pct ?? 50, excPct: pct.excused_pct ?? 100 }).find((r) => r.admNo === t.adm_no);
+    const { type } = unitKindOf(kinds, t.class_code, u.unit_code), mk = marks.find((m) => lower(m.unit_code) === lower(u.unit_code) && m.class_code === u.class_code) || marks.find((m) => lower(m.unit_code) === lower(u.unit_code)) || {};
+    return { classCode: u.class_code, unitCode: u.unit_code, unitName: u.unit_name || u.unit_code, trainerName: u.trainer_name || '', ...(type ? { type } : {}),
+      att: row && row.pct !== null ? Math.round(row.pct * 100) : null, marks: Object.fromEntries(markColsOf(type).map((c) => [c, mk[c] ?? null])),
+      poe: Object.fromEntries(POE_ITEMS.map((i) => [i, latest.get(lower(u.unit_code) + '|' + i)?.status || '']).filter(([, st]) => st)) };
+  });
+  return { ok: true, student: { admNo: t.adm_no, name: t.name, classCode: t.class_code, misClass: cls[0]?.mis_class || t.mis_class || '', status: active(t) ? 'active' : (t.status || 'withdrawn'), regCode: t.reg_code || '', rep: !!t.rep,
+    connected: !!t.g_refresh, terms: terms.map((e) => ({ term: e.name || '', classCode: e.class_code, status: e.status })),
+    phone: dev[0] ? { registeredAt: dev[0].registered_at || '', lastSeen: dev[0].last_seen || '' } : null, helper: links[0] ? { name: links[0].name || links[0].host_adm, email: links[0].beneficiary_email || '' } : null }, units };
+}
+
+const HISTORY_PAGE = 30;
+/** Which entries of the log can be about a student, a class unit, a class or a member of staff, and the groups History can be narrowed to. */
+const HISTORY_OF = {
+  student: ['student', 'student request', 'reset phone', 'class rep', 'POE host link', 'POE host link removed', 'student deleted'],
+  unit: ['sign-off', 'marksheet', 'marksheet received', 'marks', 'unlock', 'relock', 'registers deleted'],
+  class: ['class list', 'archive class', 'restore class', 'class export', 'student', 'student request'],
+  staff: ['staff', 'staff deleted', 'assessor access granted', 'assessor access revoked'],
+};
+const HISTORY_KINDS = {
+  approvals: ['sign-off', 'marksheet', 'marksheet received', 'evidence', 'tools approved', 'tools returned', 'POE signed off', 'POE sign-off removed'],
+  students: ['student', 'student request', 'student deleted', 'reset phone', 'class rep', 'POE host link', 'POE host link removed', 'registration codes'],
+  staff: ['staff', 'staff deleted', 'first-time PIN', 'assessor access granted', 'assessor access revoked'],
+  classes: ['class list', 'archive class', 'restore class', 'delete class', 'class export', 'upload loading', 'save term', 'close term', 'end of term', 'units', 'registers deleted', 'unlock', 'relock'],
+  setup: ['backup', 'backup account', 'students must connect Google', 'errors cleared', 'absence limit'],
+};
+/** Looking at something or saving marks is not a change worth a line on Home. */
+const HISTORY_QUIET = ['marks', 'summative candidates', 'reports in bulk', 'assessor viewed POE', 'evidence', 'evidence received', 'class export', 'summative practical marks', 'message'];
+async function history(env, b) {
+  const before = Math.max(0, Math.floor(Number(b.before) || 0)) || Number.MAX_SAFE_INTEGER, size = Math.max(1, Math.min(HISTORY_PAGE, Math.floor(Number(b.limit) || HISTORY_PAGE)));
+  const about = HISTORY_OF[b.about] ? String(b.about) : '', where = [], args = [];
+  // The codes looked for, whole: DICT-25M A is not DICT-25M AB, and 304001 is not 1304001.
+  const ids = about ? [...new Set((b.ids || []).map((x) => lower(x).trim()).filter(Boolean))].slice(0, 12) : [];
+  if (about && !ids.length) fail('Choose what to show the history of');
+  const acts = about ? HISTORY_OF[about] : HISTORY_KINDS[b.kind];
+  if (acts) { where.push(`action IN ${IN}`); args.push(JSON.stringify(acts)); }
+  if (b.quiet) { where.push(`action NOT IN ${IN}`); args.push(JSON.stringify(HISTORY_QUIET)); }
+  if (ids.length) { where.push(`(${ids.map(() => 'instr(lower(details), ?) > 0').join(' OR ')})`); args.push(...ids); }
+  for (const w of lower(b.q).split(/\s+/).filter(Boolean).slice(0, 5)) { where.push("instr(lower(COALESCE(name,'') || ' ' || action || ' ' || COALESCE(details,'')), ?) > 0"); args.push(w); }
+  // With kinds to look for, the index on them is used (the + keeps the whole log from being walked to find a few).
+  const id = acts ? '+id' : 'id', rows = await all(env, `SELECT id, at, name, action, details FROM audit WHERE ${id} < ?${where.map((w) => ` AND ${w}`).join('')} ORDER BY ${id} DESC LIMIT ?`, before, ...args, size + 1);
+  const word = (c) => !!c && /[a-z0-9]/.test(c), whole = (d, x) => { for (let i = d.indexOf(x); i >= 0; i = d.indexOf(x, i + 1)) if (!word(d[i - 1]) && !word(d[i + x.length])) return true; return false; };
+  const page = rows.slice(0, size);
+  return { ok: true, more: rows.length > size, next: page.at(-1)?.id || 0,
+    list: page.filter((r) => !ids.length || ids.some((x) => whole(lower(r.details), x))).map((r) => ({ id: r.id, at: r.at, by: r.name || '', action: r.action, details: r.details || '' })) };
 }
 
 /** HOD and MIS: frees a student from their registered phone (lost, changed or reset phone, another browser).
@@ -1849,6 +1936,7 @@ async function submitSignoff(env, b, me) {
     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,NULL) ON CONFLICT(id) DO UPDATE SET trainer_code=excluded.trainer_code, trainer_name=excluded.trainer_name,
     lecturer_comment=excluded.lecturer_comment, submitted_at=excluded.submitted_at, status='submitted', hod_code=NULL, hod_name=NULL, decided_at=NULL`,
   id, term ? term.id : '', b.classCode, b.unitCode, b.unitName || '', me.code, me.name, String(b.comment || '').slice(0, 1000), nowIso(), 'submitted', old?.hod_comment || null);
+  await audit(env, me, 'sign-off', `${id} submitted`);
   return { ok: true, signoff: signoffOut(await one(env, 'SELECT * FROM signoffs WHERE id=?', id)) };
 }
 
