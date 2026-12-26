@@ -2220,3 +2220,65 @@ html:has(body.pk-open) { scroll-padding-bottom: 9rem; }
 @media (pointer: fine) { .mt .pk-hit { min-height: 40px; } }
 #hsList { margin-top: .75rem; }
 body.dn-on:not(.student) .mt thead :is(th, td) { top: calc(var(--top-h, 66px) + var(--dn-h, 46px)); }
+
+/* ---------- Manage: classes, their units, trainers and students (classes.js) ---------- */
+.cl-none { padding: .9rem 1rem; color: var(--muted); }
+.cl-note { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; padding: .5rem 1rem; border-radius: var(--r); background: var(--l-soft); color: var(--ink); }
+p.cl-note { padding-block: .75rem; }
+.cl-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.1rem 0 .5rem; }
+.cl-cols > section:first-child > .cl-head { margin-top: 0; }
+#manage .cl-head .h-sub, .cl-head .h-sub { margin: 0; }
+.cl-head .muted { font-weight: 400; }
+.cl-head .btn { flex: none; margin: 0; min-height: 44px; }
+@media (min-width: 1100px) { .cl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; } .cl-cols > section > .cl-head { margin-top: 0; } }
+.cl-cols .ml-v { max-width: 50%; }
+.cl-code { max-width: 26rem; }
+.cl-code label { margin-bottom: .25rem; }
+#ncMsg { margin: 0 0 .5rem; }
+#stOk { margin-top: 1rem; }
+#ncCode, #stAdm, #nuCode, #ntCode { text-transform: uppercase; }
+#ncCode::placeholder, #stAdm::placeholder, #nuCode::placeholder, #ntCode::placeholder { text-transform: none; }
+.cl-copy { padding: .9rem 1rem; }
+.cl-copy .check { margin: .5rem 0; min-height: 44px; }
+.cl-copy .btn { margin: 0; min-height: 44px; }
+.cl-unit { position: relative; padding: .7rem 1rem; border-top: 1px solid var(--line); }
+.cl-unit:first-child { border-top: 0; }
+.cl-unit > b { display: block; padding-right: 2.75rem; font-weight: 600; }
+.cl-unit > .cl-x { position: absolute; top: .15rem; right: .25rem; }
+.cl-unit > div { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+.cl-who { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 44px; justify-content: flex-start; text-align: left; font-weight: 500; white-space: normal; }
+.cl-les { flex: none; width: 4.75rem; margin: 0; }
+.cl-units .cl-who { width: 100%; max-width: 20rem; }
+.cl-units td { vertical-align: middle; }
+.cl-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
+.cl-x:hover { color: var(--a); background: var(--sunk); }
+.cl-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.cl-st { max-width: 40rem; }
+.cl-st .m-subs, #stBox .m-subs { margin: 0 0 .75rem; }
+.cl-st .cl-one, #stBox .cl-one { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: .5rem; align-items: end; }
+.cl-one label { margin: 0; } .cl-one .btn { margin: 0; }
+@media (max-width: 519px) { .cl-st .cl-one, #stBox .cl-one { grid-template-columns: 1fr; } }
+#ncMsg:empty, .cl-st p:empty, #stBox p:empty, #unNote:empty, #nuNear:empty, #clErr:empty { display: none; }
+#stBox p, .cl-st p { margin: .5rem 0; }
+.cl-s { gap: .5rem; padding-right: .25rem !important; }
+.cl-s .btn { flex: none; margin: 0; min-height: 44px; }
+.cl-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1.25rem 0 0; padding: .6rem 0; background: var(--paper); border-top: 1px solid var(--line-strong); }
+.cl-foot .btn { flex: none; margin: 0; }
+.card .cl-foot { background: var(--surface); }
+@media (max-width: 759px) { .cl-foot { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); } }
+.cl-tick { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .45rem 1rem; min-height: 52px; font-weight: 400; color: var(--ink); cursor: pointer; }
+.cl-tick input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--forest); }
+.cl-tick:hover { background: var(--sunk); }
+.cl-to { flex: none; max-width: 45%; text-align: right; font-size: .875rem; overflow-wrap: anywhere; }
+.cl-to small { display: block; }
+.cl-all { flex: none; margin: 0; min-height: 44px; font-size: .875rem; }
+.cl-all input { width: 1.125rem; height: 1.125rem; accent-color: var(--forest); }
+.cl-load { flex: none; text-align: right; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.cl-load i { display: block; width: 64px; height: 5px; margin: .3rem 0 0 auto; border-radius: 3px; background: linear-gradient(to right, var(--p) var(--p-w, 0), var(--sunk) 0); box-shadow: inset 0 0 0 1px var(--line); }
+.cl-load.warn-text i { background: var(--l); }
+.cl-hint { margin: .1rem 0 .4rem; text-align: right; }
+.cl-link { flex: none; color: var(--link); font-weight: 600; font-size: .9375rem; text-decoration: underline; text-underline-offset: .2em; }
+.cl-from { max-width: 14rem; }
+.cl-acts { margin-top: 1rem; }
+#clPick .m-panel { margin-bottom: .5rem; }
+#adminDialog #unWho .m-panel { margin-bottom: 1rem; }

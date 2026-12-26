@@ -68,6 +68,7 @@ The git repository is the `app` folder. Everything at its root is published to C
 | `index.html` | Staff app page: tabs, dialogs, script loading order. |
 | `app.js` | Staff app core: state, PouchDB, sign-in, timetable and register, sync (push and pull), merge, QR lessons, reports, tabs, roles, polling. |
 | `admin.js` | **Manage** tab: Home, Approvals, Classes, People and Setup; one table for every list, a page for each record with its history, and the copy kept on the device (9.5b). |
+| `classes.js` | Manage, Classes: a new class, units, trainers, students, and what a loading file would change. |
 | `poe-staff.js` | **POE** tab: evidence lists, preview (pdf.js), decisions, receiving, By student table. |
 | `alerts.js` | **Absences** tab. |
 | `simple.js` | The simple look of every staff and student screen: the tabs inside a screen become one row, the same everywhere, and its help text (class `help`) goes behind "?". Choice boxes that open something (the lesson to mark, a class's practicals) become one line with a panel. The real tabs and boxes stay in the page, hidden, and a choice is made on them. Loaded last. |
@@ -339,7 +340,10 @@ A second Worker, `rvnp-attendance-demo`, with its own D1 database `rvnp-demo`, r
 | `terms` | `id` | Name, duration, start date, breaks, `status` (one `active`), `cat_weeks` (not used from 4.83), `series`, `lesson_hours`. |
 | `classes` | `code` | Streams, `mis_class` (the MIS class list they belong to), `status` (`archived` or empty), `archived_at`, `archived_by`. |
 | `units` | `class_code, code` | Units per class (used only when there is no loading). |
-| `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `joint` names the classes taught this unit together (from a comma code). |
+| `loading` | `term_id, class_code, unit_code` | Who teaches what each term: trainer, lessons and hours per week; `v` counts the changes to the row, `by_hand` marks one set in the app and `by_name` who set it (from schema 35); `joint` names the classes taught this unit together (from a comma code). |
+| `taught` | `id` | Who taught a unit, and from when (from schema 35). Written each time a trainer is set; never removed when the trainer changes. It gives earlier trainers their registers to read. |
+| `saves` | `id` | The number of each save that has been done, with its answer, so a repeated save gets the same answer and is not done twice (from schema 35). |
+| `roster_log` | `v` | Which classes each change touched, so a device downloads only those (from schema 35). |
 | `unit_list` | `code` | One row per loading unit code (from schema 33): name, `type` (`TP` theory and practical, `PO` practical and oral, `T` theory only, empty = not set), who set it. |
 | `unit_courses` | `code, course` | The unit in one course and level (`DICT`, `L6ICT`, read from the class code): `type` (empty = the unit's own), `cdacc_code`. |
 | `trainees` | `adm_no` | Official class lists: name, `class_code` (stream), `status`, `mis_class`, `reg_code` (CDACC). |
@@ -451,7 +455,7 @@ Checked against the device's registration (`deviceId` + `admNo`).
 |---|---|---|
 | `setPin` | Any | Choose a new PIN; returns a new token. |
 | `me` | Any | The signed-in staff record. |
-| `roster` | Any | Term, weeks, units (loading), classes, trainees, pending/rejected/merged students, staff percentages, all terms, unlocks, archived classes (MIS), and for a trainer `streamMates` (admission number, name and class of the active students in the other streams of the classes they teach). Pass `version` to get `{unchanged:true}` cheaply. |
+| `roster` | Any | Term, weeks, units (loading), classes, trainees, pending/rejected/merged students, staff percentages, all terms, unlocks, archived classes (MIS), and for a trainer `streamMates` (admission number, name and class of the active students in the other streams of the classes they teach). Pass `version` to get `{unchanged:true}` cheaply; with `parts:1` as well, `partial` lists the classes that changed and only their units and students are sent (from 7.46.0). `before` on a unit lists its earlier trainers; `ended` holds units taken off a class that were taught this term. |
 | `pulse` | Any | The last-change marker (live polling). |
 | `push` | Trainer, HOD | Up to 50 registers. Each result is `added`, `updated`, `merged` (with the merged register), or `locked`. |
 | `mySessions` | Trainer, HOD | The trainer's registers from the server, 120 at a time, from a `{at, id}` cursor. |
@@ -468,7 +472,12 @@ Checked against the device's registration (`deviceId` + `admNo`).
 | `absences` | HOD, MIS | Student-units with more than `limit` lessons missed; `termId` optional. |
 | `setAbsenceLimit` | HOD, MIS | The shared limit. |
 | `saveTerm` | MIS | Create or update the term (`lessonHours`, `catWeeks`, `series`, breaks). A new code closes the old term. |
-| `uploadLoading` | MIS | Replace the term's loading and create staff accounts. Creates a class for every class code it is sent, so the app leaves out other departments' rows (class code's first word differs from the workbook's main one) unless the MIS Officer ticks them. |
+| `classData` | HOD, MIS | Staff who can teach, and the unit list with the courses that take each unit. |
+| `classSave` | HOD, MIS | A new class, or more units and students for one, in one transaction. A student in another class is refused (`elsewhere`) unless sent with `from`. |
+| `allocate` | HOD, MIS | Change one class unit: trainer, lessons, taught together, or remove it. Needs its `v`; a stale one gets `conflict` and `now`. |
+| `unitPeople` | HOD, MIS | Who has taught a class unit, and how many registers each saved. |
+| `trainerAdd` | HOD, MIS | A trainer's account with no PIN. |
+| `uploadLoading` | MIS | Compare the term's loading with a file (`dryRun`), or save only the differences, and create staff accounts. Removes only what is in `remove`. Creates a class for every class code it is sent, so the app leaves out other departments' rows (class code's first word differs from the workbook's main one) unless the MIS Officer ticks them. |
 | `importClassList` | MIS | Apply (or preview with `dryRun`) one MIS class register across its streams. |
 | `students`, `updateStudent` | MIS (HOD reads) | A class group's students; move, withdraw or restore one. |
 | `phones`, `resetPhone` | HOD, MIS | Students with a registered device (archived classes left out); `resetPhone` deletes the student's `devices` row(s) and their device's `push_subs`, and is audited. |
@@ -584,6 +593,17 @@ Both directions are signed with `BRIDGE_SECRET` (HMAC-SHA-256, rejected if more 
 - **Pages**: `REC` has one drawer for each kind (`unit`, `stu`, `cls`, `sta`, `ap`). `open(kind, id)` adds to the browser's history, so Back works.
 - **Saving**: `change()` sends one change and shows its state. Changes marked `can` (they can be reversed and need no PIN) wait in `localStorage` as `manageWaiting:<staff code>` when offline and are sent in order when there is internet.
 - **`studentRecord`** `{ admNo }` (HOD, MIS): one student with every unit's attendance, marks and POE status. **`history`** (HOD, MIS): `{ about: 'student' | 'unit' | 'class' | 'staff', ids }` for one page, or `{ kind, q, before, limit }` for the list, 30 at a time.
+
+### 9.5c Classes, units and trainers (from 4.90, server 7.46.0, schema 35)
+
+`classes.js` makes one `ClassDesk`, used by `admin.js`, for the class list, the new-class page, the unit and trainer windows and the loading comparison.
+
+- **All or nothing**: each save is one `DB.batch()`, which D1 runs as a transaction. Its first statement checks that what the save was based on is still so (`SELECT json(CASE WHEN … THEN '1' ELSE 'stale' END)`), which fails the whole batch when it is not.
+- **Once only**: every save has an `op`. A second send of the same `op` gets the first answer from `saves`.
+- **Nobody overwritten**: `loading.v` goes up with each change, and `allocate` refuses an older one. Classes are protected by their code, and students by checking the class they are moved from.
+- **Small updates**: `bumpRoster(env, classes)` writes the touched classes to `roster_log`; `replaceRoster(res, only)` in `app.js` changes only those on the device.
+- **The unfinished class** is in `localStorage` as `classDraft:<staff code>`.
+- **Measured locally** with 5,000 students, 200 classes and 150 staff: a full list is 740 KB, a change to one class 29 KB; 50 saves sent at once were all kept, the slowest answered in about half a second.
 
 ### 9.6 POE evidence
 

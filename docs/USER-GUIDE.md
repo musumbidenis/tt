@@ -78,8 +78,8 @@ Installing matters: the browser then keeps the app's data permanently, and on iP
 | Role | What they can do |
 |---|---|
 | **Trainer** | Mark registers for the classes and units in their loading (also offline). Add a student who is not on the list. Show a lesson QR code and scan students' QR IDs. Enter marks. See, export and submit their units' term registers. Review the POE evidence students send for their units. |
-| **HOD** | Everything a trainer can do for their own units, plus: approve or return term registers, see every class's register, the department overview and the Absences list, move a student a trainer found in the wrong stream, and unlock a register or marks from a term that has ended. |
-| **MIS Officer** | Set up the term, upload the trainer loading and class lists, approve students added by trainers, manage staff, PINs and roles, draft verification panels and give out class-units to verify, see the Absences list, unlock ended terms, connect Google Drive, and archive or delete classes. |
+| **HOD** | Everything a trainer can do for their own units, plus: approve or return term registers, see every class's register, the department overview and the Absences list, move a student a trainer found in the wrong stream, unlock a register or marks from a term that has ended, and add classes with their units, trainers and students. |
+| **MIS Officer** | Set up the term, upload the trainer loading and class lists, add classes with their units, trainers and students, approve students added by trainers, manage staff, PINs and roles, draft verification panels and give out class-units to verify, see the Absences list, unlock ended terms, connect Google Drive, and archive or delete classes. |
 | **Internal Assessment Officer** | See every class's POE evidence, term registers, CAT registers and marks (read only: approving and returning evidence stays with the trainer and the HOD). Draft verification panels, give out class-units to verify, follow every verification, and add students to a sample. |
 | **External Assessment Officer** | A visitor account with an end date, made by the MIS Officer. Sees only the class-units given to them for external verification, and only the students in their sample, once the panel has finished. Records their own checks and result, and can ask for more students. The account stops working after its end date. |
 
@@ -543,7 +543,7 @@ The **Absences** tab lists students who have missed more lessons of a unit than 
 
 ### 9.2 Class units: attendance, candidates and files
 
-**Manage → Classes** is one list of class units, with those behind on marking first (HOD). The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer; tap the search box to filter by class or trainer, or to look back at an earlier term. **Save this view** keeps a search and its filters as a button above the list, on this device. The MIS Officer has the same list without the marking figures.
+**Manage → Classes → Class units** is one list of class units, with those behind on marking first (HOD). The coloured line shows how many are **Behind** and **Up to date**; tap a label to see only those. Search by class, unit or trainer; tap the search box to filter by class or trainer, or to look back at an earlier term. **Save this view** keeps a search and its filters as a button above the list, on this device. The MIS Officer has the same list without the marking figures.
 
 **Tap a class unit** to see lessons marked against lessons due, the last lesson, the attendance rate, whether the term register is approved, and each student's attendance. From there:
 
@@ -657,13 +657,13 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 **Trainer loading** (Manage → Setup → Trainer loading)
 1. Choose the department loading workbook (`.xlsm` or `.xlsx`). The app reads the **Subject Loading**, **List of Trainers** and **List of Subject** tabs.
 2. If the workbook also has classes from other departments (for example *BCE* or *HT* classes where an ICT trainer teaches a shared unit), the preview lists each department with a tick box. They are **left out** unless you tick them; the totals and the table change as you tick. Your own department's classes always load.
-3. Check the preview. It says which class units are new, which have another trainer, and which are no longer there. Then tap **Upload loading**. Every trainer gets an account; anyone listed as HOD gets the HOD role.
+3. Check **What will change**. It lists the class units with a different trainer, the new ones, those with other lessons or names, and those not in the file. What is ticked is saved. **Nothing is removed unless you tick it**, and a unit added or given to a trainer in the app keeps what was set in the app unless you tick the file's. Then tap **Save**. If somebody changes the loading meanwhile, the list is read again before anything is saved. Every trainer gets an account; anyone listed as HOD gets the HOD role.
 
 **Two ways of joining classes in the loading** (the preview says how many of each it found):
 - **A slash** (*ICT L5LIS-26S/L6LIM-26S*): the two classes learn **every unit together**. The app treats it as **one class**: one register, one report and one marksheet per unit. Upload **both** MIS class lists (here *LISL5-…* and *LISL6-…*) into it; the app suggests it for either list, and the second list does not mark the first list's students as missing.
 - **A comma** (*ICT L6ICT-26J, ICT L6ICT-26M-CT*): the classes learn **that unit together**, and other units apart. Each class gets the unit, with its own register, report and marksheet; the trainer marks them together as one lesson (see [3.1](#31-choose-the-lesson)). No class called "A, B" is made, and ones left by earlier loadings are removed when nothing uses them.
 
-**Class lists** (Manage → People → Class lists)
+**Class lists** (Manage → Classes)
 1. Tap **Add**, then **Class lists**, and pick one or more class register PDFs from the MIS system (the same register as Excel or CSV also works).
 2. For each file the app reads the class code (for example *CSCL6-25-S-RS*) and every student, and ticks the streams in the loading the class belongs to (*ICT L6CS-25SA / SB / SC*).
 3. Tap **Check changes** to see who is new, who is already on the list, who is moving, names spelt differently, and anyone missing from the file. Tap a line to read the names. Nothing is saved yet.
@@ -673,6 +673,24 @@ The app makes the **12 teaching weeks** and skips the breaks. The card then read
 Uploading a newer list later keeps everyone in their stream; only new students are shared out. **Nobody is removed** unless you tick them as having left. The list shows every class with its streams and number of students; tap a class to see its students, units and history, to upload its list again, and to move, withdraw or restore several students at once.
 
 **CDACC registration codes**: tap **Add**, then **Registration codes**, and choose any Excel or CSV with admission numbers and registration codes (a filled marksheet works). You see which codes are new, different or not on any class list, then tap **Save the codes**.
+
+### 10.1a A new class, its units and trainers (HOD and MIS Officer)
+
+**Manage → Classes** lists every class, those that need a trainer first.
+
+**To add a class**, tap **Add**, then **Class**:
+1. Type the class code, for example *ICT L6CS-27J*.
+2. If another class takes the same course, **Copy units** brings its units, with the trainers too if you tick it. Or tap **Add units** and tick them; **New unit** adds one that is not in the list.
+3. Tap **Choose a trainer** beside each unit. Those who teach the unit are first, then those with the fewest lessons; each shows their lessons a week out of the usual most, 24. You can go over it after a warning. A unit can be left without a trainer.
+4. Add students one at a time, by pasting a list, or from a file. A student already in another class is marked: **Move here** or leave them there.
+5. Tap **Save class**. Everything is saved together, or nothing is. A class you have not finished stays on your device; **Carry on** opens it again.
+
+**To change a class**, tap it. **Add units** and **Add students** are on its page. Tap a unit to change its trainer or lessons a week, to have it taught together with another class, to see who has taught it, or to remove it from the class.
+
+- **When the trainer changes**, the registers and marks already saved stay under the earlier trainer's name. They can still open the register in Reports, but not mark it.
+- **When two people change the same unit**, the second sees *… changed this first* with both choices, and picks **Keep theirs** or **Use mine**.
+- **Someone not listed** adds a trainer who has no account yet. They sign in with the first-time PIN.
+- A removed unit's registers and marks are kept, and can still be opened in Reports.
 
 ### 10.2 Students added by trainers
 
@@ -704,7 +722,7 @@ A newer class list that includes a pending student confirms them automatically.
 
 When a class has finished:
 
-1. Tap the class under **People → Class lists**, then **Archive this class** at the bottom of its page. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
+1. Tap the class under **Classes**, then **Archive this class** at the bottom of its page. It disappears from day-to-day screens with its students and loading. Nothing is deleted.
 2. Archived classes are listed under **Archived classes**, where **Bring back** undoes the archive.
 3. **Delete…** removes an archived class from the database for good: its students, loading in every term, registers, check-ins, marks, sign-offs and evidence records. You type the class name to confirm, and a file with everything being deleted is saved to your device first.
 

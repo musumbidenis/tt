@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '4.89.0';
+const APP_VERSION = '4.90.0';
 const db = new PouchDB('rvnp_attendance', { auto_compaction: true });
 
 const STATUSES = { P: 'Present', A: 'Absent', L: 'Late', E: 'Excused' };
@@ -202,7 +202,7 @@ async function loadRoster() {
   state.addreqs = await byPrefix('addreq:');
   noteTeaching();
   const { _id, _rev, ...meta } = await getLocal('meta', { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {} });
-  state.meta = { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [], ...meta };
+  state.meta = { term: null, weeks: [], pending: [], rejected: [], aliases: [], staff: {}, terms: [], unlocks: [], archived: [], ended: [], ...meta };
   if (asTrainer()) ownStudentsOnly();
   renderClassSelects();
   $('#emptyRoster').hidden = markableUnits().length > 0;
@@ -217,8 +217,8 @@ function noteTeaching() { const code = lower(me()?.code); state.teaches = !!code
 /** As a trainer: the students of their own classes, and the other streams of those classes, as the server sends them to a trainer. */
 function ownStudentsOnly() {
   const base = (code) => /^(.*\d{2}-?[A-Z])-?[A-H]$/.exec(String(code || ''))?.[1].replace(/-$/, '') || '';
-  const mine = new Set(ownUnits().flatMap((u) => classParts(u.classCode))), bases = new Set([...mine].map(base).filter(Boolean)), all = state.trainees;
-  state.trainees = all.filter((t) => mine.has(t.classCode));
+  const mine = new Set(ownUnits().flatMap((u) => classParts(u.classCode))), bases = new Set([...mine].map(base).filter(Boolean)), all = state.trainees, were = new Set(earlierUnits().flatMap((u) => classParts(u.classCode)));
+  state.trainees = all.filter((t) => mine.has(t.classCode) || were.has(t.classCode));
   state.meta.streamMates = all.filter((t) => !mine.has(t.classCode) && t.active !== false && bases.has(base(t.classCode))).map((t) => ({ admNo: t.admNo, name: t.name, classCode: t.classCode }));
 }
 /** Units this person marks: none while they look at the app as an admin. */
@@ -231,7 +231,12 @@ function ownUnits() {
 }
 const markClasses = (units = markableUnits()) => { const set = new Set(units.map((u) => u.classCode)); return state.classes.filter((c) => set.has(c.code)); };
 /** Units whose reports this person may open: their own, or all for the HOD and MIS Officer. */
-function reportUnits() { return hasRole('HOD') || hasRole('MIS') || hasRole('IAO') ? state.units : markableUnits(); }
+function reportUnits() { return hasRole('HOD') || hasRole('MIS') || hasRole('IAO') ? [...state.units, ...(state.meta.ended || [])] : [...markableUnits(), ...earlierUnits()]; }
+/** Units they taught earlier this term and somebody else has now, or that left the class: to read, not to mark. */
+function earlierUnits() {
+  const code = lower(me()?.code), was = (u) => (u.before || []).some((c) => lower(c) === code);
+  return [...state.units.filter((u) => lower(u.trainerCode) !== code && was(u)), ...(state.meta.ended || []).filter(was)];
+}
 /** The units the Reports choices offer: this term's, or (looking back) the chosen earlier term's. */
 const reportUnitList = () => (state.reportTerm ? state.pastUnits || [] : reportUnits());
 /** Earlier terms, newest first; the running one is the first choice. */
@@ -292,7 +297,7 @@ function reportGroup() {
 /** May this person see this stream's report? The HOD and MIS Officer always; a trainer for the streams they teach. */
 function streamAccess(classCode, unitCode) {
   if (reportUnitList().some((u) => u.classCode === classCode && u.code === unitCode)) return { ok: true };
-  const u = (state.reportTerm ? state.pastUnits || [] : state.units).find((x) => x.classCode === classCode && x.code === unitCode);
+  const u = (state.reportTerm ? state.pastUnits || [] : [...state.units, ...(state.meta.ended || [])]).find((x) => x.classCode === classCode && x.code === unitCode);
   return u ? { ok: false, who: u.trainerName || '' } : { ok: false, none: true };
 }
 /** The streams that take the chosen unit, and which of them may be seen. */
@@ -334,15 +339,15 @@ function normaliseRoster(input) {
   const units = (input.units || []).filter((u) => u.classCode && u.code).map((u) => ({
     _id: `unit:${u.classCode}:${u.code}`, type: 'unit', classCode: u.classCode, code: u.code, name: u.name || u.code,
     trainerCode: u.trainerCode || '', trainerName: u.trainerName || '', lessonsPerWeek: Number(u.lessonsPerWeek) || 2, hoursPerWeek: Number(u.hoursPerWeek) || 3,
-    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}), ...(u.assess ? { assess: u.assess } : {}), ...(u.cdacc ? { cdacc: u.cdacc } : {}) }));
+    ...(Array.isArray(u.joint) && u.joint.length > 1 ? { joint: u.joint } : {}), ...(u.assess ? { assess: u.assess } : {}), ...(u.cdacc ? { cdacc: u.cdacc } : {}), ...(u.before?.length ? { before: u.before } : {}), ...(u.v > 1 ? { v: u.v } : {}) }));
   for (const x of [...trainees, ...units]) {
     if (!known.has(x.classCode)) { known.add(x.classCode); classes.push({ _id: 'class:' + x.classCode, type: 'class', code: x.classCode, name: x.classCode, level: '', misClass: '' }); }
   }
   return { classes, units, trainees };
 }
 
-/* Replace the roster docs on this device with the server's. */
-async function replaceRoster(incoming) {
+/* Replace the roster docs on this device with the server's. With `only` (some classes), the units and students of the others stay as they are. */
+async function replaceRoster(incoming, only = null) {
   const norm = normaliseRoster(incoming);
   const lists = { class: norm.classes, unit: norm.units, trainee: norm.trainees };
   const docs = [];
@@ -361,7 +366,7 @@ async function replaceRoster(incoming) {
       }
       docs.push(doc);
     }
-    for (const old of existing) if (!seen.has(old._id)) docs.push({ _id: old._id, _rev: old._rev, _deleted: true });
+    for (const old of existing) if (!seen.has(old._id) && (!only || kind === 'class' || only.has(old.classCode))) docs.push({ _id: old._id, _rev: old._rev, _deleted: true });
   }
   if (docs.length) {
     const res = await db.bulkDocs(docs);
@@ -1325,7 +1330,7 @@ async function renderReport() {
 async function reportPart(classCode, unitCode) {
   const src = await reportSource(classCode, unitCode);
   const unit = src.unit || {};
-  const mine = !state.reportTerm && isMyUnit(unit) && (hasRole('TRAINER') || hasRole('HOD'));
+  const mine = !state.reportTerm && !unit.ended && isMyUnit(unit) && (hasRole('TRAINER') || hasRole('HOD'));
   const trainer = mine ? { latePct: state.settings.latePct, excusedPct: state.settings.excusedPct }
     : (state.meta.staff?.[unit.trainerCode] || { latePct: 50, excusedPct: 100 });
   const aliases = {};
@@ -2032,7 +2037,7 @@ async function pullRoster({ silent = false } = {}) {
     const log0 = await getLocal('syncLog');
     // Background checks send the version this device has; the server then answers "unchanged" in a few bytes.
     const have = silent && state.trainees.length && log0.rosterServer === serverUrl() ? log0.rosterVersion || '' : '';
-    const res = await api('roster', have ? { version: have } : {});
+    const res = await api('roster', have ? { version: have, parts: 1 } : {});
     if (!res.ok) throw new Error(res.error || 'Could not read the class lists');
     if (res.unchanged) {
       if (res.me) await saveAuth({ ...state.auth, staff: { ...state.auth.staff, ...res.me, roles: res.me.roles } });
@@ -2040,12 +2045,12 @@ async function pullRoster({ silent = false } = {}) {
       renderSheetsStatus();
       return;
     }
-    if (!(res.trainees || []).length && state.trainees.length) throw new Error('the server has no students yet — kept the class lists already on this device');
-    const r = await replaceRoster(res);
+    if (!res.partial && !(res.trainees || []).length && state.trainees.length) throw new Error('the server has no students yet — kept the class lists already on this device');
+    const r = await replaceRoster(res, res.partial ? new Set(res.partial) : null);
     await applyReset(res.resetAt);
     await updateLocal('meta', (d) => {
       Object.assign(d, { term: res.term || null, weeks: res.weeks || [], pending: res.pending || [], rejected: res.rejected || [], aliases: res.aliases || [], staff: res.staff || {},
-        terms: res.terms || [], unlocks: res.unlocks || [], archived: res.archived || [], streamMates: res.streamMates || [] });
+        terms: res.terms || [], unlocks: res.unlocks || [], ...(res.partial ? {} : { archived: res.archived || [] }), streamMates: res.streamMates || [], ended: res.ended || [] });
     });
     // Students this device added: done once the MIS Officer has decided (on the list, rejected or merged).
     const stillPending = new Set((res.pending || []).map((p) => `${p.classCode}|${lower(p.admNo)}`));

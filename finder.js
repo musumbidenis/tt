@@ -52,7 +52,7 @@ const Finder = (() => {
       sort: () => [...($('#ovStatus') ? [['Behind first', 'behind', -1]] : []), ['Class', 'cls', 1], ['Unit', 'unit', 1], ['Trainer', 'trainer', 1], ...($('#ovStatus') ? [['Lowest attendance', 'pct', 1], ['Longest since marked', 'last', 1]] : [])] },
     { tab: 'manage', at: '#m-phones .stu-tools', search: '#phoneSearch', status: '#phoneStatus', pick: 'phone', key: 'phones', list: '#phoneList', noun: 'student',
       sort: [['Name', 'name', 1], ['Class', 'cls', 1], ['Phone used last', 'seen', -1]] },
-    { tab: 'manage', at: '#m-classes .cls-tools', search: '#clsSearch', key: 'classes', list: '#clsList', noun: 'class', many: 'classes', sort: [['Name', 'g', 1], ['Most students', 'n', -1]] },
+    { tab: 'manage', at: '#m-classes .cls-tools', search: '#clsSearch', status: '#clsStatus', key: 'classes', list: '#clsList', noun: 'class', many: 'classes', sort: [['Needs a trainer first', 'need', -1], ['Name', 'g', 1], ['Most students', 'n', -1]] },
     { tab: 'manage', at: '#m-staff .sta-tools', search: '#staffSearch', status: '#staffStatus', pick: 'staff', key: 'staff', list: '#staffList', noun: 'staff member',
       sort: [['Name', 'name', 1], ['Staff code', 'code', 1], ['Role', 'role', 1], ['No PIN yet first', 'pin', 1]] },
     { tab: 'manage', at: '#m-rec .grp-tools', search: '#grpSearch', status: '#grpConn', pick: 'stu', list: '#grpList', noun: 'student', count: () => Admin.grpCount() },

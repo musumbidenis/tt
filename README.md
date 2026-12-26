@@ -595,6 +595,17 @@ This is for the people building the app. [`design-notes.js`](design-notes.js) is
 - **Up to 5 lessons a week** can be marked. A marked week shows 2 lesson columns, and more only when more were taught.
 - The Drive copy needs `apps-script/DriveBridge.gs` 1.17.0 deployed; an older bridge keeps writing the register with 12 weeks of 3 lessons.
 
+## Changes in 4.90 (server 7.46.0, schema 35, bridge 1.18.0)
+
+- **Add a class in the app** (HOD and MIS Officer): Manage → Classes → **Add**. One page has the class code, its units, their trainers and its students, saved together or not at all. The units, and the trainers, can be copied from another class of the course.
+- **Give units to trainers in the app.** The list of trainers shows each one's lessons a week. The class list shows which classes need a trainer.
+- **Changing a trainer keeps the record**: registers and marks stay under the trainer who saved them, who can still read them. Each unit shows who has taught it.
+- **Two people at once**: nobody's change is overwritten. The second person sees who changed it first, and chooses.
+- **The loading upload saves only the differences**, after showing them with ticks. Nothing is removed unless it is ticked, and what was set in the app is kept.
+- **Phones download only the classes that changed.**
+- Class lists moved from People to Classes. The class units are beside them.
+- Server: actions `classData`, `classSave`, `allocate`, `unitPeople` and `trainerAdd`; tables `taught`, `saves` and `roster_log`. The database updates itself on the first request.
+
 ## Changes in 4.89 (server 7.45.0, schema 34, bridge 1.18.0)
 
 - **Manage is laid out again: Home, Approvals, Classes, People and Setup.** Every list is a table on a computer (tap a heading to sort) and rows on a phone. Home shows only what needs you and the latest changes.

@@ -1,8 +1,8 @@
 /* Manage: the office's work, for the HOD, the MIS Officer and the Assessment Officer.
  *   Home       what is waiting for them, and the latest changes
  *   Approvals  registers, marksheets and new students in one table
- *   Classes    the class units: who is behind, who can sit, files
- *   People     students, staff and class lists
+ *   Classes    the classes with their units, trainers and students (classes.js), and the class units: who is behind, who can sit, files
+ *   People     students and staff
  *   Setup      backup, Drive, errors, term, loading, unit types, saved registers, history
  * Every list is a table on a computer and rows on a phone. A row opens the page of that one thing (a class unit, a student, a
  * class, a member of staff, something to approve), with its own buttons and its own history; Back returns to the same place.
@@ -21,7 +21,7 @@ const Admin = (() => {
 
   /* ---------- small pieces ---------- */
   const busy = (btn, on, label) => { if (!btn) return; btn.disabled = on; if (label) btn.dataset.label = btn.dataset.label || btn.textContent; btn.textContent = on ? label : (btn.dataset.label || btn.textContent); };
-  const need = (res) => { if (!res.ok) throw new Error(res.error || 'The server refused that'); return res; };
+  const need = (res) => { if (!res.ok) throw Object.assign(new Error(res.error || 'The server refused that'), { res }); return res; };
   const dialog = (html) => { const d = $('#adminDialog'); $('#adminDialogBody').innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; };
   const closeDialog = () => { if ($('#adminDialog').open) $('#adminDialog').close(); };
   /** A window that asks for something: its name, a line under it, and the rest. */
@@ -65,13 +65,14 @@ const Admin = (() => {
     phones: async () => need(await api('phones')).phones,
     links: async () => need(await api('poeLinks')).links || [],
     staff: async () => { const r = need(await api('staff')); return { list: r.staff, defaultPin: r.defaultPin || null }; },
+    classdata: async () => { const { staff, units } = need(await api('classData')); return { staff, units }; },
     recent: async () => need(await api('history', { quiet: true, limit: 6 })).list,
     backup: async () => need(await api('backupStatus')),
     drive: async () => need(await api('driveStatus')),
     health: async () => { await Health.load(); if (Health.state().error) throw new Error(Health.state().error); return true; },
     units: async () => { await Units.load(); if (Units.state().error) throw new Error(Units.state().error); return true; },
   };
-  const ROLES_OF = { signoffs: ['HOD'], marksheets: ['HOD', 'IAO'], requests: ['HOD', 'MIS'], overview: ['HOD'], phones: ['HOD', 'MIS'], links: ['HOD', 'MIS'], staff: ['MIS'], recent: ['HOD', 'MIS'], backup: ['HOD', 'MIS'], drive: ['MIS'], health: ['MIS'], units: ['HOD', 'MIS'] };
+  const ROLES_OF = { signoffs: ['HOD'], marksheets: ['HOD', 'IAO'], requests: ['HOD', 'MIS'], overview: ['HOD'], phones: ['HOD', 'MIS'], links: ['HOD', 'MIS'], staff: ['MIS'], classdata: ['HOD', 'MIS'], recent: ['HOD', 'MIS'], backup: ['HOD', 'MIS'], drive: ['MIS'], health: ['MIS'], units: ['HOD', 'MIS'] };
   const NOT_KEPT = new Set(['health', 'units', 'drive']);   // drawn by their own files, or only of use when fresh
   const may = (key) => ROLES_OF[key].some(hasRole);
   const APPROVE = ['signoffs', 'marksheets', 'requests'];   // the number on the Approvals tab: always read
@@ -95,7 +96,7 @@ const Admin = (() => {
   }
   /** Signed out: nothing of Manage stays on the device or in memory. */
   async function forget() {
-    clearTimeout(keeping); opened = ''; recs.length = 0; nav.set = '';
+    clearTimeout(keeping); opened = ''; Desk.forget(); recs.length = 0; nav.set = '';
     for (const o of [cache, at, errs]) for (const k of Object.keys(o)) delete o[k];
     try { const d = await getLocal('manage'); if (d._rev) await db.remove(d); } catch { /* nothing kept */ }
   }
@@ -139,9 +140,9 @@ const Admin = (() => {
 
   /* ---------- the parts, and what is open ---------- */
   const TABS = [['home', 'Home'], ['approvals', 'Approvals'], ['classes', 'Classes'], ['people', 'People'], ['setup', 'Setup']];
-  const PEOPLE = [['m-phones', 'Students'], ['m-staff', 'Staff'], ['m-classes', 'Class lists']];
+  const PEOPLE = [['m-phones', 'Students'], ['m-staff', 'Staff']], CLASSES = [['m-classes', 'Classes'], ['m-overview', 'Class units']];
   const tabsNow = () => TABS.filter(([k]) => boss() || ['home', 'approvals', 'classes'].includes(k));
-  const nav = { tab: (() => { try { return localStorage.getItem('managePart') || 'home'; } catch { return 'home'; } })(), people: 'm-phones', set: '' };
+  const nav = { tab: (() => { try { return localStorage.getItem('managePart') || 'home'; } catch { return 'home'; } })(), people: 'm-phones', classes: (() => { try { return localStorage.getItem('manageClasses') || 'm-classes'; } catch { return 'm-classes'; } })(), set: '' };
   const recs = [];                          // the pages opened one from another, newest last: { k, id, tab, y, ... }
   const rec = () => recs[recs.length - 1];
   const SET_NEEDS = { 'm-backup': ['backup'], 'm-drive': ['drive', 'staff'], 'm-errors': ['health'], 'm-health': ['health'], 'm-units': ['units'] };
@@ -153,6 +154,9 @@ const Admin = (() => {
     <h2 class="m-name" tabindex="-1">${SET_NAME[id]}</h2><div class="m-body${['m-units', 'm-registers', 'm-history'].includes(id) ? '' : ' card'}">${inner}</div></section>`;
   const allowed = () => boss() || hasRole('IAO');
 
+  /** A tab with parts of its own: its name, Add, and the parts. */
+  const parts = (tab, title, list, inner) => `<div class="m-subrow" data-for="${tab}" hidden>${head(title, `${FRESHBTN}<button type="button" class="btn primary m-add" data-act="${tab === 'classes' ? 'addClass' : 'addMenu'}" aria-haspopup="dialog">${icon('plus')}Add</button>`)}
+    ${list.length > 1 ? `<div class="m-subline"><div class="m-subs" role="group" aria-label="Show">${list.map(([id, l]) => `<button type="button" data-msub="${id}">${l}</button>`).join('')}</div></div>` : ''}</div>${list.map(([id, l]) => `<section class="msec" id="${id}" aria-label="${l}" hidden><div class="m-body">${inner}</div></section>`).join('')}`;
   let frame = '';   // for whom the page was built
   async function render() {
     if (!allowed()) { box().innerHTML = ''; frame = ''; return; }
@@ -164,10 +168,8 @@ const Admin = (() => {
       const wait = waitRows();
       if (!tabsNow().some(([k]) => k === nav.tab)) nav.tab = 'home';
       box().innerHTML = `<div id="manageMode" class="view-tabs manage-mode" role="group" aria-label="Show">${tabsNow().map(([k, l]) => `<button type="button" data-mtab="${k}">${l}${k === 'approvals' ? ' <span class="mg-n" hidden></span>' : ''}</button>`).join('')}</div>`
-        + page('m-home', 'What needs you', wait) + page('m-approvals', 'Approvals', wait) + page('m-overview', 'Class units', wait)
-        + (boss() ? `<div class="m-subrow" hidden>${head('People', FRESHBTN + (hasRole('MIS') ? `<button type="button" class="btn primary m-add" data-act="addMenu" aria-haspopup="dialog">${icon('plus')}Add</button>` : `<button type="button" class="btn m-add" data-pladd="">${icon('plus')}Add a helper</button>`))}
-          <div class="m-subline"><div class="m-subs" role="group" aria-label="Show">${PEOPLE.filter(([id]) => id !== 'm-staff' || hasRole('MIS')).map(([id, l]) => `<button type="button" data-msub="${id}">${l}</button>`).join('')}</div></div></div>`
-          + PEOPLE.map(([id, l]) => (id === 'm-staff' && !hasRole('MIS') ? '' : `<section class="msec" id="${id}" aria-label="${l}" hidden><div class="m-body">${wait}</div></section>`)).join('')
+        + page('m-home', 'What needs you', wait) + page('m-approvals', 'Approvals', wait) + (boss() ? parts('classes', 'Classes', CLASSES, wait) + parts('people', 'People', PEOPLE.filter(([id]) => id !== 'm-staff' || hasRole('MIS')), wait) : page('m-overview', 'Class units', wait))
+        + (boss() ? ''
           + page('m-setup', 'Setup', wait)
           + setNow().map((id) => setPage(id, { 'm-term': termHtml, 'm-loading': loadingHtml, 'm-units': Units.html, 'm-registers': regsHtml, 'm-history': historyHtml }[id]?.() || wait)).join('') : '')
         + '<section class="msec" id="m-rec" aria-label="Details" hidden></section>';
@@ -176,20 +178,19 @@ const Admin = (() => {
     sendWaiting();
     await loadPage();
   }
-  const hereId = () => (rec() ? 'm-rec' : nav.set || { home: 'm-home', approvals: 'm-approvals', classes: 'm-overview', people: nav.people, setup: 'm-setup' }[nav.tab]);
+  const hereId = () => (rec() ? 'm-rec' : nav.set || { home: 'm-home', approvals: 'm-approvals', classes: boss() ? nav.classes : 'm-overview', people: nav.people, setup: 'm-setup' }[nav.tab]);
   /** Shows the part or the page that is open, and draws it. */
   function show() {
     const id = hereId();
     for (const s of box().querySelectorAll(':scope > section.msec')) s.hidden = s.id !== id;
-    const row = box().querySelector('.m-subrow');
-    if (row) { row.hidden = !!rec() || nav.tab !== 'people'; for (const b of row.querySelectorAll('[data-msub]')) b.setAttribute('aria-pressed', String(b.dataset.msub === nav.people)); }
+    for (const row of box().querySelectorAll('.m-subrow')) { row.hidden = !!rec() || !!nav.set || nav.tab !== row.dataset.for; for (const b of row.querySelectorAll('[data-msub]')) b.setAttribute('aria-pressed', String(b.dataset.msub === nav[row.dataset.for])); }
     $$('#manageMode [data-mtab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mtab === nav.tab)));
     redraw(); refreshBadge();
   }
   const DRAW = () => ({ 'm-home': drawHome, 'm-approvals': drawApprovals, 'm-overview': drawOverview, 'm-phones': drawPeople, 'm-staff': drawStaff, 'm-classes': drawClasses, 'm-setup': drawSetup, 'm-backup': drawBackup, 'm-drive': drawDrive, 'm-rec': drawRec });
   function redraw() {
     if (!$('#m-home') || !allowed()) return;
-    DRAW()[hereId()]?.(); drawFresh();
+    DRAW()[hereId()]?.(); drawFresh(); Desk.came();
   }
   const step = () => history.pushState({ tab: 'manage', in: true }, '');
   /** Opens the page of one thing. The list behind stays as it is, and Back returns to the same row. */
@@ -211,9 +212,9 @@ const Admin = (() => {
   }
   const goBack = () => { if (history.state?.in) history.back(); else back(); };
   function openSet(id) { nav.y = scrollY; nav.tab = 'setup'; recs.length = 0; nav.set = id; step(); show(); scrollTo(0, 0); if (id === 'm-history' && !hs.list) loadHistory(); loadPage(); $(`#${id} .m-name`)?.focus({ preventScroll: true }); }
-  function goTab(tab, people = '') {
-    closeDialog(); recs.length = 0; nav.set = ''; nav.tab = tab; if (people) nav.people = people;
-    try { localStorage.setItem('managePart', tab); } catch { /* private mode */ }
+  function goTab(tab, part = '') {
+    closeDialog(); recs.length = 0; nav.set = ''; nav.tab = tab; if (part) nav[tab] = part;
+    try { localStorage.setItem('managePart', tab); localStorage.setItem('manageClasses', nav.classes); } catch { /* private mode */ }
     show(); scrollTo(0, 0); loadPage();
   }
   wide.addEventListener('change', () => { if (state.activeTab === 'manage') render(); else frame = ''; });
@@ -242,12 +243,14 @@ const Admin = (() => {
   const waitKey = () => `manageWaiting:${lower(me()?.code)}`;
   const waiting = () => { try { return JSON.parse(localStorage.getItem(waitKey()) || '[]'); } catch { return []; } };
   const setWaiting = (list) => { try { if (list.length) localStorage.setItem(waitKey(), JSON.stringify(list)); else localStorage.removeItem(waitKey()); } catch { /* private mode */ } };
-  /** o: { on: 'student:ADM' (the page it is made on), action, body, said, undo: the body that puts it back, name, can: it may wait for internet, after(res) } */
+  /** o: { on: 'student:ADM' (the page it is made on), action, body, said, undo: the body that puts it back, name, can: it may wait for internet, merge: a later one on the same thing is sent together
+   *  with it, after(res), refused(e): true when it showed the answer itself } */
   async function change(o) {
     const mark = (s, error = '') => { Object.assign(saving, { id: o.on, s, error, again: () => change(o) }); drawFresh(); drawSaving(); };
     if (!navigator.onLine) {
       if (!o.can) { mark('fail', 'This needs internet.'); return false; }
-      setWaiting([...waiting().filter((w) => !(w.action === o.action && w.key === o.key)), { action: o.action, body: o.body, key: o.key, name: o.name, said: o.said }]);
+      const same = (w) => w.action === o.action && w.key === o.key, had = o.merge && waiting().find(same);
+      setWaiting([...waiting().filter((w) => !same(w)), { action: o.action, body: { ...(had && !o.body.remove ? had.body : {}), ...o.body }, key: o.key, name: o.name, said: o.said }]);
       mark('wait'); toast('It is sent when there is internet', 'ok'); o.local?.(); redraw(); return true;
     }
     mark('saving');
@@ -255,9 +258,9 @@ const Admin = (() => {
       const res = need(await api(o.action, o.body));
       mark('saved'); setTimeout(() => { if (saving.s === 'saved') { saving.s = ''; drawFresh(); } }, 4000);
       o.local?.(); await o.after?.(res);
-      if (o.said) toast(o.said, 'ok', o.undo ? { label: 'Undo', run: () => change({ ...o, body: o.undo, said: 'Put back as it was', undo: null, local: o.unlocal }) } : null);
+      if (o.said) toast(o.said, 'ok', o.undo ? { label: 'Undo', run: () => change({ ...o, body: o.undo, said: 'Put back as it was', undo: null, refused: null, local: o.unlocal }) } : null);
       return true;
-    } catch (e) { mark('fail', e.message); redraw(); return false; }
+    } catch (e) { if (o.refused?.(e)) { saving.s = ''; drawFresh(); drawSaving(); } else mark('fail', e.message); redraw(); return false; }
   }
   function drawSaving() {
     const el = $('#recSave'), r = rec(); if (!el || !r) return;
@@ -275,7 +278,7 @@ const Admin = (() => {
         setWaiting(waiting().flatMap((x) => (x.action === w.action && x.key === w.key && !x.error ? (left ? [left] : []) : [x])));
       }
     } finally { sendingWaiting = false; }
-    if (done) { toast(`${plural(done, 'change')} saved`, 'ok'); pullRoster({ silent: true }); load('staff', true); if (saving.s === 'wait') saving.s = ''; }
+    if (done) { toast(`${plural(done, 'change')} saved`, 'ok'); pullRoster({ silent: true }); load('staff', true); stale('grp'); if (saving.s === 'wait') saving.s = ''; }
     redraw();
   }
   const waitingWin = () => win('Changes not sent yet', '', `<ul class="mlist m-plain">${waiting().map((w) => `<li class="ml-row"><span class="ml-t"><b>${esc(w.name)}</b><small>${esc(w.said)}</small>${w.error ? `<small class="err-text">${esc(w.error)}</small>` : ''}</span></li>`).join('')}</ul>
@@ -319,6 +322,11 @@ const Admin = (() => {
     if (a === 'class rep' && (m = /^(\S+) (is.*)$/.exec(d))) return own ? upper(m[2].replace(/^is /, '')) : `${studentName(m[1])} ${m[2]}`;
     if (a === 'POE host link') return `POE helper: ${d}`;
     if (a === 'POE host link removed') return about('POE helper removed', studentName(d));
+    if (a === 'class added' && (m = /^(.*?): (.*)$/.exec(d))) return own ? `Class added, ${m[2]}` : `New class ${m[1]}: ${m[2]}`;
+    if ((a === 'units added' || a === 'students added') && (m = /^(.*?): (.*)$/.exec(d))) return a === 'students added' ? (own ? upper(m[2]) : `${m[1]}: ${m[2]}`) : about(`units added, ${m[2]}`, m[1]);
+    if (a === 'trainer changed' && (m = /^(.*) (\S+): (.*)$/.exec(d))) return about(`trainer changed from ${m[3]}`, `${unitName(m[1], m[2])}, ${m[1]}`);
+    if (a === 'class unit' && (m = /^(.*) (\S+): (.*)$/.exec(d))) return about(m[3], `${unitName(m[1], m[2])}, ${m[1]}`);
+    if (a === 'unit removed' && (m = /^(.*) (\S+)$/.exec(d))) return about('unit removed from the class', `${unitName(m[1], m[2])}, ${m[1]}`);
     if (a === 'staff' && (m = /^(\S+)\s*(.*)$/.exec(d))) return about((m[2] || 'account changed').replace(/roles ([A-Z]+(?:, [A-Z]+)*)/, (x, r) => `roles ${r.split(', ').map((k) => ROLE_LABEL[k] || k).join(', ')}`).replace(/\s*PIN reset/, (x, i) => (i ? ', PIN issued' : 'PIN issued')), staffName(m[1]));
     if (a === 'staff deleted' || a === 'student deleted') return `${upper(a)}: ${d.replace(/^\S+\s+/, '')}`;
     if (a === 'marks' && (m = /^(.*) (\S+): (.*)$/.exec(d))) return own ? `Marks saved for ${m[3]}` : `Marks saved: ${unitName(m[1], m[2])}, ${m[1]}, ${m[3]}`;
@@ -367,7 +375,7 @@ const Admin = (() => {
     const html = !v ? `${top}<p class="muted">This is no longer here.</p>` : `${top}<h2 class="m-name" tabindex="-1">${esc(v.title)}</h2>${v.sub ? `<p class="m-sub muted">${v.sub}</p>` : ''}<div id="recSave"></div>
       ${v.acts ? `<div class="win-acts">${v.acts}</div>` : ''}${v.tabs?.length > 1 ? `<div class="m-subs m-rectabs" role="group" aria-label="Show">${v.tabs.map(([k, l]) => `<button type="button" data-rectab="${k}" aria-pressed="${k === v.tab}">${l}</button>`).join('')}</div>` : ''}
       <div id="recBody">${v.body}</div>${v.far ? `<div class="m-far">${v.far}</div>` : ''}`;
-    if (el._html === html && el.childElementCount) return drawSaving();
+    if (el._html === html && el.childElementCount) { v.same?.(); return drawSaving(); }
     const typed = Object.fromEntries([...el.querySelectorAll('textarea, #grpSearch')].map((t) => [t.id, t.value]));   // what is being typed stays
     put(el, html);
     for (const [k, t] of Object.entries(typed)) if (t && $('#' + k)) $('#' + k).value = t;
@@ -598,7 +606,7 @@ const Admin = (() => {
       });
     }
     return { title: row.unitName || row.unitCode, sub: esc(dash(cls, unit, row.trainerName || 'no trainer')), tabs, tab, body,
-      acts: ovTerm || !boss() ? '' : `<button type="button" class="btn" data-open="${esc(r.id)}">Open the report</button>${window.Bulk?.allowed() ? `<button type="button" class="btn" data-ovfiles="${esc(r.id)}">Make files</button>` : ''}` };
+      acts: ovTerm || !boss() ? '' : `${state.units.some((u) => u.classCode === cls && u.code === unit) ? `<button type="button" class="btn" data-cl="unit" data-i="${esc(r.id)}">Trainer and lessons</button>` : ''}<button type="button" class="btn" data-open="${esc(r.id)}">Open the report</button>${window.Bulk?.allowed() ? `<button type="button" class="btn" data-ovfiles="${esc(r.id)}">Make files</button>` : ''}` };
   } };
   function openReport(key) { const [cls, unit] = key.split('|'); closeDialog(); window.openReport(cls, unit); }
 
@@ -637,7 +645,7 @@ const Admin = (() => {
     const none_ = '<span class="warn-text">No phone</span>', cols = [{ k: 'name', h: 'Name', t: (s) => s.name }, { k: 'adm', h: 'Admission no.', v: (s) => esc(s.admNo) }, { k: 'cls', h: 'Class', v: (s) => esc(s.left ? `${s.classCode} (left)` : s.classCode) },
       { k: 'seen', h: 'Phone', v: (s) => (s.phone ? `Used ${esc(fmtShort(s.phone.lastSeen))}` : s.help ? 'Has a helper' : none_) }];
     put(box, list.length ? table('phones', Tables.slice('phones', list), cols, { open: (s) => go('stu', s.admNo), sub: (s) => dash(s.classCode, s.admNo, s.left && 'not on a list'), right: (s) => (s.phone ? '' : s.help ? '<span class="muted">Has a helper</span>' : none_), tick: (s) => (s.phone && (people.show === 'set' || only || Picks.size('phone')) ? Picks.box('phone', s.admNo, s.name) : '') }) + Tables.bar('phones', list)
-      : every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-act="addMenu">Add the class lists</button>' : ''}</div>`);
+      : every.length ? '<p class="muted">No student matches.</p>' : `<div class="m-none"><p class="muted">No students yet.</p>${hasRole('MIS') ? '<button type="button" class="btn" data-act="addMenu">Add</button>' : ''}</div>`);
     Picks.sync();
   }
   Tables.on('phones', drawPhones);
@@ -650,7 +658,7 @@ const Admin = (() => {
     if (!q.trim() || !hasRole('MIS')) return '';
     const hit = words(q), out = [], some = (id, title, rows, one) => { if (rows.length) out.push(`<h3 class="h-sub">${title}</h3><ul class="mlist m-panel">${rows.slice(0, 3).map(one).join('')}</ul>${rows.length > 3 ? `<button type="button" class="m-more" data-mgo="${id}" data-q="${esc(q)}">Show all ${rows.length}</button>` : ''}`); };
     if (here !== 'sta') some('m-staff', 'Staff', (cache.staff?.list || []).filter((s) => hit(s.name, s.code)), (s) => line(go('sta', s.code), s.name, staffSub(s)));
-    if (here !== 'cls') some('m-classes', 'Classes', [...classGroups()].filter(([g, codes]) => hit(g, ...codes)), ([g]) => line(go('cls', g), g, ''));
+    if (here !== 'cls') some('m-classes', 'Classes', Desk.groups().filter((x) => hit(x.g, ...x.codes)), (x) => line(go('cls', x.g), x.g, plural(x.n, 'student')));
     if (here !== 'stu' && cache.phones) some('m-phones', 'Students', pupils().filter((s) => hit(s.name, s.admNo, s.classCode)), (s) => line(go('stu', s.admNo), s.name, `${s.classCode} - ${s.admNo}`));
     return out.length ? `<div class="m-also" aria-label="Also found">${out.join('')}</div>` : '';
   }
@@ -703,7 +711,7 @@ const Admin = (() => {
   async function stuAct(k) {
     const s = whoIs(rec() || {}); if (!s) return;
     if (k === 'move') return moveWin(s);
-    if (k === 'moveGo') { const to = $('#moveTo').value, from = s.classCode; closeDialog(); if (to) changeStudent(s, { classCode: to }, { classCode: from }, `${s.name} moved to ${to}`); return; }
+    if (k === 'moveGo') { const to = $('#moveTo').value, from = s.classCode; closeDialog(); if (to) changeStudent(s, { classCode: to, from }, { classCode: from, from: to }, `${s.name} moved to ${to}`); return; }
     if (k === 'withdrawn') return changeStudent(s, { status: 'withdrawn' }, { status: 'active' }, `${s.name} withdrawn. Their attendance and marks are kept.`);
     if (k === 'active') return changeStudent(s, { status: 'active' }, s.off === 'withdrawn' ? { status: 'withdrawn' } : null, `${s.name} is back on the class list`);
     if (!confirm(`Delete ${s.name} (${s.admNo}) from the class lists? Use this for someone added by mistake; Withdraw keeps their record. Their registered phone is freed.`)) return;
@@ -779,10 +787,8 @@ const Admin = (() => {
   }
   /** Everything that adds something to People, in one place. */
   function addMenu() {
-    const def = firstPin(), file = (id, accept, title, small) => `<li class="ml-row"><label>${icon('upload')}<span class="ml-t"><b>${title}</b><small>${small}</small></span><input type="file" id="${id}" accept="${accept}" multiple></label></li>`;
     const go = (attr, i, title, small) => `<li class="ml-row"><button type="button" ${attr}>${icon(i)}<span class="ml-t"><b>${title}</b><small>${small}</small></span>${GO}</button></li>`;
-    win('Add', '', `<ul class="mlist m-menu">${file('classFiles', '.pdf,.xlsx,.xlsm,.csv', 'Class lists', 'From the MIS system: PDF, Excel or CSV')}${file('regFiles', '.xlsx,.xlsm,.csv', 'Registration codes', 'Excel or CSV')}
-      ${go('data-act="addStaff"', 'add', 'Staff member', 'Creates the account and a PIN')}${go('data-act="firstPin"', 'me', 'First-time PIN', def ? 'Set' : 'Not set')}${go('data-pladd=""', 'poe', 'POE helper', 'For a student with no phone')}</ul>`);
+    win('Add', '', `<ul class="mlist m-menu">${go('data-cl="which" data-i="stud"', 'add', 'Students', 'To a class: one, a list or a file')}${hasRole('MIS') ? go('data-act="addStaff"', 'me', 'Staff member', 'Creates the account and a PIN') + go('data-act="firstPin"', 'edit', 'First-time PIN', firstPin() ? 'Set' : 'Not set') : ''}${go('data-pladd=""', 'poe', 'POE helper', 'For a student with no phone')}</ul>`);
   }
   const addStaffWin = () => win('Add a staff member', '', `<form id="addStaff" class="grid2">
           <label>Staff code<input id="nsCode" required autocapitalize="characters" placeholder="ICT070"></label><label>Name<input id="nsName" required placeholder="ICT OTIENO .J"></label>
@@ -805,44 +811,22 @@ const Admin = (() => {
     catch (e) { toast(e.message, 'err'); busy(btn, false); }
   }
 
-  /* ---------- People: class lists ---------- */
-  function classGroups() {
-    const groups = new Map();
-    for (const c of state.classes) {
-      const g = c.misClass || '';
-      if (!g) continue;
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(c.code);
-    }
-    return groups;
-  }
-  let clsQ = '';
+  /* ---------- Classes ---------- */
+  const classGroups = () => new Map(Desk.groups().map((x) => [x.g, x.codes]));
   /** The page is written once; what was typed in an upload being checked stays while the lists below it change. */
   function drawClasses() {
     if (!$('#m-classes')) return;
-    fill('m-classes', `<p class="muted help">Upload the class registers from the MIS system (PDF, or the same register saved as Excel). New students are added; nobody is removed without your say.</p>
-      <p class="muted help">Registration codes are the CDACC codes on the marksheets: upload any Excel or CSV with admission numbers and codes (a filled marksheet works). Trainers can enter marks before this.</p>
-      <div id="classImports"></div><div class="list-tools cls-tools"><input type="search" id="clsSearch" placeholder="${FINDALL()}" aria-label="${FINDALL()}"></div><div id="clsAlso"></div><div id="clsList"></div><div id="clsMore"></div>`);
-    if ($('#clsSearch').value !== clsQ) $('#clsSearch').value = clsQ;
+    fill('m-classes', `<div id="classImports"></div><div id="clsDraft"></div><div class="list-tools cls-tools"><input type="search" id="clsSearch" placeholder="Find a class" aria-label="Find a class"><select id="clsStatus" aria-label="Trainers"></select></div><div id="clsAlso"></div><div id="clsList"></div><div id="clsMore"></div>`);
+    if ($('#clsSearch').value !== Desk.ls.q) $('#clsSearch').value = Desk.ls.q;
     if (classImports.length && !$('#classImports').childElementCount) drawImports();
-    drawClassList();
-  }
-  const drawImports = () => { const el = $('#classImports'); if (el) el.innerHTML = classImports.map(importCard).join(''); };
-  function drawClassList() {
-    const el = $('#clsList'); if (!el) return;
-    const n = new Map(); for (const t of state.trainees) if (t.active !== false) n.set(t.classCode, (n.get(t.classCode) || 0) + 1);
-    const hit = words(clsQ), all = Tables.sort('classes', [...classGroups().entries()].filter(([g, codes]) => hit(g, ...codes)).map(([g, codes]) => ({ g, codes, n: codes.reduce((a, c) => a + (n.get(c) || 0), 0) })), { g: (x) => x.g, n: (x) => x.n }, 'g');
-    const parts = (x) => (x.codes.length > 1 ? x.codes.map((c) => `${c.split(' ').pop()} ${n.get(c) || 0}`).join(', ') : x.codes[0] === x.g ? '' : x.codes[0]);
-    put($('#clsAlso'), also(clsQ, 'cls'));
-    put(el, all.length ? table('classes', Tables.slice('classes', all), [{ k: 'g', h: 'Class', t: (x) => x.g }, { h: 'Streams', v: (x) => esc(parts(x)) }, { k: 'n', h: 'Students', n: 1, v: (x) => x.n }], { open: (x) => go('cls', x.g), sub: parts, right: (x) => plural(x.n, 'student') }) + Tables.bar('classes', all) : `<p class="muted">${clsQ ? 'No class matches.' : `No classes yet.${hasRole('MIS') ? ' Tap Add, then Class lists.' : ''}`}</p>`);
-    const arch = hasRole('MIS') ? archivedGroups() : [], empty = state.classes.filter((c) => state.units.some((u) => u.classCode === c.code) && !/[,/]/.test(c.code) && !n.get(c.code)).map((c) => c.code).sort();
-    put($('#clsMore'), `${arch.length ? fold('archived', `Archived classes (${arch.length})`, `<ul class="mlist archived-list">${arch.map((g) => `<li><span><b>${esc(g.label)}</b>
+    Desk.drawList();
+    const arch = hasRole('MIS') ? archivedGroups() : [];
+    put($('#clsMore'), arch.length ? fold('archived', `Archived classes (${arch.length})`, `<ul class="mlist archived-list">${arch.map((g) => `<li><span><b>${esc(g.label)}</b>
           <small>${plural(g.students, 'student')} - archived ${esc(fmtShort(g.at))}${g.by ? ' by ' + esc(g.by) : ''}</small></span>
           <span class="st-actions"><button type="button" class="btn small" data-restore="${esc(g.label)}">Bring back</button>
-          <button type="button" class="btn small danger" data-delete="${esc(g.label)}">Delete…</button></span></li>`).join('')}</ul>`) : ''}
-      ${empty.length ? fold('noStudents', `No students yet (${empty.length})`, `<p>${empty.map(esc).join(', ')}</p>${hasRole('MIS') ? '<p class="muted small">Trainers see an empty register for these. Upload their class lists and tick the matching stream.</p>' : ''}`) : ''}`);
+          <button type="button" class="btn small danger" data-delete="${esc(g.label)}">Delete…</button></span></li>`).join('')}</ul>`) : '');
   }
-  Tables.on('classes', drawClassList);
+  const drawImports = () => { const el = $('#classImports'); if (el) el.innerHTML = classImports.map(importCard).join(''); };
   const grp = { q: '', conn: '' };
   const grpNow = () => (rec()?.k === 'cls' ? rec().grp?.data : null) || null;
   const grpHit = (s) => { if (Picks.only('stu')) return Picks.has('stu', s.admNo); return (!grp.conn || (grp.conn === 'yes') === !!s.connected) && words(grp.q)(s.name, s.admNo); };
@@ -855,23 +839,24 @@ const Admin = (() => {
   function grpCount() { return (grpNow() || []).filter(grpHit).length;
   }
   const drawGrp = () => { const l = grpNow(); if (l && $('#grpList')) put($('#grpList'), grpHtml(l)); Picks.sync(); };
+  /** The students of a class, all its streams together (a class with no MIS name is asked for by its own code). */
+  const pupilsOf = async (id) => need(await api('students', state.classes.some((c) => c.misClass === id) ? { misClass: id } : { classCode: id })).students.sort((a, b) => a.name.localeCompare(b.name));
   REC.cls = { keys: [], draw(r) {
     const codes = classGroups().get(r.id), mis = hasRole('MIS'); if (!codes) return state.classes.length ? null : { title: r.id, body: waitRows() };
-    const tab = ['units', 'hist'].includes(r.tab) ? r.tab : 'o', x = recRead(r, 'grp', async () => need(await api('students', { misClass: r.id })).students.sort((a, b) => a.name.localeCompare(b.name))), list = x?.data;
-    const units = state.units.filter((u) => codes.includes(u.classCode) || u.classCode.split(/\s*,\s*/).some((c) => codes.includes(c)));
+    const tab = r.tab === 'hist' ? 'hist' : 'o', x = recRead(r, 'grp', () => pupilsOf(r.id)), list = x?.data, n = list?.filter((s) => s.status === 'active').length;
     const conn = list ? list.filter((s) => s.connected).length : 0;
-    const body = tab === 'hist' ? recHistory(r, 'class', [r.id, ...codes]) : tab === 'units' ? (units.length ? table('', units.sort((a, b) => a.name.localeCompare(b.name)), [{ h: 'Unit', t: (u) => u.name || u.code }, { h: 'Class', v: (u) => esc(u.classCode) }, { h: 'Trainer', v: (u) => esc(u.trainerName || 'No trainer') }], { open: (u) => go('unit', `${u.classCode}|${u.code}`), sub: (u) => dash(u.classCode, u.trainerName || 'no trainer') }) : '<p class="muted">No units in the loading for this class.</p>')
-      : recPart(x, (l) => `<div class="grp-tools"><input type="search" id="grpSearch" placeholder="Find a student" aria-label="Find a student"><select id="grpConn" aria-label="College email"></select></div><div id="grpList"></div>`);
-    return { title: r.id, sub: esc(dash(codes.length > 1 ? codes.map((c) => c.split(' ').pop()).join(', ') : codes[0] !== r.id && codes[0], list && plural(list.filter((s) => s.status === 'active').length, 'student'))),
-      acts: mis ? `<label class="btn file-btn">Upload its list<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label>` : '', tabs: [['o', 'Students'], ['units', 'Units'], ['hist', 'History']], tab, body,
-      far: mis && tab === 'o' ? `<button type="button" class="btn" data-archive="${esc(r.id)}">Archive this class</button><p class="muted small">It leaves the day-to-day screens with its students and loading. Nothing is deleted, and it can be brought back.</p>` : '',
-      drawn: () => { const q = $('#grpSearch'); if (q && q.value !== grp.q) q.value = grp.q; if (list) status('grpConn', [['no', 'Email not connected', 'a', list.length - conn], ['yes', 'Connected', 'g', conn]], grp.conn); drawGrp(); } };
+    const body = tab === 'hist' ? recHistory(r, 'class', [r.id, ...codes])
+      : `<div class="cl-cols"><section>${Desk.unitsHead(r.id)}${Desk.unitsHtml(codes)}</section><section>${Desk.studHead(r.id, n)}${recPart(x, (l) => `${l.length ? '<div class="grp-tools"><input type="search" id="grpSearch" placeholder="Find a student" aria-label="Find a student"><select id="grpConn" aria-label="College email"></select></div>' : ''}<div id="grpList"></div>`)}</section></div>`;
+    return { title: r.id, sub: esc(codes.length > 1 ? codes.map((c) => c.split(' ').pop()).join(', ') : codes[0] !== r.id ? codes[0] : ''),
+      tabs: [['o', 'Units and students'], ['hist', 'History']], tab, body,
+      far: mis && tab === 'o' ? `<div class="win-acts"><label class="btn file-btn">Upload its list from the MIS<input type="file" id="classFiles" accept=".pdf,.xlsx,.xlsm,.csv" multiple></label><button type="button" class="btn" data-archive="${esc(r.id)}">Archive this class</button></div><p class="muted small">Archiving takes it off the day-to-day screens. Nothing is deleted, and it can be brought back.</p>` : '',
+      drawn: () => { const q = $('#grpSearch'); if (q && q.value !== grp.q) q.value = grp.q; if (list?.length) status('grpConn', [['no', 'Email not connected', 'a', list.length - conn], ['yes', 'Connected', 'g', conn]], grp.conn); drawGrp(); } };
   } };
   const stuRow = (s) => ({ id: s.admNo, name: s.name, sub: `${s.admNo}${s.status !== 'active' ? ` - ${goneSaid(s.status)}` : ''}`, status: s.status, cls: s.classCode });
   Picks.on('stu', { root: '#grpList', noun: 'student', all: () => (hasRole('MIS') ? grpNow() || [] : []).map(stuRow), draw: drawGrp, match: () => (grpNow() || []).filter(grpHit).map(stuRow), ready: () => !!grpNow(),
     acts: () => {
       const set = (status_) => (id) => api('updateStudent', { admNo: id, status: status_ }), streams = classGroups().get(rec()?.id) || [];
-      const after = async () => { pullRoster({ silent: true }); const r = rec(), l = r?.k === 'cls' && await api('students', { misClass: r.id }); if (l?.ok) { r.grp = { data: l.students.sort((a, b) => a.name.localeCompare(b.name)) }; delete r.hist; if (rec() === r) drawRec(); } };
+      const after = async () => { pullRoster({ silent: true }); const r = rec(), l = r?.k === 'cls' && await pupilsOf(r.id).catch(() => null); if (l) { r.grp = { data: l }; delete r.hist; if (rec() === r) drawRec(); } };
       const back = (rows, f) => async () => { for (const r of rows) need(await f(r)); };
       return [
         ...(streams.length > 1 ? [{ k: 'move', label: 'Move', ing: 'Moving', ed: 'moved', from: (r) => r.status === 'active', asks: 'To which stream?', choice: () => streams.map((c) => [c, c]), call: async ([id], { choice }) => { need(await api('updateStudent', { admNo: id, classCode: choice })); return { done: [id], failed: [] }; }, after,
@@ -896,7 +881,7 @@ const Admin = (() => {
   async function archive(codes, on, label) {
     try {
       need(await api('archiveClasses', { codes, archive: on }));
-      toast(on ? `${label} archived` : `${label} is back`, 'ok');
+      stale('grp'); toast(on ? `${label} archived` : `${label} is back`, 'ok');
       closeDialog();
       await pullRoster({ silent: true });
       if (on && rec()?.k === 'cls') goBack(); else drawClasses();
@@ -1026,7 +1011,7 @@ const Admin = (() => {
         toast(`${imp.misClass}: ${res.added.length} added${res.back?.length ? `, ${res.back.length} back for this term` : ''}${res.moved.length ? `, ${res.moved.length} moved` : ''}${imp.withdraw.length ? `, ${imp.withdraw.length} withdrawn` : ''}${split}`, 'ok');
         classImports.splice(Number(card.dataset.i), 1);
         await pullRoster({ silent: true });
-        drawImports(); drawClasses(); stale('grp');
+        drawImports(); stale('grp'); if (hereId() === 'm-classes') drawClasses();
         load('requests', true); load('recent', true);
       } else {
         imp.diff = res;
@@ -1234,7 +1219,7 @@ const Admin = (() => {
           ${others.map((d) => { const n = new Set(L.rows.filter((r) => deptOf(r.classCode) === d).map((r) => r.classCode)).size;
             return `<label class="kchip"><input type="checkbox" value="${esc(d)}"><span>${esc(d)} - ${n} class${n === 1 ? '' : 'es'}</span></label>`; }).join('')}</fieldset>` : ''}
         <div id="loadingSummary"></div>
-        <button type="button" class="btn primary" id="uploadLoading" ${t ? '' : 'disabled'}>${t ? `Upload loading for ${esc(t.name)}` : 'Set up the term first'}</button></div>`;
+        ${t ? '' : '<p class="warn-text">Set up the term first.</p>'}</div>`;
       drawLoadingSummary();
     } catch (e) { out.innerHTML = `<p class="err-text">${esc(e.message)}</p>`; }
   }
@@ -1248,41 +1233,36 @@ const Admin = (() => {
     const L = loadingPreview, rows = loadingRows(), box = $('#loadingSummary');
     if (!L || !box) return;
     const classes = new Set(rows.map((r) => r.classCode)), trainers = new Set(rows.map((r) => r.trainerCode)), left = L.rows.length - rows.length;
-    box.innerHTML = `<p>${rows.length} class units - ${plural(classes.size, 'class', 'classes')} - ${trainers.size} trainers teaching - ${L.trainers.length} on the trainers list - ${rows.reduce((a, r) => a + r.hoursPerWeek, 0)} hours a week${left ? ` <span class="muted">(${left} class unit${left === 1 ? '' : 's'} of other departments left out)</span>` : ''}</p>
-        ${(() => { const j = rows.filter((r) => r.classCode.includes(',')), s = new Set(rows.filter((r) => r.classCode.includes('/') && !r.classCode.includes(',')).map((r) => r.classCode));
-          return j.length || s.size ? `<p class="muted small">${j.length ? `${j.length} unit${j.length === 1 ? ' is' : 's are'} taught to classes together (a comma, e.g. <i>${esc(j[0].classCode)}</i>): each class gets the unit and its trainer marks them as one lesson. ` : ''}${s.size ? `${s.size} class${s.size === 1 ? '' : 'es'} with a slash (e.g. <i>${esc([...s][0])}</i>) ${s.size === 1 ? 'is' : 'are'} one class for every unit.` : ''}</p>` : ''; })()}
-        ${loadingDiff(rows)}
-        <div class="table-wrap" tabindex="0" role="region" aria-label="The loading in this file"><table class="report-table"><thead><tr><th>Class</th><th>Unit</th><th>Trainer</th><th class="num">Lessons/wk</th><th class="num">Hrs/wk</th></tr></thead>
-        <tbody>${rows.slice(0, 6).map((r) => `<tr><td>${esc(r.classCode)}</td><td>${esc(r.unitCode)} - ${esc(r.unitName)}</td><td>${esc(r.trainerName)}</td><td class="num">${r.lessonsPerWeek}</td><td class="num">${r.hoursPerWeek}</td></tr>`).join('')}
-        ${rows.length > 6 ? `<tr><td colspan="5" class="muted">…and ${rows.length - 6} more</td></tr>` : ''}</tbody></table></div>`;
+    const j = rows.filter((r) => r.classCode.includes(',')), s = new Set(rows.filter((r) => r.classCode.includes('/') && !r.classCode.includes(',')).map((r) => r.classCode));
+    box.innerHTML = `<p>${plural(rows.length, 'class unit')}, ${plural(classes.size, 'class', 'classes')}, ${plural(trainers.size, 'trainer')}${left ? ` <span class="muted">(${left} of other departments left out)</span>` : ''}</p>
+      ${j.length || s.size ? `<p class="muted small">${j.length ? `${j.length} unit${j.length === 1 ? ' is' : 's are'} taught to classes together (a comma, e.g. <i>${esc(j[0].classCode)}</i>): each class gets the unit and its trainer marks them as one lesson. ` : ''}${s.size ? `${s.size} class${s.size === 1 ? '' : 'es'} with a slash (e.g. <i>${esc([...s][0])}</i>) ${s.size === 1 ? 'is' : 'are'} one class for every unit.` : ''}</p>` : ''}<div id="loadingChange"></div>`;
+    compareLoading();
   }
-  /** What this workbook changes in the term's loading: new class units, another trainer, and ones that are no longer there. */
-  function loadingDiff(rows) {
-    const key = (c, u) => `${lower(c)}|${lower(u)}`, now = new Map(state.units.filter((u) => u.trainerCode).map((u) => [key(u.classCode, u.code), u])); if (!now.size) return '';
-    const file = new Set(rows.map((r) => key(r.classCode, r.unitCode))), was = (r) => now.get(key(r.classCode, r.unitCode)), unit = (r) => `${esc(r.unitName || r.unitCode)} - ${esc(r.classCode)}`;
-    const fresh = rows.filter((r) => !was(r)), other = rows.filter((r) => was(r) && lower(was(r).trainerCode) !== lower(r.trainerCode)), gone = [...now].filter(([k]) => !file.has(k)).map(([, u]) => u);
-    return `<div class="diff">${all_(`<b>${fresh.length}</b> new`, fresh, (r) => `${unit(r)} - ${esc(r.trainerName)}`, 'd-add')}${all_(`<b>${other.length}</b> with another trainer`, other, (r) => `${unit(r)} - ${esc(was(r).trainerName || 'no trainer')} to ${esc(r.trainerName)}`, 'warn-text')}
-      ${all_(`<b>${gone.length}</b> no longer in the loading`, gone, (u) => `${esc(u.name)} - ${esc(u.classCode)} - ${esc(u.trainerName || 'no trainer')}`, 'warn-text')}<p><b>${rows.length - fresh.length - other.length}</b> the same as now</p></div>`;
+  let comparing = 0;
+  /** What this workbook would change, asked of the server. */
+  async function compareLoading() {
+    const seq = ++comparing; Desk.clear(); if (!state.meta.term) return;
+    put($('#loadingChange'), navigator.onLine ? waitRows(4) : '<p class="muted">This needs internet.</p>');
+    try { await Desk.compare(loadingRows(), loadingPreview.trainers); if (seq === comparing) drawLoading(); } catch (e) { if (seq === comparing) put($('#loadingChange'), failedBox(e.message, 'compareAgain')); }
   }
+  const drawLoading = () => put($('#loadingChange'), Desk.compareHtml());
   async function uploadLoading(btn) {
     if (!loadingPreview) return;
-    busy(btn, true, 'Uploading…');
+    busy(btn, true, 'Saving…');
     try {
-      const res = need(await api('uploadLoading', { rows: loadingRows(), trainers: loadingPreview.trainers }));
+      const res = need(await api('uploadLoading', { rows: loadingRows(), trainers: loadingPreview.trainers, ...Desk.loadingBody() }));
       const archived = res.archivedClasses?.length || 0;
-      toast(`Loading saved: ${res.rows} class units (${res.newUnits} new, ${res.continuing} carrying on), ${res.trainers} trainers${res.newStaff ? ` (${res.newStaff} new - issue their PINs under People, Staff)` : ''}${archived ? ` - ${archived} class${archived === 1 ? '' : 'es'} archived` : ''}`, 'ok');
-      loadingPreview = null;
+toast(`Loading saved: ${plural(res.saved, 'change')}${res.newStaff ? `. ${plural(res.newStaff, 'new trainer')}: issue their PINs under People, Staff` : ''}${archived ? `. ${plural(archived, 'class', 'classes')} archived` : ''}`, 'ok');
+      loadingPreview = null; Desk.clear();
       await pullRoster({ silent: true });
       replaceBody($('#m-loading'), loadingHtml());
       const after = $('#m-loading .m-body');
-      if (res.finished?.length) after.insertAdjacentHTML('beforeend', fold('finishedUnits', `Finished last term - not in this loading (${res.finished.length})`,
-        `<ul class="mlist">${res.finished.map((u) => `<li><span><b>${esc(u.classCode)} - ${esc(u.unitCode)}</b><small>${esc(u.unitName)}</small></span></li>`).join('')}</ul>`));
-      if (archived) after.insertAdjacentHTML('beforeend', fold('archivedClasses', `Archived - gone from this loading (${archived})`,
-        `<p class="muted small">These classes were in the term's earlier loading but not in this one, so they were archived. Their registers and marks are kept; bring a class back under People, Class lists, if it was dropped by mistake.</p>
+      if (archived) after.insertAdjacentHTML('beforeend', fold('archivedClasses', `Archived (${archived})`,
+        `<p class="muted small">These classes have no units left, so they were archived. Their registers and marks are kept; bring one back from the end of the Classes list.</p>
         <ul class="mlist">${res.archivedClasses.map((c) => `<li><span><b>${esc(c)}</b></span></li>`).join('')}</ul>`));
       after._html = '';
-      redraw(); load('staff', true); load('overview', true); load('recent', true);
-    } catch (e) { toast(e.message, 'err'); busy(btn, false); }
+      redraw(); load('staff', true); load('classdata', true); load('overview', true); load('recent', true);
+    } catch (e) { toast(e.message, 'err'); if (e.res?.conflict) compareLoading(); else busy(btn, false); }
   }
   /* ---------- HOD and MIS: backup of approved evidence into the backup account's Drive ---------- */
   const gb = (n) => (n / 1024 ** 3).toFixed(n >= 10 * 1024 ** 3 ? 0 : 1) + ' GB';
@@ -1435,14 +1415,17 @@ const Admin = (() => {
     const tab = $('#manageMode .mg-n'); if (tab) { tab.hidden = !w; tab.textContent = w > 99 ? '99+' : String(w); }
   }
 
+  const Desk = ClassDesk({ win, closeDialog, table, line, put, icon, svg, words, dash, uniq, recs, rec, change, cache, load, open, stale, need, busy, keep, wide, status, also, go, redraw, drawLoading, REC,
+    replace: (k, id) => { recs.push({ k, id, tab: '' }); show(); scrollTo(0, 0); $('#m-rec .m-name')?.focus({ preventScroll: true }); } });
   /* ---------- events (delegated: the pages are drawn again often) ---------- */
   const ACT = {
+    compareAgain: compareLoading,
     fresh: () => { if (rec()) return recAgain(); const r = nav.set && SET_NEEDS[nav.set]; if (ovTerm && nav.tab === 'classes') pastTerm(ovTerm); return r ? Promise.all(r.filter(may).map((k) => load(k, true))) : loadPage(true); },
     back: goBack, recAgain: () => { const r = rec(); for (const k of ['rep', 'stu', 'grp', 'ms']) if (r?.[k]?.err) delete r[k]; drawRec(); }, recHist: () => { delete rec()?.hist; drawRec(); },
     histMore: (b) => { busy(b, true, 'Loading…'); loadHistory(true); }, histAgain: () => { hs.list = null; loadHistory(); },
     saveAgain: () => saving.again?.(), waiting: waitingWin, waitSend: () => { closeDialog(); setWaiting(waiting().map(({ error, ...w }) => w)); sendWaiting(); }, waitDrop: () => { if (confirm('Leave these changes out? They will not be saved.')) { setWaiting([]); closeDialog(); pullRoster({ silent: true }); load('staff', true); redraw(); } },
     viewSave: () => { setViews([...views(), { q: ov.q.trim(), cls: ov.cls, who: ov.who, show: ov.show }]); drawOvList(); toast('View saved on this device', 'ok'); }, viewDrop: () => { setViews(views().filter((v) => viewOf(v) !== viewOf(ov))); Object.assign(ov, NOVIEW); Tables.reset('overview'); drawOverview(); },
-    addMenu, addStaff: addStaffWin, firstPin: firstPinWin, regSave: saveRegCodes,
+    addMenu, addClass: () => Desk.addMenu(), addStaff: addStaffWin, firstPin: firstPinWin, regSave: saveRegCodes,
     backupNow: (b) => backupAction({ now: true }, b, 'Backup asked for: it starts within a few minutes'), trainerBackupNow: (b) => backupAction({ trainerBackupNow: true }, b, 'Backup of trainers\' files asked for: it starts within a few minutes'),
     backupRetry: (b) => backupAction({ retry: true, now: true }, b, 'They will be tried again in the next backup'),
     clearDefaultPin: () => { if (confirm('Remove the first-time PIN? Staff without their own PIN will not be able to sign in.')) api('setDefaultPin', { pin: '' }).then((r) => { need(r); closeDialog(); toast('First-time PIN removed', 'ok'); load('staff', true); }).catch((err) => toast(err.message, 'err')); },
@@ -1453,11 +1436,11 @@ const Admin = (() => {
     if (!t.closest('#manage, #adminDialog')) return;
     const near = (a) => t.closest(`[data-${a}]`), val = (a) => near(a)?.dataset[a.replace(/-(\w)/g, (x, c) => c.toUpperCase())];
     if (near('mtab')) { goTab(val('mtab')); return; }
-    if (near('msub')) { nav.people = val('msub'); show(); loadPage(); return; }
+    if (near('msub')) { goTab(nav.tab, val('msub')); return; }
     if (near('act') && ACT[val('act')]) { ACT[val('act')](near('act')); return; }
     if (near('home')) {
       const k = val('home');
-      if (k === 'behind') { Object.assign(ov, NOVIEW, { show: 'behind' }); Tables.reset('overview'); goTab('classes'); } else { Object.assign(ap, { q: '', cls: '', unit: '', who: '', st: '', k }); Tables.reset('approvals'); goTab('approvals'); }
+      if (k === 'behind') { Object.assign(ov, NOVIEW, { show: 'behind' }); Tables.reset('overview'); goTab('classes', 'm-overview'); } else { Object.assign(ap, { q: '', cls: '', unit: '', who: '', st: '', k }); Tables.reset('approvals'); goTab('approvals'); }
       step(); return;
     }
     if (near('set')) { openSet(val('set')); return; }
@@ -1472,8 +1455,8 @@ const Admin = (() => {
     }
     if (near('mgo')) {
       const id = val('mgo'), q = near('mgo').dataset.q;
-      if (id === 'm-staff') { staffQ = q; staffShow = ''; Tables.reset('staff'); } else if (id === 'm-classes') { clsQ = q; Tables.reset('classes'); } else { Object.assign(people, { q, show: '', cls: '', help: '' }); Tables.reset('phones'); }
-      goTab('people', id); return;
+      if (id === 'm-staff') { staffQ = q; staffShow = ''; Tables.reset('staff'); } else if (id === 'm-classes') { Object.assign(Desk.ls, { q, show: '' }); Tables.reset('classes'); } else { Object.assign(people, { q, show: '', cls: '', help: '' }); Tables.reset('phones'); }
+      goTab(id === 'm-classes' ? 'classes' : 'people', id); return;
     }
     if (near('archive')) { const g = val('archive'), codes = classGroups().get(g) || []; if (codes.length && confirm(`Archive ${g}? It can be brought back later.`)) archive(codes, true, g); return; }
     if (near('restore')) { const g = archivedGroups().find((x) => x.label === val('restore')); if (g) archive(g.codes, false, g.label); return; }
@@ -1527,7 +1510,7 @@ const Admin = (() => {
     if (t.id === 'staffStatus') { staffShow = t.value; Tables.reset('staff'); drawStaff(); }
     if (t.id === 'grpConn') { grp.conn = t.value; drawGrp(); }
     if (t.id === 'hsKind') { hs.kind = t.value; hs.list = null; loadHistory(); }
-    if (t.id === 'classFiles' && t.files.length) { const f = [...t.files], g = rec()?.k === 'cls' ? rec().id : ''; goTab('people', 'm-classes'); addClassFiles(f, g); }
+    if (t.id === 'classFiles' && t.files.length) { const f = [...t.files], g = rec()?.k === 'cls' ? rec().id : ''; goTab('classes', 'm-classes'); addClassFiles(f, g); }
     if (t.id === 'regFiles' && t.files.length) readRegCodes([...t.files]);
     if (t.matches('#tBreaks input') && t.value && t === $$('#tBreaks input').at(-1)) t.insertAdjacentHTML('afterend', '<input type="date">');
     if (t.matches('.import .streams input, .import .misCode')) { const card = t.closest('.import'); const imp = readImportCard(card); imp.diff = null; card.outerHTML = importCard(imp, Number(card.dataset.i)); }
@@ -1558,7 +1541,6 @@ const Admin = (() => {
     const t = e.target;
     if (t.type === 'search' && filter(t)) return;
     if (t.matches('.plSearch')) { const q = t.value.trim().toLowerCase(); t.closest('.placement').querySelectorAll('.pl-list li').forEach((li) => { li.hidden = q && !li.dataset.q.includes(q); }); }
-    if (t.id === 'clsSearch') { clsQ = t.value; Tables.reset('classes'); drawClassList(); }
     if (t.id === 'staffSearch') { staffQ = t.value; Tables.reset('staff'); drawStaff(); }
     if (t.id === 'grpSearch') { grp.q = t.value; drawGrp(); }
     if (t.id === 'hsSearch') { hs.q = t.value; clearTimeout(hsWait); hsWait = setTimeout(() => loadHistory(), 400); }

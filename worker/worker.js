@@ -16,8 +16,8 @@
  * class; MIS sets up terms, uploads loading and class lists, approves students and manages staff.
  */
 
-export const VERSION = '7.45.0';
-const SCHEMA_VERSION = '34';
+export const VERSION = '7.46.0';
+const SCHEMA_VERSION = '35';
 const WINDOW_SECONDS = 20;   // how often the lesson QR changes — must match QR_WINDOW in app.js
 const CODE_LENGTH = 10;
 const TERM_WEEKS = 12;       // every term has 12 teaching weeks
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS login_fails (code TEXT PRIMARY KEY COLLATE NOCASE, fa
 CREATE TABLE IF NOT EXISTS terms (id TEXT PRIMARY KEY, name TEXT, duration TEXT, start_date TEXT, weeks INTEGER, breaks TEXT, status TEXT, updated_at TEXT, cat_weeks TEXT);
 CREATE TABLE IF NOT EXISTS classes (code TEXT PRIMARY KEY, name TEXT, level TEXT, mis_class TEXT, population INTEGER);
 CREATE TABLE IF NOT EXISTS units (class_code TEXT, code TEXT, name TEXT, PRIMARY KEY (class_code, code));
-CREATE TABLE IF NOT EXISTS loading (term_id TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, lessons_per_week REAL, hours_per_week REAL, population INTEGER, updated_at TEXT, joint TEXT, PRIMARY KEY (term_id, class_code, unit_code));
+CREATE TABLE IF NOT EXISTS loading (term_id TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, lessons_per_week REAL, hours_per_week REAL, population INTEGER, updated_at TEXT, joint TEXT, v INTEGER DEFAULT 1, by_hand INTEGER, by_name TEXT, PRIMARY KEY (term_id, class_code, unit_code));
 CREATE TABLE IF NOT EXISTS trainees (adm_no TEXT PRIMARY KEY COLLATE NOCASE, name TEXT, class_code TEXT, status TEXT DEFAULT 'active', mis_class TEXT, added_by TEXT, added_at TEXT, updated_by TEXT, updated_at TEXT, note TEXT);
 CREATE INDEX IF NOT EXISTS trainees_class ON trainees (class_code);
 CREATE INDEX IF NOT EXISTS trainees_mis ON trainees (mis_class);
@@ -110,7 +110,14 @@ CREATE INDEX IF NOT EXISTS tools_t ON tools (term_id, trainer_code);
 CREATE TABLE IF NOT EXISTS tool_checks (id TEXT PRIMARY KEY, term_id TEXT, trainer_code TEXT COLLATE NOCASE, unit_code TEXT, unit_name TEXT, kind TEXT, status TEXT, note TEXT, sent_at TEXT, by_code TEXT, by_name TEXT, at TEXT);
 CREATE INDEX IF NOT EXISTS tool_checks_t ON tool_checks (term_id, status);
 CREATE TABLE IF NOT EXISTS unit_list (code TEXT COLLATE NOCASE PRIMARY KEY, name TEXT, type TEXT, updated_by TEXT, updated_at TEXT);
-CREATE TABLE IF NOT EXISTS unit_courses (code TEXT COLLATE NOCASE, course TEXT COLLATE NOCASE, type TEXT, cdacc_code TEXT, updated_by TEXT, updated_at TEXT, PRIMARY KEY (code, course));`;
+CREATE TABLE IF NOT EXISTS unit_courses (code TEXT COLLATE NOCASE, course TEXT COLLATE NOCASE, type TEXT, cdacc_code TEXT, updated_by TEXT, updated_at TEXT, PRIMARY KEY (code, course));
+CREATE INDEX IF NOT EXISTS loading_trainer ON loading (term_id, trainer_code);
+CREATE INDEX IF NOT EXISTS requests_status ON requests (status);
+CREATE TABLE IF NOT EXISTS taught (id INTEGER PRIMARY KEY AUTOINCREMENT, term_id TEXT, class_code TEXT, unit_code TEXT, unit_name TEXT, trainer_code TEXT COLLATE NOCASE, trainer_name TEXT, lessons_per_week REAL, hours_per_week REAL, from_date TEXT, at TEXT, by_name TEXT);
+CREATE INDEX IF NOT EXISTS taught_cu ON taught (term_id, class_code, unit_code);
+CREATE INDEX IF NOT EXISTS taught_trainer ON taught (trainer_code);
+CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, by_code TEXT, at TEXT, reply TEXT);
+CREATE TABLE IF NOT EXISTS roster_log (n INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT, prev TEXT, classes TEXT, at TEXT);`;
 
 const MIGRATIONS = ['ALTER TABLE terms ADD COLUMN cat_weeks TEXT', 'ALTER TABLE sessions ADD COLUMN kind TEXT', 'ALTER TABLE sessions ADD COLUMN slots INTEGER',
   'ALTER TABLE staff ADD COLUMN drive_folder TEXT', 'ALTER TABLE trainees ADD COLUMN reg_code TEXT', 'ALTER TABLE terms ADD COLUMN series TEXT',
@@ -150,7 +157,10 @@ const MIGRATIONS = ['ALTER TABLE terms ADD COLUMN cat_weeks TEXT', 'ALTER TABLE 
   'ALTER TABLE notices ADD COLUMN pinned_until TEXT', 'ALTER TABLE notices ADD COLUMN need_ack INTEGER',
   // POE host: a classmate may submit POE on a device-less student's behalf; the item is still the student's, but we record who sent it.
   'ALTER TABLE evidence ADD COLUMN submitted_by_adm TEXT', 'ALTER TABLE evidence ADD COLUMN submitted_by_name TEXT',
-  'ALTER TABLE evidence ADD COLUMN submitted_device TEXT'];
+  'ALTER TABLE evidence ADD COLUMN submitted_device TEXT',
+  // A class unit's version (raised by every save, so a second person never overwrites the first), whether it was set in the app
+  // rather than by the loading file, and who saved it last.
+  'ALTER TABLE loading ADD COLUMN v INTEGER DEFAULT 1', 'ALTER TABLE loading ADD COLUMN by_hand INTEGER', 'ALTER TABLE loading ADD COLUMN by_name TEXT'];
 /* Data moved once when the schema version changes (each is one statement, safe to run again). */
 const MARK_CELLS = ['cat1', 'cat2', 'cat3', 'prac1', 'prac2', 'prac3'];
 const SAME_ROW = 'x.class_code=m.class_code AND x.unit_code=m.unit_code AND x.adm_no=m.adm_no';
@@ -354,12 +364,18 @@ const changedStmt = () => metaStmt('last_change', nowIso());
 /** Call right after a batch that included changedStmt(), so KV's last_change never lags D1's. */
 const mirrorChanged = (env) => kvPut(env, KV_MIRROR.last_change, nowIso(), KV_META_TTL);
 const markChanged = async (env) => { const iso = nowIso(); await many(env, metaStmt('last_change', iso)); await kvPut(env, KV_MIRROR.last_change, iso, KV_META_TTL); };
-const bumpRoster = (env) => setMeta(env, 'roster_v', nowIso() + '#' + Math.random().toString(36).slice(2, 6));
+const newRosterV = () => nowIso() + '#' + Math.random().toString(36).slice(2, 6);
+/** The class lists changed. With the classes it touched, phones fetch only those (see changedSince); without, everything. */
+const bumpStmts = (v, classes) => [classes && classes.length <= 60 && ["INSERT INTO roster_log (v,prev,classes,at) SELECT ?, value, ?, ? FROM meta WHERE key='roster_v'", v, JSON.stringify(classes), nowIso()], metaStmt('roster_v', v)];
+async function bumpRoster(env, classes) {
+  const v = newRosterV();
+  await many(env, ...bumpStmts(v, classes));
+  await kvPut(env, KV_MIRROR.roster_v, v, KV_META_TTL);
+}
 const termOut = (r) => (r ? { id: r.id, name: r.name, duration: r.duration, startDate: r.start_date, weeks: TERM_WEEKS, breaks: String(r.breaks || '').split(/[\s,;]+/).filter(Boolean),
   series: r.series || '', lessonHours: Number(r.lesson_hours) || null } : null);
-async function audit(env, me, action, details) {
-  await run(env, 'INSERT INTO audit (at,staff_code,name,action,details) VALUES (?,?,?,?,?)', nowIso(), me.code, me.name, action, String(details || '').slice(0, 2000));
-}
+const auditStmt = (me, action, details) => ['INSERT INTO audit (at,staff_code,name,action,details) VALUES (?,?,?,?,?)', nowIso(), me.code, me.name, action, String(details || '').slice(0, 2000)];
+const audit = (env, me, action, details) => many(env, auditStmt(me, action, details));
 
 /* ---------- crypto ---------- */
 const enc = new TextEncoder();
@@ -473,6 +489,7 @@ async function handle(request, env, ctx, info) {
       if (err && err.mustChange) out.mustChange = true;
       if (err && err.needPin) out.needPin = true;
       if (err && err.needGoogle) out.needGoogle = true;
+      if (err && err.more) Object.assign(out, err.more);
       if (!(err instanceof Fail)) { console.error(err); info.kind = 'error'; info.error = out.error; info.stack = String(err?.stack || '').slice(0, 1500); }
       else info.kind = 'refused';
       return reply(out);
@@ -513,6 +530,11 @@ const ACTIONS = {
   deleteClasses: { role: ['MIS'], fn: (env, b, me) => deleteClasses(env, b, me) },
   saveTerm: { role: ['MIS'], fn: (env, b, me) => saveTerm(env, b, me) },
   uploadLoading: { role: ['MIS'], fn: (env, b, me) => uploadLoading(env, b, me) },
+  classData: { role: ['HOD', 'MIS'], fn: (env) => classData(env) },
+  unitPeople: { role: ['HOD', 'MIS'], fn: (env, b) => unitPeople(env, b) },
+  classSave: { role: ['HOD', 'MIS'], fn: (env, b, me) => classSave(env, b, me) },
+  allocate: { role: ['HOD', 'MIS'], fn: (env, b, me) => allocate(env, b, me) },
+  trainerAdd: { role: ['HOD', 'MIS'], fn: (env, b, me) => trainerAdd(env, b, me) },
   importClassList: { role: ['MIS'], fn: (env, b, me) => importClassList(env, b, me) },
   students: { role: ['MIS', 'HOD'], fn: (env, b) => studentsOf(env, b.misClass || '', b.classCode || '') },
   updateStudent: { role: ['MIS'], fn: (env, b, me) => updateStudent(env, b, me) },
@@ -742,7 +764,7 @@ async function systemHealth(env) {
 /* Changes the Google Drive bridge needs to see: registers, marks, evidence, sign-offs, and anything
  * that alters the class lists, the loading, the term or a trainer's settings or Drive folder. */
 const NUDGE_ACTIONS = new Set(['push', 'deleteSessions', 'marksPush', 'msSubmit', 'msReceive', 'msDecide', 'poeDone', 'poeDecide', 'poeDecideMany', 'poeReceive', 'submitSignoff', 'decideSignoff', 'decideSignoffs',
-  'saveTerm', 'uploadLoading', 'saveUnits', 'importClassList', 'importRegCodes', 'addStudents', 'decideRequest',
+  'saveTerm', 'uploadLoading', 'classSave', 'allocate', 'trainerAdd', 'saveUnits', 'importClassList', 'importRegCodes', 'addStudents', 'decideRequest',
   'updateStudent', 'updateStaff', 'deleteStaff', 'deleteStudent', 'mySettings', 'archiveClasses', 'deleteClasses', 'unlock', 'relock', 'setBackup', 'setRep']);
 
 // Heavy, non-urgent admin and reporting reads that stand aside only in the hard budget band, so the
@@ -967,77 +989,281 @@ async function saveTerm(env, b, me) {
   return { ok: true, term, weeks: teachingWeeks(term), ended: ending ? ending.name : '', inactive };
 }
 
-/* ---------- trainer loading ---------- */
+/* ---------- saving a class, its units, trainers and students (from 4.90) ----------
+ * Each save is one database transaction: everything in it is kept, or nothing is. Three things go with it:
+ *   - a save number from the app (`op`): the same save sent twice (a second tap, a lost answer) is done once and answered the same;
+ *   - guards: a row somebody else changed since it was read stops the whole save (class units have a version, `v`);
+ *   - the classes it touched, so phones fetch only those. */
+/** A statement that stops the transaction it is in unless the condition holds. */
+const guard = (cond, ...p) => [`SELECT json(CASE WHEN ${cond} THEN '1' ELSE 'stale' END) AS ok`, ...p];
+const isStale = (e) => /malformed JSON|UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(String(e?.message || e));
+const saveId = (b) => (/^[\w-]{8,64}$/.test(String(b.op || '')) ? String(b.op) : '');
+async function savedBefore(env, b, me) {
+  const id = saveId(b), r = id && await one(env, 'SELECT reply FROM saves WHERE id=? AND by_code=?', id, me.code);
+  return r ? { ...JSON.parse(r.reply), again: true } : null;
+}
+async function saveTogether(env, b, me, { items, classes, log, reply, stale }) {
+  const v = newRosterV(), id = saveId(b), old = new Date(Date.now() - 30 * 864e5).toISOString();
+  try {
+    await many(env, id && ['INSERT INTO saves (id,by_code,at,reply) VALUES (?,?,?,?)', id, me.code, nowIso(), JSON.stringify(reply)], ...items, ...log.map(([a, d]) => auditStmt(me, a, d)),
+      ...bumpStmts(v, classes), Math.random() < 0.02 && ['DELETE FROM saves WHERE at<?', old], Math.random() < 0.02 && ['DELETE FROM roster_log WHERE at<?', old]);
+  } catch (e) {
+    const done = await savedBefore(env, b, me); if (done) return done;
+    if (!isStale(e)) throw e;
+    return stale();
+  }
+  await kvPut(env, KV_MIRROR.roster_v, v, KV_META_TTL);
+  return reply;
+}
+const LCOLS = ['term_id', 'class_code', 'unit_code', 'unit_name', 'trainer_code', 'trainer_name', 'lessons_per_week', 'hours_per_week', 'population', 'updated_at', 'joint', 'v', 'by_hand', 'by_name'];
+const LKEY = ['term_id', 'class_code', 'unit_code'];
+const cuKey = (r) => `${lower(r.class_code)}|${lower(r.unit_code)}`;
+const cuList = (rows) => JSON.stringify(rows.map((r) => ({ c: r.class_code, u: r.unit_code, v: Number(r.v) || 1 })));
+/** None of these class units has been saved, or removed, since it was read. */
+const sameVersions = (term, rows) => guard(`NOT EXISTS (SELECT 1 FROM json_each(?1) w LEFT JOIN loading l ON l.term_id=?2 AND l.class_code=json_extract(w.value,'$.c') AND l.unit_code=json_extract(w.value,'$.u')
+  WHERE COALESCE(l.v,-1)<>json_extract(w.value,'$.v'))`, cuList(rows), term);
+/** Who had these units until now joins the record of who taught what, if they are not in it yet (units from before 4.90, or from the loading file). */
+const keepTaught = (term, rows) => [`INSERT INTO taught (term_id,class_code,unit_code,unit_name,trainer_code,trainer_name,lessons_per_week,hours_per_week,from_date,at,by_name)
+  SELECT l.term_id,l.class_code,l.unit_code,l.unit_name,l.trainer_code,l.trainer_name,l.lessons_per_week,l.hours_per_week,'',l.updated_at,COALESCE(l.by_name,'Loading file') FROM json_each(?1) w
+  JOIN loading l ON l.term_id=?2 AND l.class_code=json_extract(w.value,'$.c') AND l.unit_code=json_extract(w.value,'$.u')
+  WHERE NOT EXISTS (SELECT 1 FROM taught t WHERE t.term_id=l.term_id AND t.class_code=l.class_code AND t.unit_code=l.unit_code)`, cuList(rows), term];
+const taughtStmts = (rows, from, by) => upsertStmts('taught', ['term_id', 'class_code', 'unit_code', 'unit_name', 'trainer_code', 'trainer_name', 'lessons_per_week', 'hours_per_week', 'from_date', 'at', 'by_name'],
+  rows.map((r) => ({ ...r, trainer_code: r.trainer_code || '', from_date: from, at: nowIso(), by_name: by })), null);
+const loadOut = (r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code, trainerCode: r.trainer_code || '', trainerName: r.trainer_name || '', lessonsPerWeek: Number(r.lessons_per_week) || 2,
+  hoursPerWeek: Number(r.hours_per_week) || 3, joint: r.joint ? r.joint.split(/\s*,\s*/) : null, v: Number(r.v) || 1 });
+const theTerm = async (env) => (await activeTerm(env)) || fail('Set up the term first (Manage, Setup, Term)');
+const lessonsIn = (n) => { n = Number(n); if (!(n >= 1 && n <= 40)) fail('Give the lessons a week as a number from 1 to 40'); return Math.round(n * 2) / 2; };
+const dateIn = (d) => { d = String(d || ''); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayIso() ? d : todayIso(); };
+const canTeach = (r) => r.active && !accountEnded(r) && (hasRole(r.roles, 'TRAINER') || hasRole(r.roles, 'HOD'));
+async function trainersIn(env, codes) {
+  codes = [...new Set(codes.map((c) => String(c || '').trim()).filter(Boolean))];
+  const map = new Map((codes.length ? await all(env, `SELECT code, name, roles, active, ends_on FROM staff WHERE code IN ${IN}`, JSON.stringify(codes)) : []).map((r) => [lower(r.code), r]));
+  for (const c of codes) if (!canTeach(map.get(lower(c)) || {})) fail(map.has(lower(c)) ? `${map.get(lower(c)).name} cannot be given units: their account is off, or they are not a trainer` : `${c} is not on the staff list`);
+  return map;
+}
+
+/** What the class pages choose from: who can teach, and every unit with the courses that take it. */
+async function classData(env) {
+  const [staff, units, courses] = await many(env, ['SELECT code, name, roles, active, ends_on FROM staff WHERE active=1 ORDER BY name'], ['SELECT code, name, type FROM unit_list ORDER BY name'], ['SELECT code, course FROM unit_courses']);
+  const by = new Map(); for (const c of courses) { const k = lower(c.code); if (!by.has(k)) by.set(k, []); by.get(k).push(c.course); }
+  return { ok: true, staff: staff.filter(canTeach).map((r) => ({ code: r.code, name: r.name || r.code })), units: units.map((u) => ({ code: u.code, name: u.name || u.code, type: u.type || '', courses: by.get(lower(u.code)) || [] })) };
+}
+/** One class unit: who has taught it this term, and how many registers each of them saved. */
+async function unitPeople(env, b) {
+  const c = String(b.classCode || ''), u = String(b.unitCode || ''), term = await theTerm(env);
+  const [now, taught, regs] = await many(env, ['SELECT * FROM loading WHERE term_id=? AND class_code=? AND unit_code=?', term.id, c, u],
+    ['SELECT trainer_code, trainer_name, from_date, at, by_name FROM taught WHERE term_id=? AND class_code=? AND unit_code=? ORDER BY id DESC LIMIT 20', term.id, c, u],
+    ['SELECT trainer_id, MAX(trainer_name) AS name, COUNT(*) AS n FROM sessions WHERE class_code=? AND unit_code=? GROUP BY lower(trainer_id)', c, u]);
+  return { ok: true, unit: now[0] ? loadOut(now[0]) : null, registers: regs.map((r) => ({ code: r.trainer_id || '', name: r.name || r.trainer_id || '', n: r.n })),
+    taught: taught.map((r) => ({ code: r.trainer_code || '', name: r.trainer_name || r.trainer_code || '', from: r.from_date || '', at: r.at || '', by: r.by_name || '' })) };
+}
+
+/** A new class with its units, trainers and students; or units and students added to classes that exist.
+ *  { op, isNew, classCodes, units: [{ code, trainerCode, lessons }], newUnits: [{ code, name, type }], students: [{ admNo, name, from }] }
+ *  A student already in another class is moved only when `from` says that class, so nobody is moved without being asked about. */
+async function classSave(env, b, me) {
+  const again = await savedBefore(env, b, me); if (again) return again;
+  const term = await theTerm(env), now = nowIso(), today = todayIso(), fresh = !!b.isNew;
+  let codes = [...new Set((b.classCodes || []).map((c) => String(c || '').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12);
+  if (fresh) codes = codes.slice(0, 1).map((c) => c.toUpperCase());
+  if (!codes.length) fail('Type the class code');
+  if (fresh && !/^[A-Z]{2,5} [A-Z0-9][A-Z0-9/-]{2,40}$/.test(codes[0])) fail('Write the class code like ICT L6CS-27J');
+  const newUnits = new Map((b.newUnits || []).slice(0, 60).map((u) => [lower(u.code), { code: String(u.code || '').trim().toUpperCase(), name: nameCase(u.name), type: String(u.type || '').toUpperCase() }]).filter(([k]) => k));
+  for (const u of newUnits.values()) if (!u.name || !/^[A-Z0-9/().&-]{2,40}$/.test(u.code) || (u.type && !UNIT_TYPES.has(u.type))) fail('Give the new unit a name and a code');
+  const want = new Map((b.units || []).slice(0, 60).map((u) => [lower(u.code), u]).filter(([k]) => k));
+  const studs = new Map((b.students || []).slice(0, 1000).map((s) => [lower(s.admNo), { admNo: String(s.admNo || '').trim(), name: nameCase(s.name), from: String(s.from || '') }]).filter(([k]) => k));
+  if (studs.size && codes.length > 1) fail('Choose one class for the students');
+  if (!fresh && !want.size && !studs.size) fail('Nothing to save');
+  const J = JSON.stringify(codes), A = JSON.stringify([...studs.values()].map((s) => s.admNo));
+  const [classRows, listRows, loadRows, stuRows, reqRows] = await many(env, [`SELECT * FROM classes WHERE lower(code) IN (SELECT lower(value) FROM json_each(?))`, J],
+    [`SELECT code, name FROM unit_list WHERE code IN ${IN}`, JSON.stringify([...want.values()].map((u) => String(u.code)))], [`SELECT * FROM loading WHERE term_id=? AND class_code IN ${IN}`, term.id, J],
+    [`SELECT * FROM trainees WHERE adm_no IN ${IN}`, A], [`SELECT id FROM requests WHERE status='pending' AND class_code IN ${IN} AND adm_no IN ${IN}`, J, A]);
+  if (fresh && classRows.length) fail(classRows[0].status === 'archived' ? `${classRows[0].code} is there already, but archived. Bring it back instead.` : `${classRows[0].code} is already there`, { more: { taken: classRows[0].code } });
+  if (!fresh) { const lost = codes.find((c) => !classRows.some((r) => r.code === c)); if (lost) fail(`${lost} is no longer there`); const off = classRows.find((r) => r.status === 'archived'); if (off) fail(`${off.code} is archived. Bring it back first.`); }
+  const have = new Set(loadRows.map(cuKey)), names = new Map(listRows.map((r) => [lower(r.code), r]));
+  const people = await trainersIn(env, [...want.values()].map((u) => u.trainerCode)), hours = Number(term.lessonHours) || 1.5;
+  const rows = [];
+  for (const [k, u] of want) {
+    const info = names.get(k) || newUnits.get(k); if (!info) fail(`${u.code} is not in the unit list`);
+    const t = people.get(lower(u.trainerCode)), lessons = lessonsIn(u.lessons || 2);
+    for (const c of codes) if (!have.has(`${lower(c)}|${k}`)) rows.push({ term_id: term.id, class_code: c, unit_code: info.code, unit_name: info.name || info.code, trainer_code: t?.code || '', trainer_name: t?.name || '',
+      lessons_per_week: lessons, hours_per_week: lessons * hours, population: null, updated_at: now, joint: null, v: 1, by_hand: 1, by_name: me.name });
+  }
+  // Students: new ones are added, ones on this list already are left, ones elsewhere move only when that was agreed.
+  const cls = codes[0], mis = fresh ? cls : classRows[0].mis_class || '', by = new Map(stuRows.map((r) => [lower(r.adm_no), r])), add = [], move = [], elsewhere = [];
+  for (const [k, s] of studs) {
+    const r = by.get(k);
+    if (!r) { if (!s.name) fail(`Give ${s.admNo} a name`); add.push(s); } else if (r.class_code === cls) { if (!active(r)) move.push(r); } else if (s.from && s.from === r.class_code) move.push(r); else elsewhere.push({ admNo: r.adm_no, name: r.name, from: r.class_code });
+  }
+  if (elsewhere.length) fail(`${elsewhere.length === 1 ? `${elsewhere[0].name} is` : `${elsewhere.length} students are`} in another class. Choose whether to move them.`, { more: { elsewhere } });
+  if (!fresh && !rows.length && !add.length && !move.length) fail('They are already in the class');
+  const mv = JSON.stringify(move.map((r) => ({ a: r.adm_no, c: r.class_code }))), touched = [...new Set([...codes, ...move.map((r) => r.class_code)].filter(Boolean))];
+  const label = codes.join(', '), log = [], given = rows.filter((r) => r.trainer_code).length, n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`;
+  if (fresh) log.push(['class added', `${cls}: ${n(rows.length, 'unit')}, ${given} with a trainer, ${n(add.length + move.length, 'student')}`]);
+  else { if (rows.length) log.push(['units added', `${label}: ${[...new Set(rows.map((r) => r.unit_name))].join(', ')}`]); if (add.length + move.length) log.push(['students added', `${cls}: ${n(add.length, 'new student')}${move.length ? `, ${move.length} moved in` : ''}`]); }
+  const coursesNow = [...new Set(codes.flatMap(coursesOf))];
+  return saveTogether(env, b, me, { classes: touched, log, reply: { ok: true, classCode: cls, units: rows.length, added: add.length, moved: move.filter((r) => r.class_code !== cls).length, back: move.filter((r) => r.class_code === cls).length },
+    items: [
+      // A plain insert: if someone added the same class or unit a moment ago, nothing here is saved.
+      fresh && ['INSERT INTO classes (code,name,level,mis_class,status) VALUES (?,?,?,?,?)', cls, cls, levelOf(cls), cls, 'active'],
+      move.length && guard(`NOT EXISTS (SELECT 1 FROM json_each(?) w LEFT JOIN trainees t ON t.adm_no=json_extract(w.value,'$.a') WHERE t.class_code IS NOT json_extract(w.value,'$.c'))`, mv),
+      ...upsertStmts('unit_list', ['code', 'name', 'type', 'updated_by', 'updated_at'], [...newUnits.values()].filter((u) => want.has(lower(u.code)) && !names.has(lower(u.code))).map((u) => ({ ...u, type: u.type || null, updated_by: me.code, updated_at: now })), ['code'], []),
+      ...upsertStmts('unit_courses', ['code', 'course'], [...new Set(rows.map((r) => r.unit_code))].flatMap((code) => coursesNow.map((course) => ({ code, course }))), ['code', 'course'], []),
+      ...upsertStmts('loading', LCOLS, rows, null), ...taughtStmts(rows.filter((r) => r.trainer_code), today, me.name),
+      ...upsertStmts('trainees', TCOLS, add.map((s) => ({ adm_no: s.admNo, name: s.name, class_code: cls, status: 'active', mis_class: mis, added_by: me.code, added_at: now, updated_by: me.code, updated_at: now, note: '' })), null),
+      move.length && [`UPDATE trainees SET class_code=?, status='active', mis_class=COALESCE(NULLIF(?,''),mis_class), updated_by=?, updated_at=? WHERE adm_no IN ${IN}`, cls, mis, me.code, now, JSON.stringify(move.map((r) => r.adm_no))],
+      ...upsertStmts('enrolments', ['term_id', 'adm_no', 'class_code', 'status', 'at'], [...add.map((s) => s.admNo), ...move.map((r) => r.adm_no)].map((a) => ({ term_id: term.id, adm_no: a, class_code: cls, status: 'active', at: now })), ['term_id', 'adm_no']),
+      reqRows.length && [`UPDATE requests SET status='approved', decided_by=?, decided_at=?, note=? WHERE id IN ${IN}`, me.code, now, `Added to ${cls}`, JSON.stringify(reqRows.map((r) => r.id))]],
+    stale: async () => {
+      const [c, l] = await many(env, ['SELECT code FROM classes WHERE code=?', cls], [`SELECT by_name FROM loading WHERE term_id=? AND class_code IN ${IN} ORDER BY updated_at DESC LIMIT 1`, term.id, J]);
+      fail(fresh && c[0] ? `${cls} was just added by ${l[0]?.by_name || 'someone else'}. Nothing was saved.` : 'Someone else changed this class just now. Nothing was saved. Look again, then save.', { more: { conflict: true, ...(fresh && c[0] ? { taken: cls } : {}) } });
+    } });
+}
+
+/** A change to one class unit: { op, classCode, unitCode, v, trainerCode, lessons, together, from, remove }. What is left out stays as it is.
+ *  Classes taught the unit together have one trainer and one number of lessons, so the change is made for each of them. */
+async function allocate(env, b, me) {
+  const again = await savedBefore(env, b, me); if (again) return again;
+  const term = await theTerm(env), c = String(b.classCode || ''), u = String(b.unitCode || '');
+  const peers = await all(env, 'SELECT * FROM loading WHERE term_id=? AND unit_code=?', term.id, u), row = peers.find((r) => r.class_code === c);
+  const changed = async () => {
+    const r = (await all(env, 'SELECT * FROM loading WHERE term_id=? AND class_code=? AND unit_code=?', term.id, c, u))[0];
+    fail(r ? `${r.by_name || 'Someone else'} changed this first. Nothing was saved.` : 'This unit was taken off the class. Nothing was saved.', { more: { conflict: true, now: r ? { ...loadOut(r), by: r.by_name || '', at: r.updated_at || '' } : null } });
+  };
+  if (!row || (b.v !== undefined && Number(b.v) !== (Number(row.v) || 1))) await changed();
+  const byCode = (code) => peers.find((r) => r.class_code === code), names = (r) => (r.joint ? r.joint.split(/\s*,\s*/) : []);
+  const group = (r) => [...new Set([r.class_code, ...names(r)])].map(byCode).filter(Boolean);
+  const was = group(row), next = new Map(), put = (r, x) => next.set(r.class_code, { ...(next.get(r.class_code) || r), ...x });
+  let cls = was;
+  if (b.remove) cls = [row];
+  else if (b.together !== undefined) {
+    // '' = on its own. Otherwise the class (or classes) it is taught with.
+    const others = String(b.together || '').split(/\s*,\s*/).filter((x) => x && x !== c).map((x) => byCode(x) || fail(`${x} does not take this unit`));
+    cls = [row, ...new Set(others.flatMap(group))].filter((r, i, l) => l.findIndex((x) => x.class_code === r.class_code) === i);
+    if (!others.length) cls = [row];
+  }
+  // A class that leaves the others, or whose partner does, no longer names it.
+  const inNow = new Set(b.remove ? [] : cls.map((r) => r.class_code)), rest = was.filter((r) => !inNow.has(r.class_code) && !(b.remove && r === row)), left = rest.length > 1 ? rest.map((r) => r.class_code).join(', ') : null;
+  if (rest.length) for (const r of rest) if ((r.joint || null) !== left) put(r, { joint: left });
+  const people = b.trainerCode ? await trainersIn(env, [b.trainerCode]) : null, t = people?.get(lower(b.trainerCode));
+  const lessons = b.lessons !== undefined ? lessonsIn(b.lessons) : null;
+  const newTrainer = [];
+  if (!b.remove) for (const r of cls) {
+    const x = { joint: cls.length > 1 ? cls.map((k) => k.class_code).join(', ') : null };
+    const who = b.trainerCode !== undefined ? { trainer_code: t?.code || '', trainer_name: t?.name || '' } : { trainer_code: row.trainer_code, trainer_name: row.trainer_name };
+    if (lower(who.trainer_code) !== lower(r.trainer_code)) { Object.assign(x, who, { by_hand: 1 }); newTrainer.push(r.class_code); }
+    const l = lessons ?? (r === row ? null : Number(row.lessons_per_week));
+    if (l && l !== Number(r.lessons_per_week)) Object.assign(x, { lessons_per_week: l, hours_per_week: Math.round((l * (Number(r.hours_per_week) || 3) / (Number(r.lessons_per_week) || 2)) * 100) / 100, by_hand: 1 });
+    if (Object.keys(x).some((k) => (r[k] ?? null) !== x[k] && !(k === 'joint' && (r.joint || null) === x.joint))) put(r, x);
+  }
+  if (!b.remove && !next.size) return { ok: true, same: true, rows: [loadOut(row)] };
+  const now = nowIso(), out = [...next.values()].map((r) => ({ ...r, v: (Number(r.v) || 1) + 1, updated_at: now, by_name: me.name })), read = [...new Set([...(b.remove ? [row] : []), ...[...next.keys()].map(byCode)])];
+  const gave = out.filter((r) => newTrainer.includes(r.class_code)), log = [], say = (action, list, what) => { for (const r of list) log.push([action, `${r.class_code} ${u}: ${what(r)}`]); };
+  if (b.remove) log.push(['unit removed', `${c} ${u}`]);
+  say('trainer changed', gave, (r) => `${byCode(r.class_code).trainer_name || 'no trainer'} → ${r.trainer_name || 'no trainer'}`);
+  if (!b.remove && lessons && lessons !== Number(row.lessons_per_week)) say('class unit', cls, () => `${lessons} lessons a week`);
+  if (!b.remove && b.together !== undefined && (row.joint || null) !== (next.get(c)?.joint ?? null)) log.push(['class unit', `${c} ${u}: ${cls.length > 1 ? `taught together with ${cls.slice(1).map((r) => r.class_code).join(', ')}` : 'taught on its own'}`]);
+  if (!log.length) log.push(['class unit', `${c} ${u}: changed`]);
+  return saveTogether(env, b, me, { classes: [...new Set(read.map((r) => r.class_code))], log, stale: changed, reply: { ok: true, removed: !!b.remove, rows: out.map(loadOut) },
+    items: [sameVersions(term.id, read), (gave.length || b.remove) && keepTaught(term.id, b.remove ? [row] : gave.map((r) => byCode(r.class_code))),
+      ...taughtStmts(gave, dateIn(b.from), me.name), ...upsertStmts('loading', LCOLS, out, LKEY),
+      b.remove && ['DELETE FROM loading WHERE term_id=? AND class_code=? AND unit_code=?', term.id, c, u]] });
+}
+
+/** A trainer who is not on the staff list yet: an account with no PIN, so they start with the first-time PIN. Never changes an account that exists. */
+async function trainerAdd(env, b, me) {
+  const again = await savedBefore(env, b, me); if (again) return again;
+  const code = String(b.code || '').trim().toUpperCase(), name = nameCase(b.name);
+  if (!name || !/^[A-Z0-9/-]{2,20}$/.test(code)) fail('Type the name and the staff code');
+  const had = async () => { const r = await getStaff(env, code); if (r) fail(`${r.code} is already ${r.name}`); };
+  await had();
+  return saveTogether(env, b, me, { classes: [], log: [['staff', `${code} added as a trainer`]], reply: { ok: true, trainer: { code, name } }, stale: async () => { await had(); fail('Not saved. Try again.'); },
+    items: [["INSERT INTO staff (code,name,roles,responsibility,active,pin_version,must_change,updated_at) VALUES (?,?,'TRAINER','',1,0,1,?)", code, name, nowIso()]] });
+}
+
+/* ---------- trainer loading: the department's workbook ----------
+ * The file is compared with what is there, and only what differs is saved, together. Units and trainers set in the app stay unless the
+ * MIS Officer ticks them. `dryRun` gives the differences; the save sends back their keys: `skip` (new or changed ones to leave) and `remove`. */
 async function uploadLoading(env, b, me) {
-  const term = await activeTerm(env);
-  if (!term) fail('Set up the term first (Manage, Setup, Term)');
-  const now = nowIso();
-  const seen = new Map();
+  const again = b.dryRun ? null : await savedBefore(env, b, me); if (again) return again;
+  const term = await theTerm(env), now = nowIso(), seen = new Map();
   for (const r of b.rows || []) {
     if (!r || !r.classCode || !r.unitCode) continue;
     // "A, B": the classes are taught this unit together. Each class gets the unit, and its row names the classes taught
     // together, so the trainer marks them as one lesson. ("A/B" is one class for every unit and stays as it is.)
     const parts = jointParts(r.classCode);
     for (const cls of parts || [r.classCode]) {
-      const k = cls + '|' + r.unitCode, had = seen.get(k);
+      const k = lower(cls) + '|' + lower(r.unitCode), had = seen.get(k);
       if (!had) seen.set(k, { ...r, classCode: cls, joint: parts ? parts.join(', ') : '', population: parts ? null : r.population });
       else if (parts && !had.joint && lower(had.trainerCode) === lower(r.trainerCode)) had.joint = parts.join(', ');
     }
   }
   if (!seen.size) fail('No loading rows found in that file');
-  const rows = [...seen.values()];
-  // Units the class had in an earlier term carry on (their marks and evidence stay); the rest are new.
-  const [earlier, lastTerm, prevClassRows] = await many(env, ['SELECT DISTINCT class_code, unit_code FROM loading WHERE term_id<>?', term.id],
-    ['SELECT l.class_code, l.unit_code, l.unit_name FROM loading l WHERE l.term_id = (SELECT t.id FROM terms t WHERE t.id<>? AND EXISTS (SELECT 1 FROM loading x WHERE x.term_id=t.id) ORDER BY t.start_date DESC LIMIT 1)', term.id],
-    ['SELECT DISTINCT class_code FROM loading WHERE term_id=?', term.id]);
-  const had = new Set(earlier.map((r) => r.class_code + '|' + r.unit_code)), nowKeys = new Set(rows.map((r) => r.classCode + '|' + r.unitCode));
-  const continuing = rows.filter((r) => had.has(r.classCode + '|' + r.unitCode)).length;
-  const finished = lastTerm.filter((r) => !nowKeys.has(r.class_code + '|' + r.unit_code)).map((r) => ({ classCode: r.class_code, unitCode: r.unit_code, unitName: r.unit_name || r.unit_code }));
-  await run(env, 'DELETE FROM loading WHERE term_id=?', term.id);
-  await upsertMany(env, 'loading', ['term_id', 'class_code', 'unit_code', 'unit_name', 'trainer_code', 'trainer_name', 'lessons_per_week', 'hours_per_week', 'population', 'updated_at', 'joint'],
-    rows.map((r) => ({ term_id: term.id, class_code: r.classCode, unit_code: r.unitCode, unit_name: r.unitName || r.unitCode, trainer_code: r.trainerCode || '',
-      trainer_name: r.trainerName || '', lessons_per_week: Number(r.lessonsPerWeek) || 2, hours_per_week: Number(r.hoursPerWeek) || 3, population: Number(r.population) || null, updated_at: now,
-      joint: r.joint || null })),
-    ['term_id', 'class_code', 'unit_code']);
-  // Earlier loadings made a class out of each "A, B" code: remove those that nothing uses any more.
-  const unused = (t) => `NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.class_code = classes.code)`;
-  await run(env, `DELETE FROM classes WHERE code LIKE '%,%' AND ${['loading', 'trainees', 'sessions', 'unit_marks', 'marks', 'evidence', 'signoffs', 'requests'].map(unused).join(' AND ')}`);
-  // Classes: add new class codes; keep names, levels and MIS links already set.
-  const classes = new Map();
-  for (const r of rows) if (!classes.has(r.classCode)) classes.set(r.classCode, { code: r.classCode, name: r.classCode, level: levelOf(r.classCode), mis_class: null, population: Number(r.population) || null });
-  await upsertMany(env, 'classes', ['code', 'name', 'level', 'mis_class', 'population'], [...classes.values()], ['code'], []);
-  // This loading is the term's new truth: a class that was in the term's previous loading but is gone from this
-  // one is archived (its register, marks and evidence are kept, but it drops out of the day-to-day views). A class
-  // that comes back in this loading is un-archived - the classes upsert above leaves existing rows untouched.
-  const archivedClasses = [...new Set(prevClassRows.map((r) => r.class_code))].filter((c) => c && !c.includes(',') && !classes.has(c));
-  if (archivedClasses.length) await run(env, `UPDATE classes SET status='archived', archived_at=?, archived_by=? WHERE code IN ${IN} AND COALESCE(status,'')<>'archived'`,
-    now, me.name, JSON.stringify(archivedClasses));
-  if (classes.size) await run(env, `UPDATE classes SET status='active', archived_at=NULL, archived_by=NULL WHERE code IN ${IN} AND status='archived'`, JSON.stringify([...classes.keys()]));
+  const [nowRows, earlier, lastTerm] = await many(env, ['SELECT * FROM loading WHERE term_id=?', term.id], ['SELECT DISTINCT class_code, unit_code FROM loading WHERE term_id<>?', term.id],
+    ['SELECT l.class_code, l.unit_code, l.unit_name FROM loading l WHERE l.term_id = (SELECT t.id FROM terms t WHERE t.id<>? AND EXISTS (SELECT 1 FROM loading x WHERE x.term_id=t.id) ORDER BY t.start_date DESC LIMIT 1)', term.id]);
+  const have = new Map(nowRows.map((r) => [cuKey(r), r])), before = new Set(earlier.map(cuKey)), stamp = `${nowRows.length}:${nowRows.reduce((n, r) => n + (Number(r.v) || 1), 0)}:${nowRows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), '')}`;
+  const file = new Map([...seen].map(([k, r]) => [k, { term_id: term.id, class_code: r.classCode, unit_code: r.unitCode, unit_name: nameCase(r.unitName || r.unitCode), trainer_code: r.trainerCode || '', trainer_name: nameCase(r.trainerName || ''),
+    lessons_per_week: Number(r.lessonsPerWeek) || 2, hours_per_week: Number(r.hoursPerWeek) || 3, population: Number(r.population) || null, joint: r.joint || null }]));
+  const other = (a, x) => lower(a.trainer_code) !== lower(x.trainer_code);
+  const small = (a, x) => a.unit_name !== x.unit_name || Number(a.lessons_per_week) !== x.lessons_per_week || Number(a.hours_per_week) !== x.hours_per_week || (a.joint || null) !== x.joint || (!other(a, x) && nameCase(a.trainer_name) !== x.trainer_name);
+  const add = [], trainer = [], detail = [], hand = [], gone = [];
+  for (const [k, x] of file) { const r = have.get(k); if (!r) add.push(k); else if (other(r, x)) trainer.push(k); else if (small(r, x)) detail.push(k); }
+  for (const [k, r] of have) if (!file.has(k)) (r.by_hand ? hand : gone).push(k);
+  if (b.dryRun) {
+    const show = (k) => { const r = have.get(k), x = file.get(k), y = x || r; return { k, classCode: y.class_code, unitCode: y.unit_code, unitName: y.unit_name || y.unit_code, now: r?.trainer_name || '', to: x?.trainer_name || '', ...(r?.by_hand ? { byHand: true } : {}),
+      ...(r && x ? { lessons: Number(r.lessons_per_week) === x.lessons_per_week ? null : [Number(r.lessons_per_week), x.lessons_per_week] } : {}) }; };
+    return { ok: true, dryRun: true, stamp, first: !nowRows.length, same: file.size - add.length - trainer.length - detail.length, add: add.map(show), trainer: trainer.map(show), detail: detail.map(show), hand: hand.map(show), gone: gone.map(show) };
+  }
+  if (b.stamp && b.stamp !== stamp) fail('Someone changed the units while you were checking. Look at the changes again.', { more: { conflict: true } });
+  const skip = new Set(b.skip || []), drop = (b.remove || []).filter((k) => have.has(k) && !file.has(k)).map((k) => have.get(k));
+  const write = [...add, ...trainer, ...detail].filter((k) => !skip.has(k)).map((k) => { const r = have.get(k); return { ...file.get(k), v: r ? (Number(r.v) || 1) + 1 : 1, by_hand: null, by_name: 'Loading file', updated_at: now }; });
+  const moved = write.filter((x) => { const r = have.get(cuKey(x)); return r && other(r, x); }), touch = [...write.map(cuKey), ...drop.map(cuKey)].map((k) => have.get(k)).filter(Boolean);
+  // Classes: new codes join, archived ones that are back in the loading return; a class left with no units is archived (nothing of it is deleted).
+  const codes = [...new Set(write.map((r) => r.class_code))], full = [...new Set([...file.values()].map((r) => r.class_code))], stay = new Set([...have.keys()].filter((k) => !drop.some((r) => cuKey(r) === k)).map((k) => lower(have.get(k).class_code)));
+  const emptied = [...new Set(drop.map((r) => r.class_code))].filter((c) => !stay.has(lower(c)) && !codes.some((x) => lower(x) === lower(c)));
+  const pop = new Map([...file.values()].map((r) => [r.class_code, r.population]));
   // Staff: every trainer in the loading gets an account (no PIN until the MIS Officer issues one).
-  const info = new Map();
-  for (const r of rows) if (r.trainerCode) info.set(lower(r.trainerCode), { code: r.trainerCode, name: r.trainerName });
-  const extra = new Map();
+  const info = new Map(), extra = new Map();
+  for (const r of file.values()) if (r.trainer_code) info.set(lower(r.trainer_code), { code: r.trainer_code, name: r.trainer_name });
   for (const t of b.trainers || []) if (t.code) { extra.set(lower(t.code), t); if (!info.has(lower(t.code))) info.set(lower(t.code), { code: t.code, name: t.name }); }
   const existing = new Map((await all(env, `SELECT * FROM staff WHERE code IN ${IN}`, JSON.stringify([...info.values()].map((x) => x.code)))).map((r) => [lower(r.code), r]));
-  let added = 0;
+  let newStaff = 0;
   const staffRows = [...info.entries()].map(([k, x]) => {
-    const e = extra.get(k) || {}, old = existing.get(k);
-    const isHod = /^HOD$/i.test(String(e.responsibility || '').trim());
-    if (!old) added++;
-    return { code: old ? old.code : String(x.code).trim().toUpperCase(), name: e.name || x.name || old?.name || x.code,
-      roles: rolesList((old ? old.roles + ',' : '') + 'TRAINER' + (isHod ? ',HOD' : '')).join(', '),
-      responsibility: e.responsibility || old?.responsibility || '', active: old ? old.active : 1, must_change: old ? old.must_change : 1,
-      pin_version: old ? old.pin_version : 0, updated_at: now };
-  });
-  await upsertMany(env, 'staff', ['code', 'name', 'roles', 'responsibility', 'active', 'must_change', 'pin_version', 'updated_at'], staffRows, ['code'], ['name', 'roles', 'responsibility', 'updated_at']);
-  await syncUnits(env);   // new units join the list; types and codes already set stay
-  await audit(env, me, 'upload loading', `${term.id}: ${rows.length} class-units, ${info.size} trainers${archivedClasses.length ? `, archived ${archivedClasses.length} class(es): ${archivedClasses.join(', ')}` : ''}`);
-  await bumpRoster(env);
-  return { ok: true, term: term.id, rows: rows.length, trainers: info.size, newStaff: added, classes: classes.size, continuing, newUnits: rows.length - continuing, finished, archivedClasses };
+    const e = extra.get(k) || {}, old = existing.get(k), isHod = /^HOD$/i.test(String(e.responsibility || '').trim());
+    if (!old) newStaff++;
+    return { code: old ? old.code : String(x.code).trim().toUpperCase(), name: e.name || x.name || old?.name || x.code, roles: rolesList((old ? old.roles + ',' : '') + 'TRAINER' + (isHod ? ',HOD' : '')).join(', '),
+      responsibility: e.responsibility || old?.responsibility || '', active: old ? old.active : 1, must_change: old ? old.must_change : 1, pin_version: old ? old.pin_version : 0, updated_at: now };
+  }).filter((r) => { const o = existing.get(lower(r.code)); return !o || nameCase(r.name) !== o.name || r.roles !== o.roles || r.responsibility !== (o.responsibility || ''); });
+  const units = new Map(write.map((r) => [lower(r.unit_code), { code: r.unit_code, name: r.unit_name }])), courses = new Map();
+  for (const r of write) for (const course of coursesOf(r.class_code)) courses.set(lower(r.unit_code) + '|' + course, { code: r.unit_code, course });
+  const continuing = [...file.keys()].filter((k) => before.has(k)).length, finished = lastTerm.filter((r) => !file.has(cuKey(r))).map((r) => ({ classCode: r.class_code, unitCode: r.unit_code, unitName: r.unit_name || r.unit_code }));
+  const unused = (t) => `NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.class_code = classes.code)`, touched = [...new Set([...codes, ...drop.map((r) => r.class_code)])], stale = () => fail('Someone changed the units while you were saving. Nothing was saved. Look at the changes again.', { more: { conflict: true } });
+  const res = await saveTogether(env, b, me, { classes: emptied.length ? null : touched, stale,
+    log: [['upload loading', `${term.id}: ${add.filter((k) => !skip.has(k)).length} units added, ${moved.length} with another trainer, ${write.length - moved.length - add.filter((k) => !skip.has(k)).length} other changes, ${drop.length} removed${emptied.length ? `, archived ${emptied.join(', ')}` : ''}`]],
+    reply: { ok: true, term: term.id, rows: file.size, saved: write.length + drop.length, trainers: info.size, newStaff, classes: full.length, continuing, newUnits: file.size - continuing, finished, archivedClasses: emptied },
+    items: [touch.length && sameVersions(term.id, touch), guard('(SELECT COUNT(*) FROM loading WHERE term_id=?)=?', term.id, nowRows.length),
+      (moved.length || drop.length) && keepTaught(term.id, [...moved.map((x) => have.get(cuKey(x))), ...drop]), ...taughtStmts(moved, todayIso(), 'Loading file'),
+      ...upsertStmts('loading', LCOLS, write.map((x) => { const r = have.get(cuKey(x)); return r ? { ...x, class_code: r.class_code, unit_code: r.unit_code } : x; }), LKEY),
+      drop.length && [`DELETE FROM loading WHERE term_id=? AND lower(class_code)||'|'||lower(unit_code) IN ${IN}`, term.id, JSON.stringify(drop.map(cuKey))],
+      // Earlier loadings made a class out of each "A, B" code: remove those that nothing uses any more.
+      [`DELETE FROM classes WHERE code LIKE '%,%' AND ${['loading', 'trainees', 'sessions', 'unit_marks', 'marks', 'evidence', 'signoffs', 'requests'].map(unused).join(' AND ')}`],
+      ...upsertStmts('classes', ['code', 'name', 'level', 'mis_class', 'population'], codes.map((c) => ({ code: c, name: c, level: levelOf(c), mis_class: null, population: pop.get(c) || null })), ['code'], []),
+      emptied.length && [`UPDATE classes SET status='archived', archived_at=?, archived_by=? WHERE code IN ${IN} AND COALESCE(status,'')<>'archived'`, now, me.name, JSON.stringify(emptied)],
+      codes.length && [`UPDATE classes SET status='active', archived_at=NULL, archived_by=NULL WHERE code IN ${IN} AND status='archived'`, JSON.stringify(codes)],
+      ...upsertStmts('staff', ['code', 'name', 'roles', 'responsibility', 'active', 'must_change', 'pin_version', 'updated_at'], staffRows, ['code'], ['name', 'roles', 'responsibility', 'updated_at']),
+      ...upsertStmts('unit_list', ['code', 'name'], [...units.values()], ['code'], ['name']), ...upsertStmts('unit_courses', ['code', 'course'], [...courses.values()], ['code', 'course'], [])] });
+  if (kvOn(env) && staffRows.length) await kvDel(env, ...staffRows.map((r) => 'staff:' + lower(r.code)));
+  return res;
 }
 
 
 /* ---------- roster for staff phones ---------- */
+/** The classes that changed between the version a phone has and the one now, or null when that is not known (it then gets everything). */
+async function changedSince(env, had, now) {
+  const log = new Map((await all(env, 'SELECT v, prev, classes FROM roster_log ORDER BY n DESC LIMIT 80')).map((r) => [r.v, r])), out = new Set();
+  for (let v = now; v !== had;) { const r = log.get(v); if (!r) return null; log.delete(v); for (const c of JSON.parse(r.classes)) out.add(c); v = r.prev; }
+  return out.size <= 60 ? out : null;
+}
 async function readRoster(env, b, me, pre) {
   const version = pre.meta.roster_v || 'none';
   if (b.version && b.version === version) return { ok: true, unchanged: true, version, me };
@@ -1049,49 +1275,66 @@ async function readRoster(env, b, me, pre) {
   const scope = visitorOnly(me) ? 'v' : seesAll(me) ? (me.roles.includes('MIS') ? 'mis' : 'all') : 't:' + lower(me.code);
   const cacheKey = `roster:${version}:${scope}`;
   if (kvOn(env)) { const hit = await kvGet(env, cacheKey, 'json'); if (hit) return { ...hit, me }; }
-  const [termRows, loading, unitRows, classRows, reqs, staffRows] = await many(env, [TERM_SQL], [`SELECT * FROM loading WHERE term_id=${ACTIVE_TERM}`], ['SELECT * FROM units'],
+  // A phone that says which version it has gets only the classes that changed since then.
+  const only = b.parts && b.version ? await changedSince(env, b.version, version) : null, J = JSON.stringify([...(only || [])]);
+  const [termRows, loading, unitRows, classRows, reqs, staffRows] = await many(env, [TERM_SQL], only ? [`SELECT * FROM loading WHERE term_id=${ACTIVE_TERM} AND class_code IN ${IN} UNION SELECT * FROM loading WHERE term_id=${ACTIVE_TERM} AND trainer_code=?`, J, me.code]
+    : [`SELECT * FROM loading WHERE term_id=${ACTIVE_TERM}`], ['SELECT * FROM units'],
     ['SELECT * FROM classes'], ["SELECT adm_no, name, class_code, requested_name, reason, status, merged_into FROM requests WHERE status IN ('pending','rejected','merged')"],
     ['SELECT code, name, late_pct, excused_pct FROM staff']);
-  const [termList, unlockRows, earlierRows] = await many(env, ['SELECT * FROM terms ORDER BY start_date DESC'], [`SELECT term_id, class_code, unit_code, until FROM unlocks WHERE ${UNLOCK_LIVE}`],
-    [`SELECT DISTINCT class_code, unit_code FROM loading WHERE term_id <> COALESCE(${ACTIVE_TERM}, '')`]);
+  const [termList, unlockRows, earlierRows, taughtRows] = await many(env, ['SELECT * FROM terms ORDER BY start_date DESC'], [`SELECT term_id, class_code, unit_code, until FROM unlocks WHERE ${UNLOCK_LIVE}`],
+    [`SELECT DISTINCT class_code, unit_code FROM loading WHERE term_id <> COALESCE(${ACTIVE_TERM}, '')${only ? ` AND class_code IN ${IN}` : ''}`, ...(only ? [J] : [])],
+    [`SELECT class_code, unit_code, unit_name, trainer_code, trainer_name, lessons_per_week, hours_per_week FROM taught WHERE term_id=${ACTIVE_TERM} ORDER BY id`]);
   const carried = new Set(earlierRows.map((r) => r.class_code + '|' + r.unit_code)), kinds = await unitKinds(env);
   const term = termOut(termRows[0]);
   // Archived classes are kept but left out of everything a trainer works with day to day.
   const gone = new Set(classRows.filter((r) => r.status === 'archived').map((r) => r.code));
   const keep = (code) => !classParts(code).some((c) => gone.has(c)) && !gone.has(code);
   loading.splice(0, loading.length, ...loading.filter((r) => keep(r.class_code)));
-  const units = loading.length
-    ? loading.map((r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code, trainerCode: r.trainer_code, trainerName: r.trainer_name,
+  // Whoever taught a unit earlier this term can still open its registers; so can the HOD and MIS Officer once the unit has left its class.
+  const cu = (r) => r.class_code + '|' + r.unit_code, before = new Map(), last = new Map(), here = new Map(loading.map((r) => [cu(r), r]));
+  for (const r of taughtRows) if (keep(r.class_code)) { last.set(cu(r), r); if (!before.has(cu(r))) before.set(cu(r), new Set()); if (r.trainer_code) before.get(cu(r)).add(r.trainer_code); }
+  const wasMine = (r) => [...(before.get(cu(r)) || [])].some((c) => lower(c) === lower(me.code));
+  const earlierOf = (r) => { const l = [...(before.get(cu(r)) || [])].filter((c) => lower(c) !== lower(r.trainer_code)); return l.length ? { before: l } : {}; };
+  let stillHere = here;
+  if (only) stillHere = new Map((await all(env, `SELECT class_code, unit_code FROM loading WHERE term_id=${ACTIVE_TERM} AND class_code IN ${IN}`, JSON.stringify([...last.values()].map((r) => r.class_code)))).map((r) => [cu(r), r]));
+  const ended = [...last.values()].filter((r) => !stillHere.has(cu(r)) && (seesAll(me) || wasMine(r))).map((r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code,
+    trainerCode: r.trainer_code || '', trainerName: r.trainer_name || '', lessonsPerWeek: Number(r.lessons_per_week) || 2, hoursPerWeek: Number(r.hours_per_week) || 3, before: [...before.get(cu(r))], ended: true }));
+  const shown = only ? loading.filter((r) => only.has(r.class_code)) : loading;
+  const units = loading.length || only
+    ? shown.map((r) => ({ classCode: r.class_code, code: r.unit_code, name: r.unit_name || r.unit_code, trainerCode: r.trainer_code, trainerName: r.trainer_name,
       lessonsPerWeek: Number(r.lessons_per_week) || 2, hoursPerWeek: Number(r.hours_per_week) || 3, ...(r.joint ? { joint: r.joint.split(/\s*,\s*/) } : {}),
-      ...(carried.has(r.class_code + '|' + r.unit_code) ? { continuing: true } : {}), ...kindOut(kinds, r.class_code, r.unit_code) }))
+      ...(carried.has(r.class_code + '|' + r.unit_code) ? { continuing: true } : {}), ...earlierOf(r), ...(Number(r.v) > 1 ? { v: Number(r.v) } : {}), ...kindOut(kinds, r.class_code, r.unit_code) }))
     : unitRows.filter((r) => keep(r.class_code)).map((r) => ({ classCode: r.class_code, code: r.code, name: r.name || r.code, lessonsPerWeek: 2, hoursPerWeek: 3 }));
   // Trainers get only the class lists of the classes they teach; the HOD and MIS Officer get all.
   const mine = new Set();
   if (!seesAll(me)) {
     for (const u of loading) if (lower(u.trainer_code) === lower(me.code)) classParts(u.class_code).forEach((c) => mine.add(c));
   }
-  const everyone = visitorOnly(me) ? [] : mine.size ? await all(env, `SELECT adm_no, name, class_code, status, reg_code FROM trainees WHERE class_code IN ${IN}`, JSON.stringify([...mine]))
+  const mates = new Set(mine);   // the classes they teach now (not the ones they used to)
+  if (!seesAll(me)) for (const r of last.values()) if (wasMine(r)) classParts(r.class_code).forEach((c) => mine.add(c));
+  const lists = only ? [...only].filter((c) => !mine.size || mine.has(c)) : [...mine];
+  const everyone = visitorOnly(me) ? [] : mine.size || only ? await all(env, `SELECT adm_no, name, class_code, status, reg_code FROM trainees WHERE class_code IN ${IN}`, JSON.stringify(lists))
     : await all(env, 'SELECT adm_no, name, class_code, status, reg_code FROM trainees');
   const trainees = everyone.filter((r) => !gone.has(r.class_code));
   // A trainer also gets the names in the other streams of the classes they teach, so a student placed in the
   // wrong stream can be added to theirs (marked at once, pending until the MIS Officer moves them).
   let streamMates = [];
-  if (mine.size) {
-    const bases = new Set([...mine].map(streamBase).filter(Boolean));
-    const others = classRows.map((r) => r.code).filter((c) => !mine.has(c) && !gone.has(c) && bases.has(streamBase(c)));
+  if (mates.size) {
+    const bases = new Set([...mates].map(streamBase).filter(Boolean));
+    const others = classRows.map((r) => r.code).filter((c) => !mates.has(c) && !gone.has(c) && bases.has(streamBase(c)));
     if (others.length) streamMates = (await all(env, `SELECT adm_no, name, class_code, status FROM trainees WHERE class_code IN ${IN}`, JSON.stringify(others)))
       .filter(active).map((r) => ({ admNo: r.adm_no, name: r.name || r.adm_no, classCode: r.class_code }));
   }
   const staff = {};
   for (const r of staffRows) staff[r.code] = { name: r.name, latePct: r.late_pct ?? 50, excusedPct: r.excused_pct ?? 100 };
   const payload = {
-    ok: true, version, term, weeks: teachingWeeks(term),
+    ok: true, version, ...(only ? { partial: [...only] } : {}), term, weeks: teachingWeeks(term),
     classes: classRows.filter((r) => !gone.has(r.code)).map((r) => ({ code: r.code, name: r.name || r.code, level: r.level || levelOf(r.code), misClass: r.mis_class || '' })),
-    units,
+    units, ended,
     terms: termList.map((r) => ({ id: r.id, name: r.name, duration: r.duration || '', startDate: r.start_date || '', status: r.status || '' })),
     unlocks: unlockRows.map((r) => ({ termId: r.term_id, classCode: r.class_code, unitCode: r.unit_code, until: r.until || '' })),
-    archived: me.roles.includes('MIS') ? classRows.filter((r) => gone.has(r.code)).map((r) => ({ code: r.code, misClass: r.mis_class || '', archivedAt: r.archived_at || '',
-      archivedBy: r.archived_by || '', students: everyone.filter((x) => x.class_code === r.code && active(x)).length })) : [],
+    ...(only ? {} : { archived: me.roles.includes('MIS') ? classRows.filter((r) => gone.has(r.code)).map((r) => ({ code: r.code, misClass: r.mis_class || '', archivedAt: r.archived_at || '',
+      archivedBy: r.archived_by || '', students: everyone.filter((x) => x.class_code === r.code && active(x)).length })) : [] }),
     trainees: trainees.map((r) => ({ admNo: r.adm_no, name: r.name || r.adm_no, classCode: r.class_code, active: active(r), regCode: r.reg_code || '' })),
     pending: reqs.filter((r) => r.status === 'pending').map((r) => ({ admNo: r.adm_no, name: r.name, classCode: r.class_code, requestedBy: r.requested_name, reason: r.reason })),
     rejected: reqs.filter((r) => r.status === 'rejected').map((r) => ({ admNo: r.adm_no, classCode: r.class_code })),
@@ -1101,7 +1344,7 @@ async function readRoster(env, b, me, pre) {
     resetAt: (await getMeta(env, 'data_reset')) || '',
   };
   // Cache the built roster for this (roster_v, scope); `me` is added per request and never cached.
-  if (kvOn(env)) await kvPut(env, cacheKey, payload, KV_ROSTER_TTL);
+  if (kvOn(env) && !only) await kvPut(env, cacheKey, payload, KV_ROSTER_TTL);
   return { ...payload, me };
 }
 
@@ -1204,15 +1447,15 @@ const HISTORY_PAGE = 30;
 /** Which entries of the log can be about a student, a class unit, a class or a member of staff, and the groups History can be narrowed to. */
 const HISTORY_OF = {
   student: ['student', 'student request', 'reset phone', 'class rep', 'POE host link', 'POE host link removed', 'student deleted'],
-  unit: ['sign-off', 'marksheet', 'marksheet received', 'marks', 'unlock', 'relock', 'registers deleted'],
-  class: ['class list', 'archive class', 'restore class', 'class export', 'student', 'student request'],
+  unit: ['trainer changed', 'class unit', 'unit removed', 'sign-off', 'marksheet', 'marksheet received', 'marks', 'unlock', 'relock', 'registers deleted'],
+  class: ['class added', 'units added', 'students added', 'trainer changed', 'class unit', 'unit removed', 'class list', 'archive class', 'restore class', 'class export', 'student', 'student request'],
   staff: ['staff', 'staff deleted', 'assessor access granted', 'assessor access revoked'],
 };
 const HISTORY_KINDS = {
   approvals: ['sign-off', 'marksheet', 'marksheet received', 'evidence', 'tools approved', 'tools returned', 'POE signed off', 'POE sign-off removed'],
   students: ['student', 'student request', 'student deleted', 'reset phone', 'class rep', 'POE host link', 'POE host link removed', 'registration codes'],
   staff: ['staff', 'staff deleted', 'first-time PIN', 'assessor access granted', 'assessor access revoked'],
-  classes: ['class list', 'archive class', 'restore class', 'delete class', 'class export', 'upload loading', 'save term', 'close term', 'end of term', 'units', 'registers deleted', 'unlock', 'relock'],
+  classes: ['class added', 'units added', 'students added', 'trainer changed', 'class unit', 'unit removed', 'class list', 'archive class', 'restore class', 'delete class', 'class export', 'upload loading', 'save term', 'close term', 'end of term', 'units', 'registers deleted', 'unlock', 'relock'],
   setup: ['backup', 'backup account', 'students must connect Google', 'errors cleared', 'absence limit'],
 };
 /** Looking at something or saving marks is not a change worth a line on Home. */
@@ -1325,7 +1568,7 @@ async function importClassList(env, b, me) {
       // Link the streams to this MIS class so the student app groups them and reports show the MIS code.
       ...upsertStmts('classes', ['code', 'name', 'level', 'mis_class'], streams.map((s) => ({ code: s, name: s, level: levelOf(s) || levelOf(mis), mis_class: mis })), ['code'], ['mis_class']));
     await audit(env, me, 'class list', `${mis} → ${streams.join(', ')}: ${out.added.length} added, ${out.back.length} back for the term, ${out.moved.length} moved, ${(b.withdraw || []).length} withdrawn, ${out.confirmed.length} trainer additions confirmed`);
-    await bumpRoster(env);
+    await bumpRoster(env, [...new Set([...streams, ...out.plan.map((p) => p.from)].filter(Boolean))]);
   }
   return { ...out, ok: true, dryRun: !!b.dryRun, misClass: mis, streams, total: students.length };
 }
@@ -1342,18 +1585,24 @@ async function studentsOf(env, misClass, classCode) {
     connected: !!r.g_refresh, terms: byAdm.get(lower(r.adm_no)) || [] })) };
 }
 
-/** MIS: move a student to another stream, withdraw them, or bring them back. */
+/** MIS: move a student to another stream, withdraw them, or bring them back. Only what changed is written, so two people can work on one student. */
 async function updateStudent(env, b, me) {
   const r = await one(env, 'SELECT * FROM trainees WHERE adm_no=?', String(b.admNo || '').trim());
   if (!r) fail('No student with admission number ' + b.admNo);
-  const what = [];
-  if (b.classCode && b.classCode !== r.class_code) { what.push(`moved ${r.class_code} → ${b.classCode}`); r.class_code = b.classCode; }
-  if (b.status === 'withdrawn' || b.status === 'active') { what.push(b.status); r.status = b.status; }
-  if (b.name) { what.push('renamed'); r.name = String(b.name).trim(); }
-  if (b.note !== undefined) r.note = String(b.note);
-  await upsertMany(env, 'trainees', TCOLS, [{ ...r, updated_by: me.code, updated_at: nowIso() }], ['adm_no']);
+  const what = [], sets = [], vals = [], set = (c, v) => { sets.push(`${c}=?`); vals.push(v); r[c] = v; }, was = r.class_code;
+  if (b.classCode && b.classCode !== was) {
+    if (b.from && b.from !== was) fail(`${r.name} is now in ${was}: someone moved them first`);
+    what.push(`moved ${was} → ${b.classCode}`); set('class_code', b.classCode);
+    sets.push("mis_class=COALESCE(NULLIF((SELECT mis_class FROM classes WHERE code=?),''), mis_class)"); vals.push(b.classCode);
+  }
+  if (b.status === 'withdrawn' || b.status === 'active') { what.push(b.status); set('status', b.status); }
+  if (b.name) { what.push('renamed'); set('name', nameCase(b.name)); }
+  if (b.note !== undefined) set('note', String(b.note));
+  if (!sets.length) return { ok: true, student: { admNo: r.adm_no, name: r.name, classCode: r.class_code, status: r.status || 'active' } };
+  const done = await run(env, `UPDATE trainees SET ${sets.join(', ')}, updated_by=?, updated_at=? WHERE adm_no=? AND class_code IS ?`, ...vals, me.code, nowIso(), r.adm_no, was);
+  if (!done.meta?.changes) fail(`${r.name} was changed by someone else just now. Look again.`);
   await audit(env, me, 'student', `${r.adm_no} ${what.join(', ')}`);
-  await bumpRoster(env);
+  await bumpRoster(env, [was, r.class_code].filter(Boolean));
   return { ok: true, student: { admNo: r.adm_no, name: r.name, classCode: r.class_code, status: r.status || 'active' } };
 }
 
@@ -1376,7 +1625,7 @@ async function addStudents(env, list, me) {
   }
   if (writes.length) {
     await upsertMany(env, 'requests', ['id', 'adm_no', 'name', 'class_code', 'reason', 'requested_by', 'requested_name', 'requested_at', 'status', 'decided_by', 'decided_at', 'merged_into', 'note'], writes, ['id']);
-    await bumpRoster(env);
+    await bumpRoster(env, [...new Set(writes.map((w) => w.class_code))]);
   }
   return { ok: true, results };
 }
@@ -1405,13 +1654,15 @@ async function decideRequest(env, b, me) {
     if (!t || !base || t.class_code === r.class_code || streamBase(t.class_code) !== base || b.decision === 'merge') fail('Only the MIS Officer can decide this one');
   }
   const now = nowIso();
+  let left = '';
   if (b.decision === 'approve') {
     const t = await one(env, 'SELECT * FROM trainees WHERE adm_no=?', r.adm_no);
     const cls = await one(env, 'SELECT mis_class FROM classes WHERE code=?', r.class_code);
     const row = t ? { ...t } : { adm_no: r.adm_no, name: b.name || r.name, mis_class: cls?.mis_class || '', added_by: r.requested_by, added_at: r.requested_at, note: 'Added by ' + r.requested_name };
     Object.assign(row, { class_code: r.class_code, status: 'active', updated_by: me.code, updated_at: now });
     if (b.name) row.name = b.name;
-    await upsertMany(env, 'trainees', TCOLS, [row], ['adm_no']);
+    await upsertMany(env, 'trainees', TCOLS, [row], ['adm_no'], ['class_code', 'status', 'updated_by', 'updated_at', ...(b.name ? ['name'] : [])]);
+    if (t && t.class_code !== r.class_code) left = t.class_code;
     r.status = 'approved';
   } else if (b.decision === 'reject') r.status = 'rejected';
   else if (b.decision === 'merge') {
@@ -1421,7 +1672,7 @@ async function decideRequest(env, b, me) {
   } else fail('Choose approve, reject or merge');
   await run(env, 'UPDATE requests SET status=?, merged_into=?, decided_by=?, decided_at=?, note=COALESCE(?,note) WHERE id=?', r.status, r.merged_into || null, me.code, now, b.note || null, r.id);
   await audit(env, me, 'student request', `${r.adm_no} in ${r.class_code}: ${r.status}${r.merged_into ? ' into ' + r.merged_into : ''}`);
-  await bumpRoster(env);
+  await bumpRoster(env, [r.class_code, left].filter(Boolean));
   return { ok: true, status: r.status };
 }
 
@@ -1864,7 +2115,7 @@ async function deleteClasses(env, b, me) {
   // The Google Drive copies (attendance sheets, marksheets, students' evidence files) are never touched.
   await many(env, [`DELETE FROM checkins WHERE session_id IN ${SESS}`, J], [`DELETE FROM sessions WHERE class_code IN ${IN}`, J],
     [`DELETE FROM unit_marks WHERE class_code IN ${IN}`, J], [`DELETE FROM marks WHERE class_code IN ${IN}`, J], [`DELETE FROM signoffs WHERE class_code IN ${IN}`, J],
-    [`DELETE FROM unlocks WHERE class_code IN ${IN}`, J], [`DELETE FROM loading WHERE class_code IN ${IN}`, J], [`DELETE FROM units WHERE class_code IN ${IN}`, J],
+    [`DELETE FROM unlocks WHERE class_code IN ${IN}`, J], [`DELETE FROM taught WHERE class_code IN ${IN}`, J], [`DELETE FROM loading WHERE class_code IN ${IN}`, J], [`DELETE FROM units WHERE class_code IN ${IN}`, J],
     [`DELETE FROM push_subs WHERE adm_no IN ${ADMS}`, J], [`DELETE FROM devices WHERE class_code IN ${IN}`, J], [`DELETE FROM evidence WHERE class_code IN ${IN}`, J],
     [`DELETE FROM requests WHERE class_code IN ${IN}`, J], [`DELETE FROM trainees WHERE class_code IN ${IN}`, J], [`DELETE FROM classes WHERE code IN ${IN}`, J],
     ["DELETE FROM meta WHERE key='pub_classes'"]);
@@ -1882,6 +2133,8 @@ async function teachesUnit(env, me, classCode, unitCode, term) {
   return !!(await one(env, 'SELECT 1 FROM loading WHERE term_id=? AND class_code=? AND unit_code=? AND trainer_code=?', term.id, classCode, unitCode, me.code));
 }
 
+/** Whether they taught this unit earlier: its registers stay open to them, to read. */
+const taughtBefore = async (env, me, cls, unit) => !!(await one(env, 'SELECT 1 FROM taught WHERE class_code=? AND unit_code=? AND trainer_code=? LIMIT 1', cls, unit, me.code));
 /** Read together with the sign-in check: everything one term register needs. */
 function reportPre(b) {
   const c = String(b.classCode || ''), u = String(b.unitCode || ''), tid = String(b.termId || '');
@@ -1904,7 +2157,7 @@ async function reportData(env, b, me, pre) {
   const ended = !!(term && activeRows[0] && term.id !== activeRows[0].id);
   // A trainer sees the units they taught that term; whoever teaches the unit now also sees its earlier terms.
   const teachesNow = ended && nowLoad.length && !!(await one(env, `SELECT 1 FROM loading WHERE term_id=${ACTIVE_TERM} AND class_code=? AND unit_code=? AND trainer_code=?`, b.classCode, b.unitCode, me.code));
-  if (staffOnly && term && anyLoading.length && !(load && lower(load.trainer_code) === lower(me.code)) && !teachesNow) fail('You can only see reports for the units in your loading');
+  if (staffOnly && term && anyLoading.length && !(load && lower(load.trainer_code) === lower(me.code)) && !teachesNow && !(await taughtBefore(env, me, b.classCode, b.unitCode))) fail('You can only see reports for the units in your loading');
   const weeks = teachingWeeks(term);
   let from = '0000-00-00', to = '9999-12-31';
   if (weeks.length) { from = weeks[0]; const e = new Date(weeks[weeks.length - 1] + 'T00:00:00Z'); e.setUTCDate(e.getUTCDate() + 6); to = e.toISOString().slice(0, 10); }
@@ -3049,7 +3302,7 @@ const seesAll = (me) => me.roles.includes('HOD') || me.roles.includes('MIS') || 
 const visitorOnly = (me) => me.roles.length > 0 && me.roles.every((r) => r === 'EAO' || r === 'GUEST');
 /** Class-units a trainer taught in any term: they can still look at that evidence, but only this term's trainer decides. */
 async function everTaught(env, me) {
-  const rows = await all(env, 'SELECT DISTINCT class_code, unit_code FROM loading WHERE trainer_code=?', me.code);
+  const rows = await all(env, 'SELECT class_code, unit_code FROM loading WHERE trainer_code=?1 UNION SELECT class_code, unit_code FROM taught WHERE trainer_code=?1', me.code);
   return new Set(rows.flatMap((u) => classParts(u.class_code).map((c) => c + '|' + u.unit_code)));
 }
 async function poeList(env, b, me) {
@@ -5168,7 +5421,7 @@ async function deleteStudent(env, b, me) {
   await many(env, ['DELETE FROM trainees WHERE adm_no=?', t.adm_no], ['DELETE FROM enrolments WHERE adm_no=?', t.adm_no],
     [`DELETE FROM push_subs WHERE device_id IN ${IN}`, devs], ['DELETE FROM devices WHERE adm_no=?', t.adm_no]);
   await audit(env, me, 'student deleted', `${t.adm_no} ${t.name} (${t.class_code})`);
-  await bumpRoster(env);
+  await bumpRoster(env, [t.class_code]);
   return { ok: true };
 }
 
