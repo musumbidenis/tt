@@ -21,7 +21,7 @@
 const SummativePracticals = (() => {
   const sp = {
     view: 'marks', data: null, courseId: '', unitCode: '', marks: null, edits: new Map(), part: 'p',
-    roll: null, pick: new Set(), find: '', open: new Set(), sheetUnits: null, sheetUnit: '', busy: false,
+    roll: null, pick: new Set(), find: '', open: '', sheetUnits: null, sheetUnit: '', busy: false,
   };
   const allowed = () => ['MIS', 'HOD', 'IAO', 'TRAINER', 'EAO', 'GUEST'].some(hasRole);
   const uploader = () => hasRole('MIS') || hasRole('HOD');
@@ -169,10 +169,10 @@ const SummativePracticals = (() => {
       ${edit ? `<span class="sp-save small" id="spSave" role="status">${saveText()}</span>` : ''}</div>`;
     if (u.modular) {
       out += `<div class="sp-parts"><div class="view-tabs" role="group" aria-label="Marks">${Object.entries(PARTS).map(([k, x]) => `<button type="button" data-sppart="${k}" aria-pressed="${part === k}">${x.label} (${k.toUpperCase()})</button>`).join('')}</div>
-        <span class="small muted">Modular curriculum: theory and practical are entered and moderated apart, each out of 100.</span></div>`;
+        <span class="small muted help">Modular curriculum: theory and practical are entered and moderated apart, each out of 100.</span></div>`;
     }
     if (!m.candidates.length) return out + '<p class="empty">No candidates for this unit on the roll.</p></section>';
-    out += edit ? '<p class="small muted">Type AB in the internal column for a candidate who was absent (on a phone, pick AB from the suggestions).</p><datalist id="spAbList"><option value="AB"></option></datalist>'
+    out += edit ? '<p class="small muted help">Type AB in the internal column for a candidate who was absent (on a phone, pick AB from the suggestions).</p><datalist id="spAbList"><option value="AB"></option></datalist>'
       : '<p class="small muted">You can see this unit’s marks. Trainers, guests and external officers enter them.</p>';
     out += `<div class="table-wrap"><table class="report-table sp-table"><thead><tr><th>S/N</th><th class="sp-reg">Reg No</th><th>Name</th>
         <th class="mkc">Internal${tp}</th><th class="mkc">External${tp}</th><th class="mkc sp-devc">Deviation</th><th class="mkc">Moderated${tp}</th></tr></thead>
@@ -182,22 +182,21 @@ const SummativePracticals = (() => {
       <div class="row-actions">
         <button type="button" class="btn ghost" data-sp="unit-pdf">Sheet - PDF</button>
         <button type="button" class="btn ghost" data-sp="unit-xlsx">Sheet - Excel</button>
+        <button type="button" class="btn ghost" data-sp="sign-open">Sign-off details</button>
       </div>
-      ${signHtml(m)}</section>`;
+      <p class="small muted help">The internal assessor is whoever types in the marks. The External Verifier lines, the signatures and the dates beside them are left blank on the sheet, for signing by hand.</p></section>`;
     return out;
   }
   function signHtml(m) {
     const u = m.unit, ok = enters() || office();
     const f = (id, label, v, can, ph = '') => `<label>${label}<input id="${id}" value="${esc(v)}"${can ? '' : ' readonly'}${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
-    return `<details class="fold" data-sec="sp-sign"${sp.open.has('sp-sign') ? ' open' : ''}><summary>Sign-off details on the sheet</summary>
-      <div class="grid2">
+    return `<div class="grid2">
         ${f('spAName', 'Internal assessor', u.assessorName, false, 'Whoever types in the marks')}
         ${f('spAReg', 'Assessor Reg. Code / National ID', u.assessorReg, ok)}
         ${f('spMName', 'Assessment Center Manager / Officer', u.managerName, ok)}
         ${f('spADate', 'Date of assessment', u.assessDate, ok, m.course.assessDate || 'e.g. 12/11/2026')}
       </div>
-      <p class="small muted">The internal assessor is whoever types in the marks. The External Verifier lines, the signatures and the dates beside them are left blank on the sheet, for signing by hand.</p>
-      ${ok ? '<button type="button" class="btn" data-sp="sign-save">Save details</button>' : ''}</details>`;
+      ${ok ? '<button type="button" class="btn primary wide-btn" data-sp="sign-save">Save</button>' : ''}`;
   }
   /** After a keystroke or a save: deviations, moderated marks, workings and the save status, without redrawing the inputs. */
   function refreshDev() {
@@ -271,7 +270,7 @@ const SummativePracticals = (() => {
     try {
       const res = need(await api('spUnitSave', body));
       sp.marks.unit = res.unit; keepUnit(res.unit);
-      toast('Details saved', 'ok'); draw();
+      Tables.shut(); toast('Details saved', 'ok'); draw();
     }
     catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
@@ -334,11 +333,12 @@ const SummativePracticals = (() => {
     return [...map.values()].sort((a, b) => a.course.localeCompare(b.course) || a.level.localeCompare(b.level));
   }
   function rollHtml() {
+    const one = sp.open && sp.data.courses.find((c) => c.id === sp.open); if (one) return courseHtml(one);
     const have = new Set(sp.data.courses.map((c) => c.id));
     let up = '';
     if (uploader()) {
       up = `<section class="card"><h2 class="card-h">Upload the CDACC nominal roll</h2>
-        <p class="muted small">The Excel file from CDACC with one row per candidate per unit: Reg No, Center Reg No, Name, Unit Code, Unit Name, Course, Course Level, Series and Assessment Center.
+        <p class="muted small help">The Excel file from CDACC with one row per candidate per unit: Reg No, Center Reg No, Name, Unit Code, Unit Name, Course, Course Level, Series and Assessment Center.
         Only the core units are taken; basic and common units are left out. It is separate from the class lists and does not change them. Uploading it again updates the courses you tick; candidates who already have marks are kept.</p>
         <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose the Excel file<input type="file" id="spFile" accept=".xlsx,.xlsm"></label>`;
       if (sp.roll) {
@@ -353,25 +353,29 @@ const SummativePracticals = (() => {
       }
       up += '</section>';
     }
-    const list = sp.data.courses.map(courseCard).join('');
+    const l = sp.data.courses, list = l.length && Tables.grid(l, [{ h: 'Course', t: (c) => `${c.course} ${shortLevel(c.level)}`.trim() }, { h: 'Series', p: 0, v: (c) => esc(c.series || '') }, { h: 'Units', n: 1, v: (c) => c.units.length }, { h: 'Candidates', n: 1, v: (c) => c.candidates }], { open: (c) => `data-spcourse="${esc(c.id)}"`, sub: (c) => c.series });
     return up + `<section class="card"><h2 class="card-h">Courses</h2>
-      <p class="muted small">Anyone signed in as a trainer, a guest or an external officer can enter the marks of any unit, and their names go on the sheet. Someone outside the staff gets a Guest account in Manage &gt; People &gt; Staff, with an end date: it only reaches Practicals and stops on that date.</p>
+      <p class="muted small help">Anyone signed in as a trainer, a guest or an external officer can enter the marks of any unit, and their names go on the sheet. Someone outside the staff gets a Guest account in Manage &gt; People &gt; Staff, with an end date: it only reaches Practicals and stops on that date.</p>
       ${list || '<p class="muted">No courses yet.</p>'}</section>`;
   }
-  function courseCard(c) {
+  /** The page of one course: its units, and what is printed at the top of its sheets. */
+  function courseHtml(c) {
     const up = uploader(), off = office();
-    const f = (k, label, v, ph = '') => `<label>${label}<input data-cf="${k}" value="${esc(v)}"${up ? '' : ' readonly'}${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
-    return `<details class="fold sp-course" data-course="${esc(c.id)}"${sp.open.has(c.id) ? ' open' : ''}><summary>${esc(courseLabel(c))} - ${c.candidates} candidates - ${c.units.length} units</summary>
-      <div class="grid2">${f('centerCode', 'Assessment Center Code', c.centerCode)}${f('centerName', 'Assessment Center Name', c.centerName)}
+    return `<section class="card" data-course="${esc(c.id)}"><div class="msec-head"><h2>${esc(`${c.course} ${shortLevel(c.level)}`.trim())}</h2><button type="button" class="btn small ghost" data-sp="course-back">‹ Back</button></div>
+      <dl class="m-facts">${[['Series', c.series], ['Candidates', c.candidates], ['Date of assessment', c.assessDate || 'Not set']].filter((x) => x[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="win-acts"><button type="button" class="btn" data-sp="course-head">Sheet heading</button></div>
+      <h3 class="h-sub">Units</h3>
+      <p class="small muted help">Marks are the internal, external and moderated marks in. Level 3 and 4 units (the level is the number after the unit number in the code, e.g. CR/01/4/MA) have theory and practical marks (T + P); others have practical marks only. Untick or tick one the code gets wrong.</p>
+      ${Tables.grid(c.units, [{ h: 'Unit', t: (u) => u.name, x: (u) => esc(u.code) }, { h: 'Candidates', n: 1, p: 0, v: (u) => u.candidates }, { h: 'Marks I/E/M', n: 1, v: (u) => `${u.internal}/${u.external}/${u.moderated}` }, { h: 'Internal assessor', p: 0, v: (u) => esc(u.assessorName || '') || '<span class="muted">None yet</span>' },
+        { h: 'T + P', c: 'mt-c', v: (u) => (off ? `<label class="pk-hit"><input type="checkbox" class="pk-box" data-modular="${esc(u.code)}"${u.modular ? ' checked' : ''} aria-label="Theory and practical marks - ${esc(u.name)}"></label>` : u.modular ? 'Yes' : 'No') }], { sub: (u) => u.assessorName || 'No assessor yet' })}
+      ${up ? '<div class="m-far"><button type="button" class="btn danger-text" data-sp="course-delete">Remove this course</button></div>' : ''}</section>`;
+  }
+  function headWin(c) {
+    const up = uploader(), f = (k, label, v, ph = '') => `<label>${label}<input data-cf="${k}" value="${esc(v)}"${up ? '' : ' readonly'}${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
+    Tables.win('sumprac', 'Sheet heading', `<div data-course="${esc(c.id)}"><div class="grid2">${f('centerCode', 'Assessment Center Code', c.centerCode)}${f('centerName', 'Assessment Center Name', c.centerName)}
         ${f('qualCode', 'Course/Qualification Code', c.qualCode, 'From CDACC')}${f('course', 'Course/Qualification Title', c.course)}
         ${f('assessDate', 'Date of assessment', c.assessDate, 'e.g. 10/11/2026 - 14/11/2026')}</div>
-      ${up ? '<div class="row-actions"><button type="button" class="btn" data-sp="course-save">Save sheet heading</button></div>' : ''}
-      <div class="table-wrap"><table class="report-table sp-units"><thead><tr><th>#</th><th>Unit</th><th class="num">Candidates</th><th class="num">Marks I/E/M</th><th>Internal assessor</th><th title="Modular curriculum: theory and practical marks">Modular</th></tr></thead>
-      <tbody>${c.units.map((u) => `<tr><td>${u.seq}</td><td class="sp-who">${esc(u.name)}<span class="adm">${esc(u.code)}</span></td><td class="num">${u.candidates}</td>
-        <td class="num">${u.internal}/${u.external}/${u.moderated}</td><td>${esc(u.assessorName || '-')}</td>
-        <td>${off ? `<label class="check"><input type="checkbox" data-modular="${esc(u.code)}"${u.modular ? ' checked' : ''} aria-label="Modular curriculum - ${esc(u.name)}">T + P</label>` : u.modular ? 'T + P' : '-'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted">Level 3 and 4 units (the level is the number after the unit number in the code, e.g. CR/01/4/MA) have theory and practical marks; others have practical marks only. Untick or tick one the code gets wrong.</p>
-      ${up ? '<div class="row-actions"><button type="button" class="btn ghost danger-text" data-sp="course-delete">Remove this course</button></div>' : ''}</details>`;
+      ${up ? '<button type="button" class="btn primary wide-btn" data-sp="course-save">Save</button>' : ''}</div>`);
   }
   async function rollFile(input) {
     const file = input.files[0];
@@ -414,14 +418,14 @@ const SummativePracticals = (() => {
       const res = need(await api('spCourseSave', body));
       const i = sp.data.courses.findIndex((c) => c.id === body.id);
       if (i >= 0) sp.data.courses[i] = { ...sp.data.courses[i], ...res.course };
-      toast('Sheet heading saved', 'ok'); draw();
+      Tables.shut(); toast('Sheet heading saved', 'ok'); draw();
     } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
   async function courseDelete(btn) {
     const id = btn.closest('[data-course]').dataset.course, c = sp.data.courses.find((x) => x.id === id);
     if (!c || !confirm(`Remove ${courseLabel(c)} with its ${c.candidates} candidates and every mark entered for it? This cannot be undone.`)) return;
     btn.disabled = true;
-    try { need(await api('spCourseDelete', { id })); if (sp.courseId === id) { sp.courseId = ''; sp.unitCode = ''; sp.marks = null; } await loadCourses(); toast('Course removed', 'ok'); draw(); }
+    try { need(await api('spCourseDelete', { id })); if (sp.courseId === id) { sp.courseId = ''; sp.unitCode = ''; sp.marks = null; } await loadCourses(); sp.open = ''; toast('Course removed', 'ok'); draw(); }
     catch (e) { toast(e.message, 'err'); btn.disabled = false; }
   }
   async function setModular(t) {
@@ -450,19 +454,19 @@ const SummativePracticals = (() => {
     if (!sp.sheetUnits) sp.sheetUnits = new Set(c.units.map((u) => u.code));
     const groups = groupsOf(c.units), two = groups.length > 1, sel = sheetPick(c);
     const allHtml = groups.map(([g, list]) => `<h3>${two ? GROUPS[g].all : g === 'mod' ? 'All units - theory and practical, moderated marks' : 'All units - moderated marks'}</h3>
-      <p class="muted small">${g === 'mod' ? 'The modularized-curricula form: candidates down the side, two columns per unit (numbered, named under KEY) - P practical and T theory, each the moderated mark out of 100.'
+      <p class="muted small help">${g === 'mod' ? 'The modularized-curricula form: candidates down the side, two columns per unit (numbered, named under KEY) - P practical and T theory, each the moderated mark out of 100.'
         : 'Candidates down the side, one numbered column per unit (named under KEY), each cell the moderated mark out of 100.'} Candidates with none of the ticked units are left out.${two ? ' The course has both kinds of unit, so each form is its own file.' : ''}</p>
       <div class="sp-check-list">${list.map((u) => `<label class="check"><input type="checkbox" data-su="${esc(u.code)}"${sp.sheetUnits.has(u.code) ? ' checked' : ''}>${u.seq}. ${esc(u.name)} <span class="muted small">(${u.moderated}/${u.candidates})</span></label>`).join('')}</div>
       <div class="row-actions"><button type="button" class="btn primary" data-sp="all-pdf" data-group="${g}">${two ? GROUPS[g].label : 'All units'} - PDF</button><button type="button" class="btn" data-sp="all-xlsx" data-group="${g}">${two ? GROUPS[g].label : 'All units'} - Excel</button></div>`).join('');
     const every = two ? groups.map(([g]) => `<option value="*${g}"${sel === '*' + g ? ' selected' : ''}>Every ${GROUPS[g].name} unit (one PDF)</option>`).join('') : '<option value="">Every unit (one PDF)</option>';
     return `<section class="card sp-sec">${pickers(false)}
       <div class="sp-zip">
-        <p class="muted small">Download the ticked units as one zip: a <b>Per unit of competency</b> PDF for every ticked unit, plus the <b>all units</b> marksheet. The all-units marksheet holds at most 10 units per document, so a course with more units produces further batches.</p>
+        <p class="muted small help">Download the ticked units as one zip: a <b>Per unit of competency</b> PDF for every ticked unit, plus the <b>all units</b> marksheet. The all-units marksheet holds at most 10 units per document, so a course with more units produces further batches.</p>
         <div class="row-actions"><button type="button" class="btn primary" data-sp="zip-all">Download all ticked units (zip)</button></div>
         <div id="spZipOut" class="sp-zip-out"></div>
       </div>${allHtml}
       <h3>Per unit of competency</h3>
-      <p class="muted small">Internal assessor’s marks (all candidates), the external verifier’s (sampled), the moderated marks, the mean deviation and the sign-offs${groups.some(([g]) => g === 'mod') ? '. A modular unit has a T and a P column under each, and a mean deviation for each' : ''}. “Every unit” puts one sheet per unit into a single PDF.</p>
+      <p class="muted small help">Internal assessor’s marks (all candidates), the external verifier’s (sampled), the moderated marks, the mean deviation and the sign-offs${groups.some(([g]) => g === 'mod') ? '. A modular unit has a T and a P column under each, and a mean deviation for each' : ''}. “Every unit” puts one sheet per unit into a single PDF.</p>
       <label>Unit<select id="spSheetUnit">${every}${c.units.map((u) => `<option value="${esc(u.code)}"${u.code === sel ? ' selected' : ''}>${esc(u.seq + '. ' + u.name)}${u.modular ? ' (T + P)' : ''}</option>`).join('')}</select></label>
       <div class="row-actions"><button type="button" class="btn primary" data-sp="per-pdf">Per unit - PDF</button><button type="button" class="btn" data-sp="per-xlsx"${sel && !sel.startsWith('*') ? '' : ' disabled title="Choose one unit for Excel"'}>Per unit - Excel</button></div></section>`;
   }
@@ -832,11 +836,11 @@ const SummativePracticals = (() => {
   function wire() {
     document.addEventListener('click', async (e) => {
       const root = box();
-      if (!root || !root.contains(e.target)) return;
+      if (!root || !(root.contains(e.target) || e.target.closest('#tWin[data-for=sumprac]'))) return;
       const v = e.target.closest('[data-spview]');
       if (v) {
         if (v.dataset.spview === sp.view || !(await leaveOk())) return;
-        sp.view = v.dataset.spview; sp.edits.clear();
+        sp.view = v.dataset.spview; sp.open = ''; sp.edits.clear();
         const c = course();
         if (sp.view === 'marks' && !sp.unitCode && c?.units.length) sp.unitCode = c.units[0].code;
         draw();
@@ -846,10 +850,14 @@ const SummativePracticals = (() => {
       // Theory or practical on a modular unit: typed marks wait under their own column, so nothing needs saving first.
       const pt = e.target.closest('[data-sppart]');
       if (pt) { if (pt.dataset.sppart !== sp.part) { sp.part = pt.dataset.sppart; draw(); } return; }
+      const co = e.target.closest('[data-spcourse]'); if (co) { sp.open = co.dataset.spcourse; draw(); return; }
       const b = e.target.closest('[data-sp]');
       if (!b || b.disabled) return;
       const act = b.dataset.sp;
       if (act === 'reload') return render();
+      if (act === 'sign-open') return Tables.win('sumprac', 'Sign-off details', signHtml(sp.marks));
+      if (act === 'course-back') { sp.open = ''; draw(); return; }
+      if (act === 'course-head') return headWin(sp.data.courses.find((c) => c.id === sp.open));
       if (act === 'sign-save') return saveSign(b);
       if (act === 'unit-pdf' || act === 'unit-xlsx') { await flush(); return makePerUnit(act === 'unit-pdf' ? 'pdf' : 'xlsx', b, sp.unitCode); }
       if (act === 'roll-save') return rollSave(b);
@@ -911,12 +919,6 @@ const SummativePracticals = (() => {
       const next = col[i + (e.shiftKey ? -1 : 1)];
       if (next) { next.focus(); next.select(); }
     });
-    document.addEventListener('toggle', (e) => {
-      const d = e.target;
-      if (!(d instanceof HTMLDetailsElement) || !box()?.contains(d)) return;
-      const key = d.dataset.course || d.dataset.sec;
-      if (key) { if (d.open) sp.open.add(key); else sp.open.delete(key); }
-    }, true);
     // Leaving a mark box saves at once; a connection coming back sends what is waiting; closing the page warns if anything is.
     document.addEventListener('focusout', (e) => { if (e.target.matches?.('#sumprac input.spmk')) flush(); });
     window.addEventListener('online', () => { if (sp.marks && changes().n) flush(); });

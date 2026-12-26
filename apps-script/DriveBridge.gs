@@ -28,8 +28,8 @@
  * Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
  */
 
-var BRIDGE_VERSION = '1.15.0';
-var WEEKS = 12, CELLS = WEEKS * 3;
+var BRIDGE_VERSION = '1.18.0';
+var WEEKS = 12;
 var TIME_BUDGET_MS = 4.5 * 60 * 1000;   // stop and carry on next run before Apps Script's 6-minute limit
 
 // Option 2: Trainer personal Drive "The Ark" folder (OAuth handoff via worker)
@@ -137,10 +137,10 @@ function getTrainerAccessTokens_(trainerCodes) {
   });
   var status = res.getResponseCode();
   var body = res.getContentText() || '{}';
-  Logger.log('getTrainerAccessTokens_: HTTP ' + status + ' body=' + body);
+  Logger.log('getTrainerAccessTokens_: HTTP ' + status);   // never the reply itself: it holds sign-ins
   var out = JSON.parse(body);
   if (!out.ok) {
-    var errMsg = 'Worker getTrainerAccessTokens: ' + (out.error || 'unknown error') + ' | tokens=' + JSON.stringify(out.tokens || {});
+    var errMsg = 'Worker getTrainerAccessTokens: ' + (out.error || 'unknown error');
     Logger.log('getTrainerAccessTokens_: ERROR ' + errMsg);
     throw new Error(errMsg);
   }
@@ -722,184 +722,101 @@ function backupTrainers_(started) {
   return ctx.more;
 }
 
-/* ---------- Daily sync: Backup personal "The Ark" folders to Archive (Option 2) ---------- */
-/** Backs up each trainer's personal "The Ark" folder to the central Archive using their access tokens.
- * Called from sync() during daily run. Returns true if backup needs more time. */
+/* ---------- backup of the trainers' own Drives ("The Ark" folder) ----------
+ * From 1.16.0: every file keeps its folder, and goes into that trainer's one archive folder (Archive / Trainers / <the name of
+ * their Trainers folder>), the same one backupTrainers_ uses. Before, all files went flat into a folder named by staff code, where
+ * two files with the same name replaced each other. A copy remembers the original's id and modified time (arkSrc / arkMod), so
+ * only new and changed files are copied. The trainer's access reads the file and this account's writes it, because neither can
+ * do both. The registers and marksheets are left out: those are copies of sheets that backupTrainers_ already backs up. */
+var PERSONAL_SKIP = ['Attendance Registers', 'Marksheets'];
+var EXPORTS = {
+  'application/vnd.google-apps.document': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'],
+  'application/vnd.google-apps.spreadsheet': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx'],
+  'application/vnd.google-apps.presentation': ['application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx']
+};
+/** One trainer's folder in the archive, by the name of their Trainers folder; never by staff code alone when a name is known. */
+function archiveFolderOf_(tr, folders, trainersArchive) {
+  var own = resolveFolder_(tr, folders);
+  var name = own ? own.getName() : String(tr.name || tr.code).replace(/[\/:*?"<>|]+/g, ' ').trim();
+  return childFolder_(trainersArchive, name || tr.code);
+}
+/** Copies what is new or changed in one folder of a trainer's Drive, then its folders. */
+function mirrorPersonal_(srcId, dest, accessToken, ctx, top) {
+  var have = {};
+  listChildren_(dest.getId(), ctx.token).forEach(function (c) { var a = c.appProperties; if (a && a.arkSrc) have[a.arkSrc] = c; });
+  var items = listChildren_(srcId, accessToken);
+  for (var i = 0; i < items.length; i++) {
+    if (Date.now() - ctx.started > TIME_BUDGET_MS) { ctx.more = true; return; }
+    var f = items[i], ex = EXPORTS[f.mimeType];
+    if (f.mimeType === FOLDER_MIME) {
+      if (top && PERSONAL_SKIP.indexOf(f.name) !== -1) continue;
+      mirrorPersonal_(f.id, childFolder_(dest, f.name), accessToken, ctx, false);
+      if (ctx.more || ctx.paused) return;
+      continue;
+    }
+    if (!ex && f.mimeType.indexOf('application/vnd.google-apps.') === 0) continue;   // shortcuts and forms cannot be copied as files
+    if (top && /^(attendance|marksheets)\.json$/.test(f.name)) continue;
+    var old = have[f.id];
+    if (old && old.appProperties.arkMod === f.modifiedTime) { ctx.same++; ctx.files[f.id] = old.id; continue; }
+    var size = Number(f.size) || 0;
+    if (ctx.limit > 0 && (ctx.used + size) / ctx.limit >= ctx.stopAt) { ctx.paused = true; return; }   // stop before the Drive fills up
+    try {
+      var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + (ex ? '/export?mimeType=' + encodeURIComponent(ex[0]) : '?alt=media'),
+        { headers: { Authorization: 'Bearer ' + accessToken }, muteHttpExceptions: true });
+      if (res.getResponseCode() >= 300) throw new Error('Drive answered ' + res.getResponseCode());
+      var made = dest.createFile(res.getBlob().setName(f.name + (ex ? ex[1] : '')));
+      driveApi_('patch', '/drive/v3/files/' + encodeURIComponent(made.getId()) + '?fields=id&supportsAllDrives=true',
+        { appProperties: { arkSrc: f.id, arkMod: f.modifiedTime }, description: 'Backup copy made by The ARK' }, ctx.token);
+      if (old) { try { driveApi_('delete', '/drive/v3/files/' + encodeURIComponent(old.id) + '?supportsAllDrives=true', null, ctx.token); } catch (e) { /* the old copy stays */ } }
+      ctx.files[f.id] = made.getId(); ctx.used += size; ctx.copied++;
+    } catch (e) { ctx.failed++; if (ctx.errors.length < 10) ctx.errors.push(f.name + ': ' + (e && e.message || e)); }
+  }
+}
+/** Backs up the trainers in `tokens` ({ code: accessToken }). Returns the counts, and more: true when time ran out. */
+function backupPersonal_(tokens, started) {
+  var p = PropertiesService.getScriptProperties(), known = JSON.parse(p.getProperty('TRAINERS') || '[]'), folders = trainerFolders_();
+  var trainersArchive = childFolder_(archiveRoot_(p), 'Trainers'), results = [];
+  var limits = { limit: 0, stopAt: 0.95 };
+  try { limits = callWorker_('backupLimit', {}); } catch (e) { Logger.log('backup limit: ' + e); }
+  var ctx = { token: ScriptApp.getOAuthToken(), started: started, used: DriveApp.getStorageUsed(), limit: Number(limits.limit) || 0, stopAt: Number(limits.stopAt) || 0.95,
+    copied: 0, same: 0, failed: 0, errors: [], more: false, paused: false, files: {} };
+  // The run that follows one cut short starts with the trainers it did not reach.
+  var codes = Object.keys(tokens).sort(), from = codes.indexOf(p.getProperty('PERSONAL_NEXT') || '');
+  if (from > 0) codes = codes.slice(from).concat(codes.slice(0, from));
+  p.deleteProperty('PERSONAL_NEXT');
+  for (var i = 0; i < codes.length; i++) {
+    var code = codes[i];
+    if (Date.now() - started > TIME_BUDGET_MS) ctx.more = true;
+    if (ctx.more || ctx.paused) { p.setProperty('PERSONAL_NEXT', code); break; }
+    var copied = ctx.copied, failed = ctx.failed;
+    ctx.files = {};
+    try {
+      var tr = known.filter(function (x) { return lowerEq_(x.code, code); })[0] || { code: code, name: '' };
+      mirrorPersonal_(getOrCreatePersonalArkFolder_(tokens[code]), archiveFolderOf_(tr, folders, trainersArchive), tokens[code], ctx, true);
+    } catch (e) { ctx.failed++; if (ctx.errors.length < 10) ctx.errors.push(code + ': ' + (e && e.message || e)); }
+    // Tools (tools.js) shows a trainer which of their papers are backed up.
+    try { if (Object.keys(ctx.files).length) callWorker_('toolsBackedUp', { trainer: code, files: ctx.files }); } catch (e) { Logger.log('toolsBackedUp: ' + e); }
+    results.push({ code: code, copied: ctx.copied - copied, failed: ctx.failed - failed });
+    if (ctx.more || ctx.paused) { p.setProperty('PERSONAL_NEXT', code); break; }
+  }
+  Logger.log('backupPersonal_: ' + ctx.copied + ' copied, ' + ctx.same + ' unchanged, ' + ctx.failed + ' failed' + (ctx.more ? ', more to do' : '') + (ctx.paused ? ', stopped: Drive nearly full' : ''));
+  return { copied: ctx.copied, same: ctx.same, failed: ctx.failed, errors: ctx.errors, more: ctx.more, paused: ctx.paused, results: results };
+}
+/** The daily run. Returns true if it needs more time. */
 function backupPersonalDrives_(trainerTokens, started) {
-  Logger.log('backupPersonalDrives_: START with ' + (trainerTokens ? Object.keys(trainerTokens).length : 0) + ' trainers');
-  if (!trainerTokens || Object.keys(trainerTokens).length === 0) return false;
+  var tokens = {};
+  Object.keys(trainerTokens || {}).forEach(function (code) { var t = trainerTokens[code] && trainerTokens[code].accessToken; if (t) tokens[code] = t; });
+  if (!Object.keys(tokens).length) return false;
   if (Date.now() - started > TIME_BUDGET_MS) return true;
-
-  var p = PropertiesService.getScriptProperties();
-  var archiveRoot = archiveRoot_(p);
-  var trainersArchive = childFolder_(archiveRoot, 'Trainers');
-  var totalCopied = 0, totalFailed = 0;
-  var more = false;
-
-  Object.keys(trainerTokens).forEach(function (code) {
-    if (Date.now() - started > TIME_BUDGET_MS) { more = true; return; }
-    var accessToken = trainerTokens[code]?.accessToken;
-    if (!accessToken) return;
-    Logger.log('backupPersonalDrives_: processing trainer ' + code);
-    try {
-      var trainerFolderName = code;
-      var archiveTrainerFolder = childFolder_(trainersArchive, trainerFolderName);
-      var personalFolderId = getOrCreatePersonalArkFolder_(accessToken);
-      Logger.log('backupPersonalDrives_: personal folder id=' + personalFolderId);
-      var files = listPersonalDriveFolder_(personalFolderId, accessToken);
-      Logger.log('backupPersonalDrives_: found ' + files.length + ' files in personal Drive');
-      var copied = 0, failed = 0;
-      files.forEach(function (f) {
-        if (Date.now() - started > TIME_BUDGET_MS) { more = true; return; }
-        try {
-          var existing = findFileInFolder_(archiveTrainerFolder, f.name);
-          if (existing && existing.getLastUpdated() === f.modifiedTime) return;
-          var copyRes = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '/copy?fields=id,modifiedTime&supportsAllDrives=true', {
-            method: 'post',
-            headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-            payload: JSON.stringify({ name: f.name, parents: [archiveTrainerFolder.getId()], description: 'Daily backup from personal Drive ' + new Date().toISOString() }),
-            muteHttpExceptions: true
-          });
-          var copyData = JSON.parse(copyRes.getContentText());
-          if (copyData.error) throw new Error(copyData.error.message);
-          if (existing) { try { existing.setTrashed(true); } catch (e) { /* keep old */ } }
-          copied++;
-        } catch (e) {
-          failed++;
-          if (failed <= 3) Logger.log('Personal Drive backup failed for ' + code + '/' + f.name + ': ' + e);
-        }
-      });
-      totalCopied += copied;
-      totalFailed += failed;
-      Logger.log('backupPersonalDrives_: trainer ' + code + ' done - copied=' + copied + ' failed=' + failed);
-    } catch (e) {
-      totalFailed++;
-      Logger.log('backupPersonalDrives_: trainer ' + code + ' error: ' + e);
-    }
-  });
-
-  Logger.log('backupPersonalDrives_: DONE - ' + totalCopied + ' copied, ' + totalFailed + ' failed, more=' + more);
-  return more;
+  return backupPersonal_(tokens, started).more;
 }
-
-/* ---------- MIS Officer: Backup Now - Personal Drives (Option 2) ---------- */
-/** Copies each trainer's personal "The Ark" folder to the central Archive using their access tokens.
- * Called by MIS Officer via the web app with a ticket containing trainerCodes array and tokens object. */
+/** The MIS Officer's "Back up now", with a ticket holding the trainers' sign-ins. */
 function trainerBackupNow_(b) {
-  Logger.log('trainerBackupNow_: START');
-  var t = readTicket_(b.ticket, 'trainerBackupNow');
-  var trainerCodes = t.trainerCodes || [];
-  var tokens = t.tokens || {};
-  Logger.log('trainerBackupNow_: received ' + trainerCodes.length + ' trainer codes: ' + trainerCodes.join(','));
-  if (!trainerCodes.length) return { ok: true, copied: 0, failed: 0, results: [] };
-
-  var p = PropertiesService.getScriptProperties();
-  var archiveRoot = archiveRoot_(p);
-  var trainersArchive = childFolder_(archiveRoot, 'Trainers');
-  var results = [];
-  var totalCopied = 0, totalFailed = 0;
-
-  trainerCodes.forEach(function (code) {
-    var accessToken = tokens[code];
-    if (!accessToken) {
-      Logger.log('trainerBackupNow_: no access token for ' + code);
-      results.push({ code: code, error: 'No access token' });
-      totalFailed++;
-      return;
-    }
-    Logger.log('trainerBackupNow_: processing trainer ' + code);
-    try {
-      // Find trainer info from bridge feed (we need the name for folder naming)
-      // For now, use code as folder name
-      var trainerFolderName = code;
-      var archiveTrainerFolder = childFolder_(trainersArchive, trainerFolderName);
-
-      // List files in trainer's personal "The Ark" folder
-      var personalFolderId = getOrCreatePersonalArkFolder_(accessToken);
-      Logger.log('trainerBackupNow_: personal folder id=' + personalFolderId);
-      var files = listPersonalDriveFolder_(personalFolderId, accessToken);
-      Logger.log('trainerBackupNow_: found ' + files.length + ' files in personal Drive');
-
-      // Copy each file to Archive
-      var copied = 0, failed = 0;
-      files.forEach(function (f) {
-        try {
-          // Check if file already exists in Archive with same modified time
-          var existing = findFileInFolder_(archiveTrainerFolder, f.name);
-          if (existing && existing.getLastUpdated() === f.modifiedTime) {
-            return; // already up to date
-          }
-          // Copy file
-          var copyRes = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '/copy?fields=id,modifiedTime&supportsAllDrives=true', {
-            method: 'post',
-            headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-            payload: JSON.stringify({ name: f.name, parents: [archiveTrainerFolder.getId()], description: 'Backup from personal Drive by MIS Officer ' + new Date().toISOString() }),
-            muteHttpExceptions: true
-          });
-          var copyData = JSON.parse(copyRes.getContentText());
-          if (copyData.error) throw new Error(copyData.error.message);
-          // Delete old version if exists
-          if (existing) {
-            try { existing.setTrashed(true); } catch (e) { /* keep old */ }
-          }
-          copied++;
-        } catch (e) {
-          failed++;
-          if (failed <= 3) results.push({ code: code, file: f.name, error: String(e && e.message || e) });
-        }
-      });
-      results.push({ code: code, copied: copied, failed: failed });
-      totalCopied += copied;
-      totalFailed += failed;
-      Logger.log('trainerBackupNow_: trainer ' + code + ' done - copied=' + copied + ' failed=' + failed);
-    } catch (e) {
-      totalFailed++;
-      results.push({ code: code, error: String(e && e.message || e) });
-      Logger.log('trainerBackupNow_: trainer ' + code + ' error: ' + e);
-    }
-  });
-
-  Logger.log('trainerBackupNow_: DONE - total copied=' + totalCopied + ' failed=' + totalFailed);
-  return { ok: true, copied: totalCopied, failed: totalFailed, results: results };
-}
-
-/** Lists files in a folder (and subfolders) in trainer's personal Drive using their access token. */
-function listPersonalDriveFolder_(folderId, accessToken) {
-  Logger.log('listPersonalDriveFolder_: listing folder=' + folderId);
-  var out = [];
-  listFolderRecursive_(folderId, accessToken, out);
-  Logger.log('listPersonalDriveFolder_: found ' + out.length + ' files');
-  return out;
-}
-
-/** Recursively lists files in a folder and all subfolders. */
-function listFolderRecursive_(folderId, accessToken, out) {
-  var page = '';
-  do {
-    var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files?pageSize=200&fields=' +
-      encodeURIComponent('nextPageToken,files(id,name,mimeType,modifiedTime,size)') +
-      '&q=' + encodeURIComponent("'" + folderId + "' in parents and trashed=false") + (page ? '&pageToken=' + encodeURIComponent(page) : ''), {
-      method: 'get',
-      headers: { Authorization: 'Bearer ' + accessToken },
-      muteHttpExceptions: true
-    });
-    var data = JSON.parse(res.getContentText());
-    (data.files || []).forEach(function (f) {
-      if (f.mimeType === 'application/vnd.google-apps.folder') {
-        // Recurse into subfolder
-        listFolderRecursive_(f.id, accessToken, out);
-      } else {
-        out.push({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, size: Number(f.size) || 0 });
-      }
-    });
-    page = data.nextPageToken || '';
-  } while (page);
-}
-
-/** Finds a file by name in a folder (using bridge's OAuth). */
-function findFileInFolder_(folder, name) {
-  var it = folder.getFilesByName(name);
-  return it.hasNext() ? it.next() : null;
+  var t = readTicket_(b.ticket, 'trainerBackupNow'), codes = t.trainerCodes || [], tokens = {};
+  codes.forEach(function (c) { if ((t.tokens || {})[c]) tokens[c] = t.tokens[c]; });
+  var out = Object.keys(tokens).length ? backupPersonal_(tokens, Date.now()) : { copied: 0, failed: 0, results: [] };
+  codes.forEach(function (c) { if (!tokens[c]) { out.results.push({ code: c, error: 'No access token' }); out.failed++; } });
+  return { ok: true, copied: out.copied, failed: out.failed, results: out.results };
 }
 
 /* ---------- backup of approved evidence into this account's Drive ---------- */
@@ -1044,30 +961,37 @@ function tabName_(u, suffix) {
 }
 function colName_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 
-/** Writes one class register in RVNP's layout. Rows 1–8 are the heading, then one row per student, then the comments. */
+/** Writes one class register in RVNP's layout. Rows 1–8 are the heading, then one row per student, then the comments.
+ * From server 7.43.0 the columns come from the server (u.weekCols): the weeks marked, latest first, with their CATs and practicals. */
 function writeRegister_(ss, u) {
   var name = tabName_(u), sh = ss.getSheetByName(name), fresh = !sh;
   if (!sh) sh = ss.insertSheet(name);
-  var W = 3 + CELLS + 3, n = Math.max(1, u.rows.length), last = 8 + n + 2;
+  var groups = u.weekCols;
+  if (!groups) {   // an older server: 12 weeks of 3 lessons
+    groups = [];
+    for (var g = 0; g < WEEKS; g++) groups.push({ label: 'WK' + (g + 1), cols: [{ label: '1' }, { label: '2' }, { label: '3' }] });
+  } else if (!groups.length) groups = [{ label: '', cols: [{ label: '1' }, { label: '2' }] }];
+  var cols = groups.reduce(function (a, g) { return a.concat(g.cols); }, []), N = cols.length;
+  // The heading's fields share the width: the lecturer and class, then DURATION / LEVEL (at p) and its value (at q).
+  var p = 3 + Math.max(1, Math.round(N * 0.5)), q = p + Math.max(1, Math.round(N * 0.17));
+  var W = 3 + N + 3, n = Math.max(1, u.rows.length), last = 8 + n + 2;
   var blank = function () { var r = []; for (var i = 0; i < W; i++) r.push(''); return r; };
   var v = [];
   for (var i = 0; i < last; i++) v.push(blank());
   v[0][2] = 'RIFT VALLEY NATIONAL POLYTECHNIC';
-  v[1][2] = 'NAME OF LECTURER'; v[1][3] = u.trainerName; v[1][21] = 'DURATION'; v[1][27] = u.duration;
-  v[2][2] = 'CLASS'; v[2][3] = u.misClass + (u.misClass !== u.classCode ? ' (' + u.classCode + ')' : ''); v[2][21] = 'LEVEL'; v[2][27] = u.level;
+  v[1][2] = 'NAME OF LECTURER'; v[1][3] = u.trainerName; v[1][p] = 'DURATION'; v[1][q] = u.duration;
+  v[2][2] = 'CLASS'; v[2][3] = u.misClass + (u.misClass !== u.classCode ? ' (' + u.classCode + ')' : ''); v[2][p] = 'LEVEL'; v[2][q] = u.level;
   v[3][2] = 'SUBJECT'; v[3][3] = u.unitCode + ' - ' + u.unitName;
   v[4][0] = 'GENERAL CLASS REGISTER';
   v[5][0] = 'FILTERED BY: {Class: ' + u.misClass + '}   -   ' + u.termName + '   -   updated ' + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'd MMM yyyy HH:mm');
   v[6][0] = '#'; v[6][1] = 'ADMISSION NO'; v[6][2] = 'NAMES';
-  // A CAT week (server 6.9.0): its three columns are one cell down the register, reading "CAT 1" upwards.
-  var cats = (u.catCols || []).filter(function (c) { return c.merge && u.rows.length; });
-  for (var w = 0; w < WEEKS; w++) { v[6][3 + w * 3] = 'WK' + (w + 1); for (var k = 0; k < 3; k++) v[7][3 + w * 3 + k] = k + 1; }
-  cats.forEach(function (c) { if (c.date) v[6][3 + c.w * 3] = 'WK' + (c.w + 1) + '\n' + c.date; v[7][3 + c.w * 3] = ''; v[7][4 + c.w * 3] = ''; v[7][5 + c.w * 3] = ''; }); 
+  var at = 3;
+  groups.forEach(function (g) { v[6][at] = g.label; g.cols.forEach(function (c) { v[7][at++] = c.label; }); });
   v[6][W - 3] = 'Possible Hrs'; v[6][W - 2] = 'Actual Hrs'; v[6][W - 1] = 'Actual Attendance %';
   u.rows.forEach(function (r, i) {
     var row = v[8 + i];
     row[0] = i + 1; row[1] = r.admNo; row[2] = r.name + (r.pending ? ' (pending)' : '');
-    for (var c = 0; c < CELLS; c++) row[3 + c] = r.cells[c] || '';
+    for (var c = 0; c < N; c++) row[3 + c] = (r.vals || r.cells)[c] || '';
     row[W - 3] = r.possible || ''; row[W - 2] = r.actual || ''; row[W - 1] = r.pct === null ? '-' : r.pct;
   });
   v[last - 2][0] = "Lecturer's Comment"; v[last - 2][3] = u.lecturerComment || '';
@@ -1076,17 +1000,17 @@ function writeRegister_(ss, u) {
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
   if (sh.getMaxColumns() < W) sh.insertColumnsAfter(sh.getMaxColumns(), W - sh.getMaxColumns());
   if (sh.getMaxRows() < last) sh.insertRowsAfter(sh.getMaxRows(), last - sh.getMaxRows());
-  cats.forEach(function (c) { v[8][3 + c.w * 3] = c.label; });
   sh.getRange(1, 1, last, W).setValues(v);
   var L = colName_(W);
-  ['C1:' + L + '1', 'D2:U2', 'V2:AA2', 'AB2:' + L + '2', 'D3:U3', 'V3:AA3', 'AB3:' + L + '3', 'D4:' + L + '4', 'A5:' + L + '5', 'A6:' + L + '6',
+  ['C1:' + L + '1', 'D2:' + colName_(p) + '2', colName_(p + 1) + '2:' + colName_(q) + '2', colName_(q + 1) + '2:' + L + '2', 'D3:' + colName_(p) + '3', colName_(p + 1) + '3:' + colName_(q) + '3', colName_(q + 1) + '3:' + L + '3', 'D4:' + L + '4', 'A5:' + L + '5', 'A6:' + L + '6',
     'A' + (last - 1) + ':C' + (last - 1), 'D' + (last - 1) + ':' + L + (last - 1), 'A' + last + ':C' + last, 'D' + last + ':' + L + last]
     .forEach(function (a) { sh.getRange(a).merge(); });
-  for (w = 0; w < WEEKS; w++) sh.getRange(7, 4 + w * 3, 1, 3).merge();
+  at = 4;
+  groups.forEach(function (g) { if (g.cols.length > 1) sh.getRange(7, at, 1, g.cols.length).merge(); at += g.cols.length; });
   ['A7:A8', 'B7:B8', 'C7:C8', colName_(W - 2) + '7:' + colName_(W - 2) + '8', colName_(W - 1) + '7:' + colName_(W - 1) + '8', L + '7:' + L + '8'].forEach(function (a) { sh.getRange(a).merge(); });
   sh.getRange(1, 1, 8, W).setFontWeight('bold').setVerticalAlignment('middle');
-  sh.getRange(7, 4, 1, CELLS).setWrap(true);
-  sh.getRange(9, 4, n, CELLS).setBackground(null).setTextRotation(0);
+  sh.getRange(7, 4, 2, N).setWrap(true);
+  sh.getRange(9, 4, n, N).setBackground(null).setTextRotation(0);
   sh.getRange('C1').setFontSize(14).setHorizontalAlignment('center');
   sh.getRange('A5:A6').setHorizontalAlignment('center');
   sh.getRange(7, 1, 2 + n, W).setBorder(true, true, true, true, true, true).setHorizontalAlignment('center');
@@ -1094,17 +1018,16 @@ function writeRegister_(ss, u) {
   sh.getRange(9, W, n, 1).setNumberFormat('0.0%');
   sh.getRange(last - 1, 1, 2, W).setBorder(true, true, true, true, true, true).setVerticalAlignment('top').setWrap(true);
   sh.getRange(last - 1, 1, 2, 3).setFontWeight('bold');
-  cats.forEach(function (c) {
-    sh.getRange(9, 4 + c.w * 3, n, 3).merge().setTextRotation(90).setVerticalAlignment('middle').setHorizontalAlignment('center').setFontWeight('bold').setBackground('#f1f1ee');
-    sh.getRange(8, 4 + c.w * 3, 1, 3).merge();
-  });
+  // The number of columns changes as weeks are marked, so their widths are set each time.
+  var unit = Math.max(30, Math.floor(800 / cols.reduce(function (a, c) { return a + (c.cat ? 2 : 1); }, 0)));
+  cols.forEach(function (c, k) { sh.setColumnWidth(4 + k, unit * (c.cat ? 2 : 1)); });
+  sh.setColumnWidths(W - 2, 2, 70); sh.setColumnWidth(W, 90);
   if (fresh) {
     sh.setColumnWidth(1, 32); sh.setColumnWidth(2, 150); sh.setColumnWidth(3, 230);
-    sh.setColumnWidths(4, CELLS, 22); sh.setColumnWidths(W - 2, 2, 70); sh.setColumnWidth(W, 90);
     sh.setFrozenRows(8);   // columns are not frozen: the heading rows are merged across them, which Sheets refuses
   }
-  var cells = sh.getRange(9, 4, n, CELLS), rules = [];
-  [['P', '#e0f2e7', '#10773c'], ['L', '#fcefd8', '#a35f00'], ['A', '#fbe4e5', '#c42830'], ['E', '#e2eaf5', '#33598a']].forEach(function (x) {
+  var cells = sh.getRange(9, 4, n, N), rules = [];
+  [['P', '#e0f2e7', '#10773c'], ['L', '#fcefd8', '#a35f00'], ['A', '#fbe4e5', '#c42830'], ['Ab', '#fbe4e5', '#c42830'], ['E', '#e2eaf5', '#33598a']].forEach(function (x) {
     rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([cells]).build());
   });
   sh.setConditionalFormatRules(rules);
@@ -1150,6 +1073,8 @@ function writeCats_(ss, u) {
 
 /** The continuous assessment marks sheet per unit of competency, in the RVNP layout. AVG = sum ÷ 3. */
 function writeMarksheet_(ss, u) {
+  // A theory unit (server 7.44.0) has no practical columns: its three marks and average take the eight columns in pairs.
+  var one = u.marksheet.theoryOnly === true, word = u.marksheet.oral ? 'ORAL ' : 'CAT ', pairs = [['E', 'F'], ['G', 'H'], ['I', 'J'], ['K', 'L']];
   var m = u.marksheet, name = tabName_(u), sh = ss.getSheetByName(name), fresh = !sh;
   if (!sh) sh = ss.insertSheet(name);
   var W = 12, n = Math.max(1, m.rows.length), first = 11, last = first + n - 1, foot = last + 2, end = foot + 4;
@@ -1157,13 +1082,18 @@ function writeMarksheet_(ss, u) {
   for (var i = 0; i < end; i++) { var r = []; for (var j = 0; j < W; j++) r.push(''); v.push(r); }
   v[0][0] = 'THE RIFT VALLEY NATIONAL POLYTECHNIC'; v[1][0] = 'DEPARTMENT OF COMPUTING AND INFORMATICS'; v[2][0] = 'CONTINUOUS ASSESSMENT MARKS SHEET PER UNIT OF COMPETENCY';
   v[4][0] = 'Course Code:'; v[4][2] = m.courseCode; v[4][4] = 'Course Name:'; v[4][6] = m.courseName;
-  v[5][0] = 'Unit Code:'; v[5][2] = u.unitCode; v[5][4] = 'Unit Title:'; v[5][6] = u.unitName;
+  v[5][0] = 'Unit Code:'; v[5][2] = m.cdacc ? m.cdacc + ' (' + u.unitCode + ')' : u.unitCode; v[5][4] = 'Unit Title:'; v[5][6] = u.unitName;
   v[6][0] = 'Assessment Series:'; v[6][2] = m.series;
-  v[8][0] = 'S/N'; v[8][1] = 'Candidate’s Reg Code'; v[8][2] = 'Center Admission No.'; v[8][3] = 'Candidate’s Name'; v[8][4] = 'Oral/Theory Marks (100%)'; v[8][8] = 'Practical Marks (100%)';
-  ['CAT 1', 'CAT 2', 'CAT 3', 'AVG', 'PRAC 1', 'PRAC 2', 'PRAC 3', 'AVG'].forEach(function (t, k) { v[9][4 + k] = t; });
+  v[8][0] = 'S/N'; v[8][1] = 'Candidate’s Reg Code'; v[8][2] = 'Center Admission No.'; v[8][3] = 'Candidate’s Name'; v[8][4] = (one ? 'Theory' : m.oral ? 'Oral' : 'Oral/Theory') + ' Marks (100%)'; if (!one) v[8][8] = 'Practical Marks (100%)';
+  (one ? ['CAT 1', '', 'CAT 2', '', 'CAT 3', '', 'AVG', ''] : [word + 1, word + 2, word + 3, 'AVG', 'PRAC 1', 'PRAC 2', 'PRAC 3', 'AVG']).forEach(function (t, k) { v[9][4 + k] = t; });
   m.rows.forEach(function (s, i) {
     var row = v[first - 1 + i], rn = first + i;
     row[0] = i + 1; row[1] = s.regCode || ''; row[2] = s.admNo; row[3] = s.name;
+    if (one) {
+      for (var j2 = 0; j2 < 3; j2++) row[4 + 2 * j2] = s.cat[j2] === null ? '' : s.cat[j2];
+      row[10] = '=IF(COUNT(E' + rn + ':J' + rn + ')=3,ROUND(SUM(E' + rn + ':J' + rn + ')/3,0),"C.R.N.M")';
+      return;
+    }
     for (var k = 0; k < 3; k++) { row[4 + k] = s.cat[k] === null ? '' : s.cat[k]; row[8 + k] = s.prac[k] === null ? '' : s.prac[k]; }
     // AVG only with all three marks; otherwise C.R.N.M.
     row[7] = '=IF(COUNT(E' + rn + ':G' + rn + ')=3,ROUND(SUM(E' + rn + ':G' + rn + ')/3,0),"C.R.N.M")';
@@ -1180,16 +1110,17 @@ function writeMarksheet_(ss, u) {
   if (sh.getMaxRows() < end) sh.insertRowsAfter(sh.getMaxRows(), end - sh.getMaxRows());
   sh.getRange(1, 1, end, W).setValues(v);
   ['A1:L1', 'A2:L2', 'A3:L3', 'A5:B5', 'C5:D5', 'E5:F5', 'G5:L5', 'A6:B6', 'C6:D6', 'E6:F6', 'G6:L6', 'A7:B7', 'C7:D7',
-    'A9:A10', 'B9:B10', 'C9:C10', 'D9:D10', 'E9:H9', 'I9:L9'].forEach(function (a) { sh.getRange(a).merge(); });
+    'A9:A10', 'B9:B10', 'C9:C10', 'D9:D10'].concat(one ? ['E9:L9'] : ['E9:H9', 'I9:L9']).forEach(function (a) { sh.getRange(a).merge(); });
   sh.getRange('A1:L3').setHorizontalAlignment('center').setFontWeight('bold');
   sh.getRange('A1').setFontSize(13); sh.getRange('A3').setFontColor('#1f6fbf');
   sh.getRange('A5:A7').setFontWeight('bold'); sh.getRange('E5:E6').setFontWeight('bold');
   sh.getRange('A9:L10').setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-  sh.getRange('E10:H10').setBackground('#d9d9d9'); sh.getRange('I10:L10').setBackground('#fbe4d5');
+  if (one) { pairs.forEach(function (p) { sh.getRange(p[0] + '10:' + p[1] + last).mergeAcross(); }); sh.getRange('E10:L10').setBackground('#d9d9d9'); }
+  else { sh.getRange('E10:H10').setBackground('#d9d9d9'); sh.getRange('I10:L10').setBackground('#fbe4d5'); }
   sh.getRange(9, 1, 2 + n, W).setBorder(true, true, true, true, true, true);
   sh.getRange(first, 1, n, 1).setHorizontalAlignment('center');
   sh.getRange(first, 5, n, 8).setHorizontalAlignment('center');
-  sh.getRange(first, 8, n, 1).setNumberFormat('0'); sh.getRange(first, 12, n, 1).setNumberFormat('0');
+  sh.getRange(first, one ? 11 : 8, n, 1).setNumberFormat('0'); if (!one) sh.getRange(first, 12, n, 1).setNumberFormat('0');
   for (var k = 0; k < 3; k++) {
     var fr = foot + k;
     ['A' + fr + ':B' + fr, 'C' + fr + ':D' + fr, 'E' + fr + ':F' + fr, 'G' + fr + ':H' + fr, 'J' + fr + ':L' + fr].forEach(function (a) { sh.getRange(a).merge(); });

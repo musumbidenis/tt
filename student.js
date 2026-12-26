@@ -219,7 +219,7 @@ async function openSetup(message = '') {
     const res = await api('GET', { action: 'classes' });
     if (!res.ok) throw new Error(res.error || 'Could not load classes');
     sel.innerHTML = '<option value="">Choose your class</option>'
-      + res.classes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+      + res.classes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)}${c.name && c.name !== c.code ? ` - ${esc(c.name)}` : ''}</option>`).join('');
   } catch (e) {
     sel.innerHTML = '<option value="">Could not load classes</option>';
     msg.textContent = e.message;
@@ -400,22 +400,22 @@ async function renderAttendance() {
   const lessonsOnly = lessons.filter((l) => l.kind === 'lesson');
   const count = (st) => lessonsOnly.filter((l) => l.status === st).reduce((n, l) => n + (l.slots || 1), 0);
   const held = lessonsOnly.reduce((n, l) => n + (l.slots || 1), 0), came = count('Present') + count('Late');
-  $('#attendSum').textContent = `${held} lesson(s) marked: ${count('Present')} present, ${count('Late')} late, ${count('Absent')} absent, ${count('Excused')} excused`
-    + (held ? ` - ${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '') + (d.at ? ` - updated ${fmtTime(d.at)}` : '');
+  // How many of each mark is said by the coloured line under the box.
+  $('#attendSum').textContent = [held ? `${Math.round((came / Math.max(1, held - count('Excused'))) * 100)}% attended` : '', d.at ? `updated ${fmtTime(d.at)}` : ''].filter(Boolean).join(' - ');
   // The table: searchable, filtered by unit and mark, sorted by tapping a heading.
   const unitSel = $('#attUnit'), units = [...new Set(lessons.map((l) => l.unitName))].sort();
   const keep = unitSel.value;
   unitSel.innerHTML = '<option value="">All units</option>' + units.map((u) => `<option${u === keep ? ' selected' : ''}>${esc(u)}</option>`).join('');
-  try { if (!localStorage.getItem('tsort:attMine')) Tables.setSort('attMine', 'date', -1); } catch { /* private mode */ }   // newest first to start
   const q = $('#attSearch').value.trim().toLowerCase(), unit = unitSel.value, mark = $('#attStatus').value;
-  const shown = Tables.sort('attMine', lessons.filter((l) => (!unit || l.unitName === unit) && (!mark || l.status === mark)
-    && (!q || [l.unitName, l.unitCode, l.date, fmtDate(l.date), l.period].some((x) => String(x || '').toLowerCase().includes(q)))),
-  { date: (l) => l.date + ' ' + l.period, unit: (l) => l.unitName, lesson: (l) => l.period, mark: (l) => l.status }, 'date');
+  const any = lessons.filter((l) => (!unit || l.unitName === unit) && (!q || [l.unitName, l.unitCode, l.date, fmtDate(l.date), l.period].some((x) => String(x || '').toLowerCase().includes(q))));
+  for (const o of $('#attStatus').options) if (o.value) o.dataset.n = any.filter((l) => l.status === o.value).length;
+  const shown = Tables.sort('attMine', any.filter((l) => !mark || l.status === mark),
+  { date: (l) => l.date + ' ' + l.period, unit: (l) => l.unitName, lesson: (l) => l.period, mark: (l) => l.status }, '-date');
   const page = Tables.slice('attMine', shown), first = shown.indexOf(page[0]);
   const PILL = { Present: 'synced', Late: 'pending', Absent: 'rejected', Excused: 'locked' };
   $('#attendList').innerHTML = !shown.length ? '<p class="muted small">Nothing matches.</p>'
     : `<div class="table-wrap"><table class="report-table stu-table"><thead><tr><th class="num">S/N</th>${Tables.th('attMine', 'date', 'Date')}${Tables.th('attMine', 'unit', 'Unit')}${Tables.th('attMine', 'mark', 'Mark')}</tr></thead>
-      <tbody>${page.map((l, i) => `<tr><td class="num">${first + i + 1}</td><td>${esc(new Date(l.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}<span class="sub">${esc(String(l.period).replace(/ - .*$/, ''))}${l.kind !== 'lesson' ? ` (${l.kind === 'cat' ? 'CAT' : 'extra'})` : ''}</span></td>
+      <tbody>${page.map((l, i) => `<tr><td class="num">${first + i + 1}</td><td>${esc(new Date(l.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}<span class="sub">${esc(String(l.period).replace(/ - .*$/, ''))}${l.kind !== 'lesson' && !/Attendance$/.test(l.period) ? ` (${l.kind === 'cat' ? 'CAT' : 'extra'})` : ''}</span></td>
         <td>${esc(l.unitName)}</td><td><span class="pill ${PILL[l.status] || 'locked'}">${esc(l.status || '–')}</span></td></tr>`).join('')}</tbody></table></div>${Tables.bar('attMine', shown)}`;
 }
 
@@ -521,15 +521,8 @@ async function render() {
   $('#historyCard').hidden = !list.length;
   $('#historyCount').textContent = list.length || '';
   await renderAttendance();
-  $('#history').innerHTML = list.map((d) => {
-    const label = d.status === 'accepted' ? ['synced', 'Confirmed']
-      : d.status === 'pending' ? ['pending', 'Sent - waiting for trainer to sync']
-      : d.status === 'rejected' ? ['rejected', REASONS[d.reason] || 'Not accepted']
-      : ['pending', 'Saved on device'];
-    return `<li><div><b>${esc(d.unitName || d.classCode)}</b><span class="muted small">${esc(fmtDate(d.date))} - ${esc(d.period)} - ${esc(fmtTime(d.scannedAt))}</span>
-</div>
-      <span class="pill ${label[0]}">${esc(label[1])}</span></li>`;
-  }).join('');
+  const said = (d) => (d.status === 'accepted' ? ['g', 'Confirmed'] : d.status === 'pending' ? ['a', 'Sent - waiting for trainer to sync'] : d.status === 'rejected' ? ['r', REASONS[d.reason] || 'Not accepted'] : ['a', 'Saved on device']);
+  $('#history').innerHTML = Tables.grid(list, [{ h: 'Unit', t: (d) => d.unitName || d.classCode, x: (d) => esc(`${fmtDate(d.date)} - ${d.period}`) }, { h: 'Scanned', p: 0, v: (d) => esc(fmtTime(d.scannedAt)) }, { h: 'Status', v: (d) => Tables.dot(said(d)[0], esc(said(d)[1])) }], { sub: (d) => `Scanned ${fmtTime(d.scannedAt)}` });
   // Keep the "Attendance recorded" card in step with what happened to that scan.
   const last = st.lastScan && !$('#result').hidden && list.find((d) => d._id === st.lastScan);
   if (last) {
@@ -553,7 +546,7 @@ async function render() {
   const warn = $('#warning');
   if (days >= 3) {
     warn.hidden = false;
-    warn.textContent = `${unsent.length} check-in(s) not sent for ${days} days. They are safe on this device - connect to the internet and tap Send.`;
+    warn.textContent = `${plural(unsent.length, 'check-in')} not sent for ${days} days. They are safe on this device - connect to the internet and tap Send.`;
   } else if (st.storage === 'not-protected' && list.length) {
     warn.hidden = false;
     warn.textContent = 'Add this app to your home screen (browser menu → Add to Home screen) so your device keeps your check-ins safely.';
@@ -569,7 +562,7 @@ function updateNet() {
 async function consumeHash() {
   const h = location.hash;
   if (!h) return;
-  history.replaceState(null, '', location.pathname + location.search); // a reload must not record twice
+  history.replaceState({ view: document.body.dataset.view || 'checkin', first: true }, '', location.pathname + location.search); // a reload must not record twice
   const u = /#u=([^&]+)/.exec(h);
   if (u) { await saveSheetsUrl(decodeURIComponent(u[1])); if (!st.profile) await openSetup(); return; }
   // Opened from a notification about evidence (student.html#poe), not from a scanned QR.
@@ -600,7 +593,7 @@ async function init() {
   st.sheetsUrl = [settings.sheetsUrl, ls.get('rvnp_sheets_url'), configUrl()].find((u) => u && !outdated(u)) || '';
   rememberIdentity();
   const restored = await restoreUnsent();
-  if (restored) toast(`Recovered ${restored} unsent check-in(s)`, 'ok');
+  if (restored) toast(`Recovered ${plural(restored, 'unsent check-in')}`, 'ok');
   updateNet();
 
   setGoogleServer();

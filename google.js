@@ -176,10 +176,13 @@ const Google = (() => {
     return made.id;
   }
   /** Saves a file in two steps (Google's resumable upload), so a large PDF on a weak network is one request. */
-  async function upload(kind, blob, { name, parent, description, mime = 'application/pdf' }) {
-    const start = await call(kind, '/upload/drive/v3/files?uploadType=resumable&fields=id,name,md5Checksum,size', {
-      method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(blob.size) },
-      body: JSON.stringify({ name, mimeType: mime, description, ...(parent ? { parents: [parent] } : {}) }) });
+  async function upload(kind, blob, { name, parent, description, mime = 'application/pdf', replace, as }) {
+    // `replace`: the new version goes into the file that is there already (Drive keeps the older one in its version history).
+    const start = await call(kind, `/upload/drive/v3/files${replace ? '/' + encodeURIComponent(replace) : ''}?uploadType=resumable&fields=id,name,md5Checksum,size`, {
+      method: replace ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(blob.size) },
+      body: JSON.stringify({ name, mimeType: as || mime, description, ...(replace ? { trashed: false } : parent ? { parents: [parent] } : {}) }) });
+    // That file is gone for good: save a new one.
+    if (replace && (start.status === 404 || start.status === 403)) return upload(kind, blob, { name, parent, description, mime });
     if (!start.ok) throw new Error(`Google did not start the upload (${start.status})`);
     const where = start.headers.get('Location');
     if (!where) throw new Error('Google did not give an upload address');
@@ -193,6 +196,17 @@ const Google = (() => {
     await json(kind, `/drive/v3/files/${fileId}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: email }) });
   }
+  /** Puts one of the person's own files in their Drive's bin (Google keeps it there for 30 days). */
+  const trash = (kind, fileId) => json(kind, `/drive/v3/files/${encodeURIComponent(fileId)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  /** A Word document as a PDF: Google makes it from a copy, which is deleted straight after. */
+  async function toPdf(kind, blob) {
+    const copy = await upload(kind, blob, { name: 'The ARK - making a PDF', mime: blob.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', as: 'application/vnd.google-apps.document' });
+    try {
+      const res = await call(kind, `/drive/v3/files/${encodeURIComponent(copy.id)}/export?mimeType=application/pdf`);
+      if (!res.ok) throw new Error('Google could not turn that Word file into a PDF. Save it as a PDF and try again.');
+      return new Uint8Array(await res.arrayBuffer());
+    } finally { call(kind, `/drive/v3/files/${encodeURIComponent(copy.id)}`, { method: 'DELETE' }).catch(() => {}); }
+  }
   const meta = (kind, fileId) => json(kind, `/drive/v3/files/${fileId}?fields=id,name,md5Checksum,size,modifiedTime,owners(emailAddress)&supportsAllDrives=true`);
   async function download(kind, fileId) {
     const res = await call(kind, `/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`);
@@ -200,5 +214,5 @@ const Google = (() => {
     return new Uint8Array(await res.arrayBuffer());
   }
 
-  return { on, preload, signIn, connect, ensure, connected, setServer, probe, supports: serverOk, signOut, drop, token, email, NeedSignIn, folder, upload, share, meta, download };
+  return { on, preload, signIn, connect, ensure, connected, setServer, probe, supports: serverOk, signOut, drop, token, email, NeedSignIn, folder, upload, share, meta, download, trash, toPdf };
 })();
